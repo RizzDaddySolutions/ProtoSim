@@ -56,6 +56,7 @@ The logic designer now has a compact top bar, a menu for layout and run options,
 
 **Projects**
 - Save and open `.psim` files (JSON). A project holds devices, settings, faults, tags and their values, Modbus memory, client sessions with their tag mappings, network links, and logic programs. A device can be set to start automatically when the project opens, and a client to start polling.
+- Values of tags that hold still (simulation off for the tag, or the whole simulation switched off) are remembered when ProtoSim closes, without saving the project, and come back the next time the project opens. They are kept per project in `%LocalAppData%\ProtoSim\tag-values`; if the project file was saved after they were taken, the file's own values win.
 - Command line: `ProtoSim.exe project.psim` opens a project. `ProtoSim.exe --demo modbus-tcp` or `--demo opc-ua` starts a running demo device with sample tags.
 - Light, dark or system theme (View menu).
 

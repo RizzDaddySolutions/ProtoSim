@@ -241,6 +241,12 @@ public sealed class MainViewModel : ObservableObject
     private void Tick()
     {
         CommandManager.InvalidateRequerySuggested(); // keeps button enabled states current
+        // While a project loads, Devices holds the new project's tags but _filePath is still the old file's.
+        if (++_valueFlushTicks >= ValueFlushTicks && !IsLoadingProject)
+        {
+            _valueFlushTicks = 0;
+            SaveTagValues();
+        }
         foreach (var d in Devices) d.Refresh(ReferenceEquals(d, _selected));
         Logic.Refresh(Devices, IsLogicSelected || _logicWindow != null);
         foreach (var c in Clients) c.Refresh();
@@ -257,6 +263,47 @@ public sealed class MainViewModel : ObservableObject
                      (Clients.Count > 0 ? $"{polling}/{Clients.Count} clients polling · " : "") +
                      (Links.Count > 0 ? $"{linked}/{Links.Count} links running · " : "") +
                      $"simulation {(SimulationEnabled ? "enabled" : "disabled")}";
+    }
+
+    // ---- Tag values kept between runs ----
+
+    private const int ValueFlushTicks = 40; // 40 × 250 ms: write changed values every 10 s, in case the app doesn't close cleanly
+    private int _valueFlushTicks;
+    private string? _lastSavedTagValues;
+
+    /// <summary>
+    /// Values of the tags that hold still: simulation off for the tag, or the whole simulation switched off.
+    /// Null when the project has no file yet (there is nothing to reopen).
+    /// </summary>
+    private TagValueSnapshot? CaptureTagValues()
+    {
+        if (_filePath == null) return null;
+        var snapshot = new TagValueSnapshot { ProjectPath = Path.GetFullPath(_filePath) };
+        foreach (var d in Devices)
+        {
+            foreach (var t in d.Tags)
+            {
+                var tag = t.Tag;
+                if ((SimulationEnabled && tag.Simulation.IsActive) || tag.Binding is not { } b) continue;
+                string value;
+                try { value = Core.Data.ValueConverter.Format(b.Read()); }
+                catch (Exception) { continue; }
+                snapshot.Tags.Add(new TagValueEntry { Device = d.Name, Tag = tag.Name, Address = tag.Address, DataType = tag.DataType, Value = value });
+            }
+        }
+        return snapshot;
+    }
+
+    /// <summary>Remembers the current project's held values (see <see cref="TagValueCache"/>) if they changed since the last write.</summary>
+    private void SaveTagValues()
+    {
+        var snapshot = CaptureTagValues();
+        if (snapshot == null) return;
+        // Compare without the timestamp so unchanged values aren't rewritten every flush.
+        var content = TagValueCache.Serialize(snapshot);
+        if (content == _lastSavedTagValues) return;
+        snapshot.SavedUtc = DateTime.UtcNow;
+        if (TagValueCache.Save(snapshot)) _lastSavedTagValues = content;
     }
 
     // ---- Devices ----
@@ -384,6 +431,7 @@ public sealed class MainViewModel : ObservableObject
         _shuttingDown = true;
         _timer.Stop();
         Views.LogicView.SaveOpenLayouts();
+        if (!IsLoadingProject) SaveTagValues();
         UiLayout.Current.LogicWindowOpen = _logicWindow != null;
         CloseLogicWindow();
         UiLayout.Save();
@@ -489,6 +537,8 @@ public sealed class MainViewModel : ObservableObject
 
     private async Task ClearAsync()
     {
+        SaveTagValues(); // the outgoing project's tags are all still here, even when called from LoadAsync
+        _lastSavedTagValues = null;
         await Logic.StopAsync();
         Logic.Clear();
         await StopAllLinksAsync();
@@ -525,6 +575,9 @@ public sealed class MainViewModel : ObservableObject
             // off the dispatcher so the loading overlay can render and animate immediately.
             var doc = await Task.Run(() => ProjectSerializer.LoadAsync(path)).ConfigureAwait(true);
             await ClearAsync();
+            // Values held when the project was last closed, unless the file was saved after that.
+            var heldValues = TagValueCache.Load(path);
+            var usedHeldValues = new HashSet<TagValueEntry>();
             var missing = new List<string>();
 
             foreach (var dd in doc.Devices)
@@ -555,6 +608,15 @@ public sealed class MainViewModel : ObservableObject
                     }
                 }
                 foreach (var (tvm, value) in restoreValues) tvm.ValueText = value;
+                if (heldValues != null)
+                {
+                    foreach (var tvm in device.Tags)
+                    {
+                        var t = tvm.Tag;
+                        var held = heldValues.Find(device.Name, t.Name, t.Address, t.DataType, usedHeldValues);
+                        if (held != null) tvm.ValueText = held;
+                    }
+                }
             }
 
             foreach (var cd in doc.Clients)
