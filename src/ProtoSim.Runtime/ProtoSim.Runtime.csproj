@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The simulator without a user interface: loads a project, runs its devices, clients, links and logic.
+       Used by the headless server (ProtoSim.Server). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>ProtoSim.Runtime</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ProtoSim.Core\ProtoSim.Core.csproj" />
+    <ProjectReference Include="..\ProtoSim.Protocols.ModbusTcp\ProtoSim.Protocols.ModbusTcp.csproj" />
+    <ProjectReference Include="..\ProtoSim.Protocols.OpcUa\ProtoSim.Protocols.OpcUa.csproj" />
+    <ProjectReference Include="..\ProtoSim.Protocols.Mqtt\ProtoSim.Protocols.Mqtt.csproj" />
+    <ProjectReference Include="..\ProtoSim.Protocols.Dnp3\ProtoSim.Protocols.Dnp3.csproj" />
+    <ProjectReference Include="..\ProtoSim.Protocols.Rest\ProtoSim.Protocols.Rest.csproj" />
+    <ProjectReference Include="..\ProtoSim.Protocols.SparkplugB\ProtoSim.Protocols.SparkplugB.csproj" />
+    <ProjectReference Include="..\ProtoSim.Protocols.Bacnet\ProtoSim.Protocols.Bacnet.csproj" />
+    <ProjectReference Include="..\ProtoSim.Protocols.Snmp\ProtoSim.Protocols.Snmp.csproj" />
+    <ProjectReference Include="..\ProtoSim.Protocols.MTConnect\ProtoSim.Protocols.MTConnect.csproj" />
+    <ProjectReference Include="..\ProtoSim.Protocols.Script\ProtoSim.Protocols.Script.csproj" />
+  </ItemGroup>
+
+</Project>

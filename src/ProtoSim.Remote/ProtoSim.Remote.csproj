@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- ProtoSim Remote: configures a headless ProtoSim server (protosim-server) over its HTTPS API.
+       Package it as a macOS app with build/package-remote-macos.sh. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+    <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
+    <RootNamespace>ProtoSim.Remote</RootNamespace>
+    <AssemblyName>ProtoSimRemote</AssemblyName>
+    <Product>ProtoSim Remote</Product>
+    <ApplicationIcon>icon.ico</ApplicationIcon>
+
+    <UseCurrentRuntimeIdentifier Condition="'$(_IsPublishing)' == 'true' And '$(RuntimeIdentifier)' == ''">true</UseCurrentRuntimeIdentifier>
+    <SelfContained Condition="'$(_IsPublishing)' == 'true' Or '$(RuntimeIdentifier)' != ''">true</SelfContained>
+    <PublishTrimmed>false</PublishTrimmed>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="icon.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ProtoSim.Remote.Contracts\ProtoSim.Remote.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Controls.DataGrid" Version="12.1.2" />
+    <!-- Newer than the version Avalonia pulls in, which has a known vulnerability. -->
+    <PackageReference Include="Tmds.DBus.Protocol" Version="0.95.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ProtoSim.Server.Tests" />
+  </ItemGroup>
+
+</Project>

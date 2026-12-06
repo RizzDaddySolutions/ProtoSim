@@ -1,0 +1,308 @@
+<Window x:Class="ProtoSim.Remote.Views.MainWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:ProtoSim.Remote.ViewModels"
+        Title="{Binding Title}" Width="1280" Height="820" MinWidth="900" MinHeight="560"
+        Icon="avares://ProtoSimRemote/icon.ico" WindowStartupLocation="CenterScreen">
+
+    <Grid>
+        <!-- ===== Connect ===== -->
+        <Border IsVisible="{Binding IsDisconnected}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                Width="520" Padding="28" CornerRadius="8" BorderThickness="1" BorderBrush="#40808080">
+            <StackPanel Spacing="12">
+                <TextBlock Text="ProtoSim Remote" FontSize="24" FontWeight="SemiBold" />
+                <TextBlock Classes="muted" TextWrapping="Wrap"
+                           Text="Connect to a ProtoSim server running headless. On the server, 'protosim-server info' shows its address, access token and certificate fingerprint." />
+                <TextBlock Text="Server" />
+                <TextBox Text="{Binding Address}" PlaceholderText="rizzscada-sim or rizzscada-sim:5880" />
+                <TextBlock Text="Access token" />
+                <TextBox Text="{Binding Token}" PasswordChar="•" RevealPassword="False" PlaceholderText="Paste the token" />
+                <Button Content="Connect" Command="{Binding ConnectCommand}" IsDefault="True" HorizontalAlignment="Left"
+                        IsEnabled="{Binding !IsConnecting}" />
+                <TextBlock Text="{Binding ConnectMessage}" TextWrapping="Wrap" />
+                <Border IsVisible="{Binding HasPendingFingerprint}" Padding="12" CornerRadius="6" Background="#20FFA500">
+                    <StackPanel Spacing="8">
+                        <TextBlock FontWeight="SemiBold" Text="Certificate fingerprint presented by the server (SHA-256):" />
+                        <SelectableTextBlock Text="{Binding PendingFingerprint}" FontFamily="{StaticResource MonoFont}" TextWrapping="Wrap" />
+                        <TextBlock TextWrapping="Wrap" Classes="muted"
+                                   Text="Trust it only if it matches what 'protosim-server info' shows on the server. ProtoSim Remote remembers it and refuses any other certificate from this server." />
+                        <Button Content="It matches: trust and connect" Command="{Binding TrustCommand}" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Border>
+
+        <!-- ===== Dashboard ===== -->
+        <DockPanel IsVisible="{Binding IsConnected}">
+            <Border DockPanel.Dock="Top" Padding="10,8" BorderThickness="0,0,0,1" BorderBrush="#30808080">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+                        <DropDownButton Content="Project">
+                            <DropDownButton.Flyout>
+                                <MenuFlyout>
+                                    <MenuItem Header="Upload project to server…" Command="{Binding UploadProjectCommand}" />
+                                    <MenuItem Header="Download project from server…" Command="{Binding DownloadProjectCommand}" />
+                                    <MenuItem Header="Save project on server now" Command="{Binding SaveProjectCommand}" />
+                                </MenuFlyout>
+                            </DropDownButton.Flyout>
+                        </DropDownButton>
+                        <Button Content="Disconnect" Command="{Binding DisconnectCommand}" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                            <TextBlock Classes="h2" Text="{Binding Info.Name}" />
+                            <TextBlock Classes="muted" FontSize="12" Text="{Binding Info.ProjectName, StringFormat='Project: {0}'}" />
+                        </StackPanel>
+                        <ToggleSwitch IsChecked="{Binding SimulationEnabled}" OnContent="Simulation on" OffContent="Simulation off" VerticalAlignment="Center" />
+                        <Button Content="▶ Start all" Command="{Binding StartAllCommand}" />
+                        <Button Content="■ Stop all" Command="{Binding StopAllCommand}" />
+                        <Button Content="Run logic" Command="{Binding RunLogicCommand}" ToolTip.Tip="Run the project's function block programs" />
+                        <Button Content="Stop logic" Command="{Binding StopLogicCommand}" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <Border DockPanel.Dock="Top" IsVisible="{Binding HasError}" Background="#30FF4040" Padding="10,6">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Dismiss" Command="{Binding DismissErrorCommand}" />
+                    <SelectableTextBlock Text="{Binding Error}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                </DockPanel>
+            </Border>
+
+            <Border DockPanel.Dock="Bottom" Padding="10,4" BorderThickness="0,1,0,0" BorderBrush="#30808080">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" Classes="muted" Text="{Binding ServerSummary}" />
+                    <TextBlock Text="{Binding Status}" />
+                </DockPanel>
+            </Border>
+
+            <TabControl Padding="0">
+                <TabItem Header="Devices">
+                    <Grid ColumnDefinitions="300,4,*">
+                        <!-- Device list -->
+                        <DockPanel Grid.Column="0" Margin="8">
+                            <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,8,0,0">
+                                <ComboBox ItemsSource="{Binding Plugins}" SelectedItem="{Binding NewDevicePlugin}" HorizontalAlignment="Stretch">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate><TextBlock Text="{Binding DisplayName}" ToolTip.Tip="{Binding Description}" /></DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Button Content="Add device" Command="{Binding AddDeviceCommand}" />
+                                    <Button Content="Remove" Command="{Binding RemoveDeviceCommand}" IsEnabled="{Binding HasSelectedDevice}" />
+                                </StackPanel>
+                            </StackPanel>
+                            <ListBox ItemsSource="{Binding Devices}" SelectedItem="{Binding SelectedDevice}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel>
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                                                <Button Content="▶" Padding="6,2" ToolTip.Tip="Start" IsVisible="{Binding !IsRunning}"
+                                                        Command="{Binding $parent[Window].DataContext.StartDeviceCommand}" CommandParameter="{Binding}" />
+                                                <Button Content="■" Padding="6,2" ToolTip.Tip="Stop" IsVisible="{Binding IsRunning}"
+                                                        Command="{Binding $parent[Window].DataContext.StopDeviceCommand}" CommandParameter="{Binding}" />
+                                            </StackPanel>
+                                            <Ellipse DockPanel.Dock="Left" Width="10" Height="10" Margin="0,0,8,0" VerticalAlignment="Center"
+                                                     Fill="{Binding State, Converter={StaticResource StateToBrush}}" ToolTip.Tip="{Binding State}" />
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding Protocol}" FontSize="12" Classes="muted" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
+
+                        <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="#20808080" />
+
+                        <!-- Selected device -->
+                        <DockPanel Grid.Column="2" Margin="8" IsVisible="{Binding HasSelectedDevice}">
+                            <StackPanel DockPanel.Dock="Top" Margin="4,0,0,8">
+                                <TextBlock Classes="h2" Text="{Binding SelectedDevice.Name}" />
+                                <TextBlock Classes="muted" Text="{Binding SelectedDeviceInfo}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <TabControl>
+                                <TabItem Header="Tags">
+                                    <DockPanel>
+                                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="0,0,0,6">
+                                            <Button Content="Add tag" Command="{Binding AddTagCommand}" />
+                                            <Button Content="Remove tag" Command="{Binding RemoveTagCommand}" />
+                                            <Button Content="Apply changes" Command="{Binding ApplyTagsCommand}"
+                                                    ToolTip.Tip="Send edited tag definitions (rows marked ●) to the server" />
+                                            <Button Content="Discard changes" Command="{Binding DiscardTagsCommand}" />
+                                        </StackPanel>
+                                        <TextBlock DockPanel.Dock="Bottom" Classes="muted" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
+                                                   Text="{Binding AddressHelp, StringFormat='Addresses: {0}. Edit a Value cell to write it now; other edits are sent with Apply changes.'}" />
+                                        <DataGrid x:Name="TagGrid" ItemsSource="{Binding Tags}" SelectedItem="{Binding SelectedTag}"
+                                                  AutoGenerateColumns="False" CanUserSortColumns="True" GridLinesVisibility="Horizontal"
+                                                  CanUserResizeColumns="True" HeadersVisibility="Column">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="" Binding="{Binding Marker}" IsReadOnly="True" Width="24" />
+                                                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="160" />
+                                                <DataGridTextColumn Header="Address" Binding="{Binding Address}" Width="110" />
+                                                <DataGridTemplateColumn Header="Type" Width="100" SortMemberPath="DataType">
+                                                    <DataGridTemplateColumn.CellTemplate>
+                                                        <DataTemplate><TextBlock Text="{Binding DataType}" VerticalAlignment="Center" Margin="12,0" /></DataTemplate>
+                                                    </DataGridTemplateColumn.CellTemplate>
+                                                    <DataGridTemplateColumn.CellEditingTemplate>
+                                                        <DataTemplate>
+                                                            <ComboBox ItemsSource="{x:Static vm:Choices.DataTypes}" SelectedItem="{Binding DataType}" HorizontalAlignment="Stretch" />
+                                                        </DataTemplate>
+                                                    </DataGridTemplateColumn.CellEditingTemplate>
+                                                </DataGridTemplateColumn>
+                                                <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="120" FontFamily="{StaticResource MonoFont}" />
+                                                <DataGridCheckBoxColumn Header="Writable" Binding="{Binding Writable}" Width="95" />
+                                                <DataGridCheckBoxColumn Header="Simulate" Binding="{Binding SimEnabled}" Width="95" />
+                                                <DataGridTemplateColumn Header="Simulation" Width="120" SortMemberPath="SimKind">
+                                                    <DataGridTemplateColumn.CellTemplate>
+                                                        <DataTemplate><TextBlock Text="{Binding SimKind}" VerticalAlignment="Center" Margin="12,0" /></DataTemplate>
+                                                    </DataGridTemplateColumn.CellTemplate>
+                                                    <DataGridTemplateColumn.CellEditingTemplate>
+                                                        <DataTemplate>
+                                                            <ComboBox ItemsSource="{x:Static vm:Choices.SimulationKinds}" SelectedItem="{Binding SimKind}" HorizontalAlignment="Stretch" />
+                                                        </DataTemplate>
+                                                    </DataGridTemplateColumn.CellEditingTemplate>
+                                                </DataGridTemplateColumn>
+                                                <DataGridTextColumn Header="Min" Binding="{Binding Min}" Width="70" />
+                                                <DataGridTextColumn Header="Max" Binding="{Binding Max}" Width="70" />
+                                                <DataGridTextColumn Header="Period (s)" Binding="{Binding PeriodSeconds}" Width="85" />
+                                                <DataGridTextColumn Header="Step" Binding="{Binding Step}" Width="60" />
+                                                <DataGridTextColumn Header="Every (ms)" Binding="{Binding IntervalMs}" Width="90" />
+                                                <DataGridTemplateColumn Header="Word order" Width="100" SortMemberPath="WordOrder">
+                                                    <DataGridTemplateColumn.CellTemplate>
+                                                        <DataTemplate><TextBlock Text="{Binding WordOrder}" VerticalAlignment="Center" Margin="12,0" /></DataTemplate>
+                                                    </DataGridTemplateColumn.CellTemplate>
+                                                    <DataGridTemplateColumn.CellEditingTemplate>
+                                                        <DataTemplate>
+                                                            <ComboBox ItemsSource="{x:Static vm:Choices.WordOrders}" SelectedItem="{Binding WordOrder}" HorizontalAlignment="Stretch" />
+                                                        </DataTemplate>
+                                                    </DataGridTemplateColumn.CellEditingTemplate>
+                                                </DataGridTemplateColumn>
+                                                <DataGridTextColumn Header="Description" Binding="{Binding Description}" Width="200" />
+                                                <DataGridTextColumn Header="Problem" Binding="{Binding Error}" IsReadOnly="True" Width="240" Foreground="IndianRed" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                    </DockPanel>
+                                </TabItem>
+
+                                <TabItem Header="Settings">
+                                    <ScrollViewer>
+                                        <StackPanel Spacing="10" Margin="4" MaxWidth="900" HorizontalAlignment="Left">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <Button Content="Save settings" Command="{Binding SaveSettingsCommand}" />
+                                                <Button Content="Reload" Command="{Binding ReloadSettingsCommand}" />
+                                            </StackPanel>
+                                            <CheckBox Content="Start this device when the server starts" IsChecked="{Binding AutoStart}" />
+
+                                            <TextBlock Classes="h2" Text="Protocol settings" Margin="0,8,0,0" />
+                                            <TextBlock Classes="muted" TextWrapping="Wrap"
+                                                       Text="Port, unit ids, sizes and other protocol options as JSON. Stop the device before changing them." />
+                                            <TextBox Text="{Binding SettingsJson}" AcceptsReturn="True" FontFamily="{StaticResource MonoFont}"
+                                                     MinHeight="200" MaxHeight="420" TextWrapping="NoWrap" />
+
+                                            <TextBlock Classes="h2" Text="Fault injection" Margin="0,8,0,0" />
+                                            <Grid ColumnDefinitions="200,160" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
+                                                <TextBlock Grid.Row="0" Text="Response delay (ms)" VerticalAlignment="Center" />
+                                                <NumericUpDown Grid.Row="0" Grid.Column="1" Value="{Binding Faults.ResponseDelayMs}" Minimum="0" Maximum="60000" Increment="10" />
+                                                <TextBlock Grid.Row="1" Text="Delay jitter (ms)" VerticalAlignment="Center" />
+                                                <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding Faults.DelayJitterMs}" Minimum="0" Maximum="60000" Increment="10" />
+                                                <TextBlock Grid.Row="2" Text="Drop responses (%)" VerticalAlignment="Center" />
+                                                <NumericUpDown Grid.Row="2" Grid.Column="1" Value="{Binding Faults.DropResponsePercent}" Minimum="0" Maximum="100" Increment="1" />
+                                                <TextBlock Grid.Row="3" Text="Error responses (%)" VerticalAlignment="Center" />
+                                                <NumericUpDown Grid.Row="3" Grid.Column="1" Value="{Binding Faults.ErrorResponsePercent}" Minimum="0" Maximum="100" Increment="1" />
+                                                <TextBlock Grid.Row="4" Text="Error code" VerticalAlignment="Center" />
+                                                <NumericUpDown Grid.Row="4" Grid.Column="1" Value="{Binding Faults.ErrorCode}" Minimum="0" Maximum="255" Increment="1" />
+                                                <TextBlock Grid.Row="5" Text="Random disconnects (%)" VerticalAlignment="Center" />
+                                                <NumericUpDown Grid.Row="5" Grid.Column="1" Value="{Binding Faults.DisconnectPercent}" Minimum="0" Maximum="100" Increment="1" />
+                                            </Grid>
+
+                                            <TextBlock Classes="h2" Text="Scenario" Margin="0,8,0,0" />
+                                            <TextBlock Classes="muted" TextWrapping="Wrap"
+                                                       Text="e.g. '0 ramp Tank level from 20 to 80 over 30s', '30s set Pump running = false', 'repeat'." />
+                                            <TextBox Text="{Binding Scenario}" AcceptsReturn="True" FontFamily="{StaticResource MonoFont}" MinHeight="120" />
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <TextBlock Text="Speed" VerticalAlignment="Center" />
+                                                <NumericUpDown Value="{Binding ScenarioSpeed}" Minimum="0.1" Maximum="100" Increment="0.5" Width="130" />
+                                                <Button Content="Run scenario" Command="{Binding RunScenarioCommand}" />
+                                                <Button Content="Stop scenario" Command="{Binding StopScenarioCommand}" />
+                                                <TextBlock Text="{Binding SelectedDevice.Dto.ScenarioStatus}" VerticalAlignment="Center" Classes="muted" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </ScrollViewer>
+                                </TabItem>
+
+                                <TabItem Header="Traffic">
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Top" Content="Clear" Command="{Binding ClearLogCommand}" HorizontalAlignment="Left" Margin="0,0,0,6" />
+                                        <ListBox ItemsSource="{Binding Log}" FontFamily="{StaticResource MonoFont}" FontSize="12">
+                                            <ListBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                                        <TextBlock Text="{Binding Time}" Classes="muted" />
+                                                        <TextBlock Text="{Binding Direction}" Width="60" />
+                                                        <TextBlock Text="{Binding Remote}" Width="150" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding Summary}" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ListBox.ItemTemplate>
+                                        </ListBox>
+                                    </DockPanel>
+                                </TabItem>
+                            </TabControl>
+                        </DockPanel>
+                    </Grid>
+                </TabItem>
+
+                <TabItem Header="Clients &amp; links">
+                    <Grid RowDefinitions="Auto,*,Auto,*" Margin="8" RowSpacing="6">
+                        <TextBlock Grid.Row="0" Classes="h2" Text="Clients (polling external servers into tags)" />
+                        <DataGrid Grid.Row="1" ItemsSource="{Binding Clients}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="" Width="110">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Orientation="Horizontal" Spacing="2">
+                                                <Button Content="▶" Padding="6,2" ToolTip.Tip="Start polling" Command="{Binding $parent[Window].DataContext.StartClientCommand}" CommandParameter="{Binding}" />
+                                                <Button Content="■" Padding="6,2" ToolTip.Tip="Stop polling" Command="{Binding $parent[Window].DataContext.StopClientCommand}" CommandParameter="{Binding}" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="180" />
+                                <DataGridTextColumn Header="Protocol" Binding="{Binding Protocol}" Width="120" />
+                                <DataGridTextColumn Header="Endpoint" Binding="{Binding Endpoint}" Width="180" />
+                                <DataGridCheckBoxColumn Header="Polling" Binding="{Binding Polling}" Width="80" />
+                                <DataGridTextColumn Header="OK" Binding="{Binding Successes}" Width="70" />
+                                <DataGridTextColumn Header="Failed" Binding="{Binding Failures}" Width="70" />
+                                <DataGridTextColumn Header="Last result" Binding="{Binding LastMessage}" Width="*" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock Grid.Row="2" Classes="h2" Text="Network links (tags fed from other simulators)" Margin="0,8,0,0" />
+                        <DataGrid Grid.Row="3" ItemsSource="{Binding Links}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="" Width="110">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Orientation="Horizontal" Spacing="2">
+                                                <Button Content="▶" Padding="6,2" ToolTip.Tip="Start" Command="{Binding $parent[Window].DataContext.StartLinkCommand}" CommandParameter="{Binding}" />
+                                                <Button Content="■" Padding="6,2" ToolTip.Tip="Stop" Command="{Binding $parent[Window].DataContext.StopLinkCommand}" CommandParameter="{Binding}" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="180" />
+                                <DataGridTextColumn Header="Protocol" Binding="{Binding Protocol}" Width="120" />
+                                <DataGridTextColumn Header="Endpoint" Binding="{Binding Endpoint}" Width="180" />
+                                <DataGridTextColumn Header="State" Binding="{Binding State}" Width="90" />
+                                <DataGridTextColumn Header="Points" Binding="{Binding Points}" Width="70" />
+                                <DataGridTextColumn Header="Cycles" Binding="{Binding Cycles}" Width="80" />
+                                <DataGridTextColumn Header="Last result" Binding="{Binding LastMessage}" Width="*" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Grid>
+                </TabItem>
+            </TabControl>
+        </DockPanel>
+    </Grid>
+</Window>
