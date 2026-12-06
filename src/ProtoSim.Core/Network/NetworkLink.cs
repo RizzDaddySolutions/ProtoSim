@@ -61,6 +61,9 @@ public sealed class LinkPointState : ObservableObject
         HasError = error;
     }
 
+    /// <summary>Shows the state of the same point on a server this app is connected to.</summary>
+    public void ApplyRemote(string value, string status, bool error) => Set(value, status, error);
+
     internal void Fail(string status)
     {
         Status = status;
@@ -147,6 +150,18 @@ public sealed class NetworkLink : ObservableObject
     public long Failures { get => _failures; private set => SetProperty(ref _failures, value); }
     public long Writes { get => _writes; private set => SetProperty(ref _writes, value); }
     public string LastElapsed { get => _lastElapsed; private set => SetProperty(ref _lastElapsed, value); }
+
+    /// <summary>Shows the state of the same link running on a server this app is connected to (the link isn't run here).</summary>
+    public void ApplyRemote(bool running, bool lastSuccess, string lastMessage, long cycles, long failures, long writes, string lastElapsed)
+    {
+        IsRunning = running;
+        LastSuccess = lastSuccess;
+        LastMessage = lastMessage;
+        Cycles = cycles;
+        Failures = failures;
+        Writes = writes;
+        LastElapsed = lastElapsed;
+    }
 
     public LinkPointState AddPoint(LinkPointDocument doc)
     {

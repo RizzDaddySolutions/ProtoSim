@@ -10,6 +10,7 @@ using ProtoSim.Core.Data;
 using ProtoSim.Core.Diagnostics;
 using ProtoSim.Core.Protocols;
 using ProtoSim.Core.Simulation;
+using ProtoSim.Remote.Contracts;
 
 namespace ProtoSim.App.ViewModels;
 
@@ -46,6 +47,21 @@ public sealed class StatisticsViewModel : ObservableObject
     public long ActiveConnections { get => _active; private set => SetProperty(ref _active, value); }
     public long TotalConnections { get => _total; private set => SetProperty(ref _total, value); }
     public double RequestsPerSecond { get => _rate; private set => SetProperty(ref _rate, value); }
+
+    /// <summary>Shows the statistics of the same device on a server this app is connected to.</summary>
+    public void Update(StatisticsDto s)
+    {
+        Requests = s.Requests;
+        Responses = s.Responses;
+        Exceptions = s.Exceptions;
+        Dropped = s.Dropped;
+        Malformed = s.Malformed;
+        BytesIn = s.BytesIn;
+        BytesOut = s.BytesOut;
+        ActiveConnections = s.ActiveConnections;
+        TotalConnections = s.TotalConnections;
+        RequestsPerSecond = s.RequestsPerSecond;
+    }
 
     public void Update(ServerStatistics s)
     {
@@ -91,7 +107,10 @@ public sealed class DeviceViewModel : ObservableObject
         Settings = settings;
         _engine = engine;
         DataModel = plugin.CreateDataModel(settings);
-        Areas = DataModel.Areas.Select(a => new AreaViewModel(a)).ToList();
+        Areas = DataModel.Areas.Select(a => new AreaViewModel(a)
+        {
+            RemoteWrite = (start, values) => RemoteSession.Current?.Fire(c => c.WriteAreaAsync(Name, a.ShortName, start, values)),
+        }).ToList();
         _selectedArea = Areas.FirstOrDefault();
         _selectedTabIndex = Areas.Count > 0 ? 0 : 1;
         Log = new LogViewModel(TrafficLog);
@@ -99,23 +118,33 @@ public sealed class DeviceViewModel : ObservableObject
         if (DataModel is ICredentialProvider credentials) ApiClients = new ApiClientsViewModel(credentials);
         if (DataModel is IJsonDatabaseHost database) Database = new DatabaseViewModel(database, () => Name);
 
-        StartCommand = new AsyncRelayCommand(StartAsync, () => _server == null);
-        StopCommand = new AsyncRelayCommand(StopAsync, () => _server != null);
+        StartCommand = new AsyncRelayCommand(StartAsync, () => RemoteSession.Current != null ? !IsRunning : _server == null);
+        StopCommand = new AsyncRelayCommand(StopAsync, () => RemoteSession.Current != null ? _state is ServerState.Running or ServerState.Starting : _server != null);
         AddTagCommand = new RelayCommand(AddTag);
         RemoveTagCommand = new RelayCommand(p => RemoveTag(p as TagViewModel ?? SelectedTag), p => (p ?? SelectedTag) != null);
         DuplicateTagCommand = new RelayCommand(DuplicateTag, () => SelectedTag != null);
         ExportTagsCommand = new RelayCommand(ExportTags, () => Tags.Count > 0);
         ImportTagsCommand = new AsyncRelayCommand(ImportTagsAsync, () => !IsImporting);
-        DropConnectionCommand = new RelayCommand(p => { if (p is ConnectionViewModel c) _server?.DropConnection(c.Id); });
-        ResetStatisticsCommand = new RelayCommand(() => Statistics.Reset());
+        DropConnectionCommand = new RelayCommand(p =>
+        {
+            if (p is not ConnectionViewModel c) return;
+            if (RemoteSession.Current is { } remote) remote.Fire(r => r.DropConnectionAsync(Name, c.Id));
+            else _server?.DropConnection(c.Id);
+        });
+        ResetStatisticsCommand = new RelayCommand(() =>
+        {
+            if (RemoteSession.Current is { } remote) remote.Fire(r => r.ResetStatisticsAsync(Name));
+            else Statistics.Reset();
+        });
         Tags.CollectionChanged += (_, _) => _tagSnapshot = Tags.Select(t => t.Tag).ToArray();
         StartRecordingCommand = new RelayCommand(StartRecording, () => _recorder == null && Tags.Count > 0);
         StopRecordingCommand = new AsyncRelayCommand(StopRecordingAsync, () => _recorder != null);
-        ReplayCommand = new AsyncRelayCommand(ReplayAsync, () => _replayer == null && Tags.Count > 0);
+        // Replaying writes values here, not on a server, so it's only offered for local projects.
+        ReplayCommand = new AsyncRelayCommand(ReplayAsync, () => _replayer == null && Tags.Count > 0 && RemoteSession.Current == null);
         StopReplayCommand = new AsyncRelayCommand(StopReplayAsync, () => _replayer != null);
-        RunScenarioCommand = new RelayCommand(RunScenario, () => _scenario == null);
-        StopScenarioCommand = new AsyncRelayCommand(StopScenarioAsync, () => _scenario != null);
-        InsertScenarioExampleCommand = new RelayCommand(() => ScenarioText = ScenarioScript.Example, () => _scenario == null);
+        RunScenarioCommand = new RelayCommand(RunScenario, () => !IsScenarioRunning);
+        StopScenarioCommand = new AsyncRelayCommand(StopScenarioAsync, () => IsScenarioRunning);
+        InsertScenarioExampleCommand = new RelayCommand(() => ScenarioText = ScenarioScript.Example, () => !IsScenarioRunning);
     }
 
     // ---- Scenario ----
@@ -142,12 +171,20 @@ public sealed class DeviceViewModel : ObservableObject
     }
 
     public double ScenarioSpeed { get => _scenarioSpeed; set => SetProperty(ref _scenarioSpeed, value); }
-    public bool IsScenarioRunning => _scenario != null;
+    public bool IsScenarioRunning => _scenario != null || _remoteScenario?.ScenarioRunning == true;
+
+    /// <summary>The scenario state of the same device on the server, while connected to one.</summary>
+    private DeviceStateDto? _remoteScenario;
     public string ScenarioStatus { get => _scenarioStatus; private set => SetProperty(ref _scenarioStatus, value); }
     public string? ScenarioError { get => _scenarioError; private set => SetProperty(ref _scenarioError, value); }
 
     private void RunScenario()
     {
+        if (RemoteSession.Current is { } remote)
+        {
+            RunRemoteScenario(remote);
+            return;
+        }
         ScenarioScript script;
         try
         {
@@ -185,8 +222,27 @@ public sealed class DeviceViewModel : ObservableObject
         ScenarioStateChanged();
     }
 
+    private async void RunRemoteScenario(RemoteSession remote)
+    {
+        try
+        {
+            ScenarioScript.Parse(ScenarioText); // same syntax check as a local run, before sending it
+            await remote.FlushAsync();
+            await remote.Client.RunScenarioAsync(Name, ScenarioSpeed);
+            ScenarioError = null;
+        }
+        catch (FormatException ex) { ScenarioError = ex.Message; }
+        catch (Exception ex) { ScenarioError = RemoteSession.Describe(ex); }
+    }
+
     private async Task StopScenarioAsync()
     {
+        if (RemoteSession.Current is { } remote && _scenario == null)
+        {
+            try { await remote.Client.StopScenarioAsync(Name); }
+            catch (Exception ex) { ScenarioError = RemoteSession.Describe(ex); }
+            return;
+        }
         var runner = _scenario;
         if (runner == null) return;
         _scenario = null;
@@ -205,12 +261,19 @@ public sealed class DeviceViewModel : ObservableObject
 
     private void UpdateScenarioStatus()
     {
+        static string T(double v) => TimeSpan.FromSeconds(v).ToString(v >= 3600 ? @"h\:mm\:ss" : @"m\:ss");
+        if (_scenario == null && _remoteScenario is { ScenarioRunning: true } r)
+        {
+            ScenarioStatus = $"▶ {T(r.ScenarioElapsedSeconds)} / {T(r.ScenarioDurationSeconds)} · on the server" +
+                             (r.ScenarioStep.Length > 0 ? $" · {r.ScenarioStep}" : "") +
+                             (r.ScenarioErrors > 0 ? $" · {r.ScenarioErrors} problem(s), see Traffic" : "");
+            return;
+        }
         if (_scenario is not { } s)
         {
             ScenarioStatus = string.Empty;
             return;
         }
-        static string T(double v) => TimeSpan.FromSeconds(v).ToString(v >= 3600 ? @"h\:mm\:ss" : @"m\:ss");
         ScenarioStatus = $"▶ {T(s.ElapsedSeconds)} / {T(s.DurationSeconds)} · {s.Speed:0.##}×" +
                          (s.Loops > 0 ? $" · repeat {s.Loops + 1}" : "") +
                          (s.CurrentStep.Length > 0 ? $" · {s.CurrentStep}" : "") +
@@ -484,6 +547,23 @@ public sealed class DeviceViewModel : ObservableObject
 
     public async Task StartAsync()
     {
+        if (RemoteSession.Current is { } remote)
+        {
+            State = ServerState.Starting;
+            try
+            {
+                await remote.FlushAsync();
+                await remote.Client.StartDeviceAsync(Name);
+                LastError = null;
+                State = ServerState.Running;
+            }
+            catch (Exception ex)
+            {
+                LastError = RemoteSession.Describe(ex);
+                State = ServerState.Faulted;
+            }
+            return;
+        }
         if (_server != null) return;
         var server = Plugin.CreateServer(Settings, DataModel, new ServerContext(TrafficLog, Faults, Statistics));
         server.StateChanged += OnServerStateChanged;
@@ -507,6 +587,13 @@ public sealed class DeviceViewModel : ObservableObject
 
     public async Task StopAsync()
     {
+        if (RemoteSession.Current is { } remote)
+        {
+            State = ServerState.Stopping;
+            try { await remote.Client.StopDeviceAsync(Name); State = ServerState.Stopped; }
+            catch (Exception ex) { LastError = RemoteSession.Describe(ex); State = ServerState.Faulted; }
+            return;
+        }
         var server = _server;
         if (server == null) return;
         State = ServerState.Stopping;
@@ -539,7 +626,7 @@ public sealed class DeviceViewModel : ObservableObject
     public void Refresh(bool isSelected)
     {
         Log.Drain();
-        Stats.Update(Statistics);
+        if (RemoteSession.Current == null) Stats.Update(Statistics); // otherwise they come from the server
         Endpoint = Plugin.DescribeServer(Settings);
         if (_recorder != null || _replayer != null) UpdateRecordReplayStatus();
         if (_scenario != null) UpdateScenarioStatus();
@@ -552,9 +639,74 @@ public sealed class DeviceViewModel : ObservableObject
         SyncConnections();
     }
 
+    /// <summary>Connections of the same device on the server, while connected to one.</summary>
+    private IReadOnlyList<ConnectionInfo> _remoteConnections = [];
+
+    /// <summary>
+    /// Shows the state of the same device on the server this app is connected to: running state, statistics, tag values,
+    /// traffic and connections. The local copy of the device isn't run; its memory just mirrors the server's.
+    /// </summary>
+    public void ApplyRemote(DeviceStateDto s)
+    {
+        if (Enum.TryParse<ServerState>(s.State, out var state))
+        {
+            if (state == ServerState.Faulted) LastError = s.LastError;
+            State = state;
+        }
+        Stats.Update(s.Statistics);
+        bool scenarioWasRunning = IsScenarioRunning;
+        _remoteScenario = s;
+        if (scenarioWasRunning != IsScenarioRunning) ScenarioStateChanged();
+        else if (IsScenarioRunning) UpdateScenarioStatus();
+
+        var byName = new Dictionary<string, TagViewModel>(StringComparer.OrdinalIgnoreCase);
+        foreach (var t in Tags) byName.TryAdd(t.Tag.Name, t);
+        foreach (var ts in s.Tags)
+        {
+            if (ts.Value == null || !byName.TryGetValue(ts.Name, out var tvm) || tvm.IsEditing || tvm.Tag.Binding is not { } b) continue;
+            try
+            {
+                if (ValueConverter.Format(b.Read()) != ts.Value) b.Write(ts.Value);
+            }
+            catch (Exception ex) when (ex is FormatException or InvalidCastException or OverflowException or InvalidOperationException) { }
+        }
+        if (s.Log != null)
+        {
+            foreach (var e in s.Log)
+            {
+                var dir = Enum.TryParse<TrafficDirection>(e.Direction, out var d) ? d : TrafficDirection.Info;
+                TrafficLog.Add(new TrafficEntry(e.Timestamp.ToLocalTime(), dir, e.Remote, e.Summary));
+                RemoteLogSeq = Math.Max(RemoteLogSeq, e.Seq);
+            }
+        }
+        if (s.Connections != null)
+        {
+            _remoteConnections = s.Connections.Select(c =>
+            {
+                var info = new ConnectionInfo(c.Id, c.RemoteEndPoint, c.ConnectedAt.ToLocalTime());
+                info.SetCounters(c.Requests, c.LastActivity.ToLocalTime());
+                return info;
+            }).ToList();
+        }
+    }
+
+    /// <summary>The last traffic entry received from the server for this device.</summary>
+    public long RemoteLogSeq { get; set; }
+
+    /// <summary>Back to a local device after disconnecting from a server.</summary>
+    public void ClearRemote()
+    {
+        _remoteScenario = null;
+        _remoteConnections = [];
+        RemoteLogSeq = 0;
+        State = ServerState.Stopped;
+        LastError = null;
+        ScenarioStateChanged();
+    }
+
     private void SyncConnections()
     {
-        var current = _server?.GetConnections() ?? [];
+        var current = RemoteSession.Current != null ? _remoteConnections : _server?.GetConnections() ?? [];
         var ids = current.Select(c => c.Id).ToHashSet();
         for (int i = Connections.Count - 1; i >= 0; i--)
             if (!ids.Contains(Connections[i].Id)) Connections.RemoveAt(i);
@@ -569,6 +721,7 @@ public sealed class DeviceViewModel : ObservableObject
     public TagViewModel AddTag(SimTag tag)
     {
         var vm = new TagViewModel(tag, DataModel);
+        vm.RemoteWrite = value => RemoteSession.Current?.Fire(c => c.WriteValueAsync(Name, tag.Name, value));
         Tags.Add(vm);
         _engine.Add(tag);
         return vm;

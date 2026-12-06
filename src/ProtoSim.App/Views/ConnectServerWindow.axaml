@@ -1,0 +1,30 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ProtoSim.App.Views.ConnectServerWindow"
+        Title="Connect to server" Width="500" SizeToContent="Height"
+        CanResize="False" ShowInTaskbar="False" WindowStartupLocation="CenterOwner">
+    <StackPanel Margin="24,20,24,20" Spacing="10">
+        <TextBlock Classes="pageTitle" FontSize="18" Text="Connect to a ProtoSim server" />
+        <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                   Text="Configure a ProtoSim server running headless (protosim-server). While connected, this window shows and edits the server's project, and the values you see are live from it. On the server, 'protosim-server info' shows the address, access token and certificate fingerprint." />
+        <TextBlock Text="Server" Margin="0,6,0,0" />
+        <TextBox x:Name="AddressBox" PlaceholderText="scada-simulator.attlocal.net" />
+        <TextBlock Text="Access token" />
+        <TextBox x:Name="TokenBox" PasswordChar="•" PlaceholderText="Paste the token" />
+        <TextBlock x:Name="MessageText" TextWrapping="Wrap" IsVisible="False" />
+        <Border x:Name="TrustPanel" Classes="card" Padding="14" IsVisible="False">
+            <StackPanel Spacing="8">
+                <TextBlock FontWeight="SemiBold" Text="Certificate fingerprint presented by the server (SHA-256)" />
+                <SelectableTextBlock x:Name="FingerprintText" FontFamily="{DynamicResource MonoFont}" TextWrapping="Wrap" />
+                <TextBlock TextWrapping="Wrap" Classes="caption" TextTrimming="None"
+                           Text="Trust it only if it matches what 'protosim-server info' shows on the server. ProtoSim remembers it and refuses any other certificate from this server." />
+            </StackPanel>
+        </Border>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,10,0,0">
+            <ProgressBar x:Name="Busy" IsIndeterminate="True" Width="80" IsVisible="False" VerticalAlignment="Center" />
+            <Button x:Name="CancelButton" Content="Cancel" IsCancel="True" MinWidth="88" />
+            <Button x:Name="TrustButton" Content="It matches: trust and connect" IsVisible="False" Classes="accent" />
+            <Button x:Name="ConnectButton" Content="Connect" IsDefault="True" Classes="accent" MinWidth="88" />
+        </StackPanel>
+    </StackPanel>
+</Window>

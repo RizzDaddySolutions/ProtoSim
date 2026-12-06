@@ -1,4 +1,4 @@
-using ProtoSim.Remote.Services;
+using ProtoSim.Remote.Contracts;
 
 namespace ProtoSim.Server.Tests;
 

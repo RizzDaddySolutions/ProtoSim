@@ -34,7 +34,7 @@ PY
 fi
 
 if command -v ufw &>/dev/null && ufw status | grep -q "Status: active"; then
-  ufw allow "$PORT/tcp" comment "ProtoSim Remote" >/dev/null
+  ufw allow "$PORT/tcp" comment "ProtoSim server" >/dev/null
   echo "Opened TCP $PORT in ufw (also open the ports your simulated devices use, e.g. 502 for Modbus)."
 elif command -v firewall-cmd &>/dev/null && firewall-cmd --state &>/dev/null; then
   firewall-cmd --permanent --add-port="$PORT/tcp" >/dev/null && firewall-cmd --reload >/dev/null
@@ -53,6 +53,6 @@ if [[ "$SHOW_TOKEN" == "0" ]]; then
 else
   sudo -u protosim PROTOSIM_HOME=/var/lib/protosim /opt/protosim/protosim-server info
   echo
-  echo "Enter the address and token above in ProtoSim Remote, and check the certificate fingerprint when it asks."
+  echo "Enter the address and token above in ProtoSim (File > Connect to server…), and check the certificate fingerprint when it asks."
 fi
 systemctl is-active --quiet protosim

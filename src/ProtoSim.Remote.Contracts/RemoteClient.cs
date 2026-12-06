@@ -5,9 +5,8 @@ using System.Net.Security;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
-using ProtoSim.Remote.Contracts;
 
-namespace ProtoSim.Remote.Services;
+namespace ProtoSim.Remote.Contracts;
 
 /// <summary>The server's certificate isn't the one the user trusted (or none was trusted yet).</summary>
 public sealed class UntrustedCertificateException(string fingerprint, bool changed)
@@ -134,6 +133,28 @@ public sealed class RemoteClient : IDisposable
         request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
         (await SendAsync(request, default)).Dispose();
     }
+
+    /// <summary>Sends the whole project; the server applies only what changed (see SimulatorRuntime.ApplyAsync).</summary>
+    /// <returns>The server's configuration revision after the change.</returns>
+    public async Task<long> ApplyProjectAsync(byte[] project)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Put, "api/project/apply") { Content = new ByteArrayContent(project) };
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        using var response = await SendAsync(request, default);
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStreamAsync());
+        return doc.RootElement.TryGetProperty("revision", out var r) ? r.GetInt64() : 0;
+    }
+
+    public Task<RuntimeStateDto> GetStateAsync(string? device, long after, string? client, long clientAfter, CancellationToken ct = default) =>
+        GetAsync<RuntimeStateDto>($"api/state?device={E(device ?? "")}&after={after}&client={E(client ?? "")}&clientAfter={clientAfter}", ct);
+
+    public Task DropConnectionAsync(string device, long id) => SendAsync(HttpMethod.Post, $"api/devices/{E(device)}/connections/{id}/drop");
+    public Task ResetStatisticsAsync(string device) => SendAsync(HttpMethod.Post, $"api/devices/{E(device)}/statistics/reset");
+    public Task<AreaValuesDto> GetAreaAsync(string device, string area, int start, int count, CancellationToken ct = default) =>
+        GetAsync<AreaValuesDto>($"api/devices/{E(device)}/areas/{E(area)}?start={start}&count={count}", ct);
+    public Task WriteAreaAsync(string device, string area, int start, ushort[] values) =>
+        SendAsync(HttpMethod.Put, $"api/devices/{E(device)}/areas/{E(area)}", new AreaValuesDto { Start = start, Values = values });
+    public async Task<ClientResultDto> ExecuteClientAsync(string name) => (await SendJsonAsync<ClientResultDto>(HttpMethod.Post, $"api/clients/{E(name)}/execute", null))!;
 
     public Task SaveProjectAsync() => SendAsync(HttpMethod.Post, "api/project/save");
 

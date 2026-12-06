@@ -9,6 +9,8 @@ using ProtoSim.App.Mvvm;
 using ProtoSim.Core;
 using ProtoSim.Core.Logic;
 using ProtoSim.Core.Simulation;
+using ProtoSim.App.Services;
+using ProtoSim.Remote.Contracts;
 
 namespace ProtoSim.App.ViewModels;
 
@@ -135,7 +137,39 @@ public sealed class LogicViewModel : ObservableObject
         }
     }
 
-    public bool IsRunning => _engine.IsRunning;
+    public bool IsRunning => RemoteSession.Current != null ? _remoteRunning : _engine.IsRunning;
+
+    // While connected to a server, the programs run there; these mirror its state.
+    private bool _remoteRunning;
+    private Dictionary<string, ProgramSnapshot> _remoteSnapshots = [];
+
+    private ProgramSnapshot? Snapshot(string programId) =>
+        RemoteSession.Current != null ? _remoteSnapshots.GetValueOrDefault(programId) : _engine.Snapshot(programId);
+
+    /// <summary>Shows whether logic runs on the server, and its live values.</summary>
+    public void ApplyRemote(bool running, Dictionary<string, ProgramStateDto> programs)
+    {
+        _remoteSnapshots = programs.ToDictionary(p => p.Key, p => new ProgramSnapshot(p.Value.Scans, p.Value.LastScanMs,
+            p.Value.Blocks.ToDictionary(b => b.Key, b => new BlockSnapshot(b.Value.Inputs, b.Value.Outputs, b.Value.Error)), p.Value.Problems));
+        if (running == _remoteRunning) return;
+        _remoteRunning = running;
+        OnPropertyChanged(nameof(IsRunning));
+        if (!running)
+        {
+            foreach (var p in Programs) p.ApplyLive(null);
+            Status = "Stopped";
+        }
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    /// <summary>Back to running programs here after disconnecting from a server.</summary>
+    public void ClearRemote()
+    {
+        _remoteSnapshots = [];
+        _remoteRunning = false;
+        OnPropertyChanged(nameof(IsRunning));
+        Status = "Stopped";
+    }
     public string Status { get => _status; private set => SetProperty(ref _status, value); }
 
     /// <summary>Start the logic automatically when the project opens.</summary>
@@ -189,12 +223,18 @@ public sealed class LogicViewModel : ObservableObject
     private void ReloadEngine()
     {
         _reload.Stop();
+        if (RemoteSession.Current != null) return; // the server reloads its own engine when the project is sent
         _engine.Load(Programs.Select(p => p.ToModel().Clone()));
     }
 
     public void Run()
     {
         if (IsRunning) return;
+        if (RemoteSession.Current is { } remote)
+        {
+            remote.Fire(c => c.RunLogicAsync());
+            return;
+        }
         ReloadEngine();
         _engine.Start();
         OnPropertyChanged(nameof(IsRunning));
@@ -204,6 +244,12 @@ public sealed class LogicViewModel : ObservableObject
     public async Task StopAsync()
     {
         if (!IsRunning) return;
+        if (RemoteSession.Current is { } remote)
+        {
+            try { await remote.Client.StopLogicAsync(); }
+            catch (Exception ex) { Status = RemoteSession.Describe(ex); }
+            return;
+        }
         await _engine.StopAsync();
         OnPropertyChanged(nameof(IsRunning));
         foreach (var p in Programs) p.ApplyLive(null);
@@ -222,11 +268,11 @@ public sealed class LogicViewModel : ObservableObject
         if (!IsRunning) return;
 
         int enabled = Programs.Count(p => p.Enabled);
-        var snaps = Programs.Where(p => p.Enabled).Select(p => _engine.Snapshot(p.Id)).OfType<ProgramSnapshot>().ToList();
+        var snaps = Programs.Where(p => p.Enabled).Select(p => Snapshot(p.Id)).OfType<ProgramSnapshot>().ToList();
         int errors = snaps.Sum(s => s.Blocks.Values.Count(b => b.Error != null) + s.Problems.Count);
         Status = $"Running · {enabled} program{(enabled == 1 ? "" : "s")} · {snaps.Sum(s => s.Scans):N0} scans · {snaps.Select(s => s.LastScanMs).DefaultIfEmpty().Max():0.00} ms/scan" +
                  (errors > 0 ? $" · {errors} problem{(errors == 1 ? "" : "s")}" : "");
-        if (isSelected && SelectedProgram is { } sel) sel.ApplyLive(_engine.Snapshot(sel.Id));
+        if (isSelected && SelectedProgram is { } sel) sel.ApplyLive(Snapshot(sel.Id));
     }
 
     // ---- Project persistence ----

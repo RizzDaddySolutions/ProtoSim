@@ -119,6 +119,95 @@ public sealed class RuntimeTests : IAsyncLifetime
         Assert.Equal(before.GetProperty("unitIds").GetString(), after.GetProperty("unitIds").GetString());
     }
 
+    private static DeviceDocument ModbusDevice(string name, int port, params TagDocument[] tags) => new()
+    {
+        PluginId = "modbus-tcp",
+        Name = name,
+        Settings = JsonSerializer.SerializeToElement(new { port, bindAddress = "127.0.0.1" }, ProjectSerializer.Options),
+        Tags = [.. tags],
+    };
+
+    private static TagDocument Tag(string name, string address, string? value = null) =>
+        new() { Name = name, Address = address, DataType = Core.Data.TagDataType.UInt16, Simulation = new SimulationSettings { Kind = SimulationKind.None }, Value = value };
+
+    [Fact]
+    public async Task Applying_an_edit_keeps_unchanged_devices_running_with_their_values()
+    {
+        await using var rt = NewRuntime();
+        await rt.ReplaceAsync(new ProjectDocument { Devices = [ModbusDevice("A", FreePort(), Tag("T", "HR:1", "5"))] });
+        var a = Assert.Single(rt.Devices);
+        await a.StartAsync();
+        Assert.True(a.IsRunning, a.LastError);
+        RuntimeDevice.TryWrite(a.Tags[0], "99", out _);
+        long before = rt.Revision;
+
+        // The app sends its whole project: same device with a new tag added, plus a second device.
+        var doc = await rt.ToDocumentAsync();
+        doc.Devices[0].Tags.Add(Tag("New", "HR:7", "12"));
+        doc.Devices.Add(ModbusDevice("B", FreePort(), Tag("X", "HR:0", "3")));
+        await rt.ApplyAsync(doc);
+
+        Assert.Same(a, rt.Devices[0]);
+        Assert.True(a.IsRunning);
+        Assert.Equal(["T", "New"], a.Tags.Select(t => t.Name));
+        Assert.Equal("99", RuntimeDevice.ReadText(a.Tags[0]));
+        Assert.Equal("12", RuntimeDevice.ReadText(a.Tags[1]));
+        Assert.Equal("3", RuntimeDevice.ReadText(rt.Devices[1].Tags[0]));
+        Assert.True(rt.Revision > before);
+        await a.StopAsync();
+    }
+
+    [Fact]
+    public async Task Applying_new_settings_restarts_a_running_device_and_removed_items_go_away()
+    {
+        await using var rt = NewRuntime();
+        await rt.ReplaceAsync(new ProjectDocument { Devices = [ModbusDevice("A", FreePort(), Tag("T", "HR:1", "5"), Tag("Gone", "HR:2"))] });
+        var a = rt.Devices[0];
+        await a.StartAsync();
+
+        int port = FreePort();
+        var doc = await rt.ToDocumentAsync();
+        doc.Devices[0].Settings = JsonSerializer.SerializeToElement(new { port, bindAddress = "127.0.0.1" }, ProjectSerializer.Options);
+        doc.Devices[0].Tags.RemoveAt(1);
+        await rt.ApplyAsync(doc);
+
+        Assert.Same(a, rt.Devices[0]);
+        Assert.True(a.IsRunning, a.LastError);
+        Assert.Equal(port, ProjectSerializer.ToElement(a.Settings).GetProperty("port").GetInt32());
+        Assert.Equal("5", RuntimeDevice.ReadText(Assert.Single(a.Tags)));
+        using (var tcp = new System.Net.Sockets.TcpClient()) await tcp.ConnectAsync(System.Net.IPAddress.Loopback, port);
+
+        await rt.ApplyAsync(new ProjectDocument());
+        Assert.Empty(rt.Devices);
+    }
+
+    [Fact]
+    public async Task Applying_keeps_unchanged_clients_and_recreates_changed_ones()
+    {
+        await using var rt = NewRuntime();
+        var plugin = rt.Catalog.Find("modbus-tcp")!;
+        var client = new ClientDocument
+        {
+            PluginId = "modbus-tcp",
+            Name = "Poller",
+            Settings = ProjectSerializer.ToElement(plugin.CreateClientSettings()),
+            Request = ProjectSerializer.ToElement(plugin.CreateClientRequest()),
+            PollIntervalMs = 1000,
+        };
+        await rt.ReplaceAsync(new ProjectDocument { Clients = [client] });
+        var first = Assert.Single(rt.Clients);
+
+        await rt.ApplyAsync(await rt.ToDocumentAsync());
+        Assert.Same(first, Assert.Single(rt.Clients));
+
+        var doc = await rt.ToDocumentAsync();
+        doc.Clients[0].PollIntervalMs = 250;
+        await rt.ApplyAsync(doc);
+        var second = Assert.Single(rt.Clients);
+        Assert.NotSame(first, second);
+        Assert.Equal(250, second.PollIntervalMs);
+    }
+
     private static int FreePort()
     {
         var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);

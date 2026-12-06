@@ -7,6 +7,8 @@ using ProtoSim.Core.Data;
 using ProtoSim.Core.Diagnostics;
 using ProtoSim.Core.Protocols;
 using ProtoSim.Core.Simulation;
+using ProtoSim.App.Services;
+using ProtoSim.Remote.Contracts;
 
 namespace ProtoSim.App.ViewModels;
 
@@ -177,6 +179,12 @@ public sealed class ClientViewModel : ObservableObject
 
     private async Task ConnectAsync()
     {
+        if (RemoteSession.Current is { } remote)
+        {
+            LastMessage = $"This client runs on {remote.ServerName}, which connects when it sends a request: use Send or Poll.";
+            LastSuccess = true;
+            return;
+        }
         _isBusy = true;
         try
         {
@@ -199,6 +207,7 @@ public sealed class ClientViewModel : ObservableObject
     public async Task DisconnectAsync()
     {
         StopPolling();
+        if (RemoteSession.Current != null) return;
         if (_client != null)
         {
             var client = _client;
@@ -216,6 +225,19 @@ public sealed class ClientViewModel : ObservableObject
     private async Task ExecuteAsync(CancellationToken ct)
     {
         _isBusy = true;
+        if (RemoteSession.Current is { } remote)
+        {
+            try
+            {
+                await remote.FlushAsync();
+                var r = await remote.Client.ExecuteClientAsync(Name);
+                var rows = r.Rows.Select(x => new ClientResultRow(x.Address, x.Raw, x.Value)).ToList();
+                Apply(r.Success ? ClientResult.Ok(r.Message, rows, TimeSpan.FromMilliseconds(r.ElapsedMs)) : ClientResult.Fail(r.Message, TimeSpan.FromMilliseconds(r.ElapsedMs)));
+            }
+            catch (Exception ex) { Apply(ClientResult.Fail(RemoteSession.Describe(ex), TimeSpan.Zero)); }
+            finally { _isBusy = false; }
+            return;
+        }
         try
         {
             ClientResult result;
@@ -310,6 +332,11 @@ public sealed class ClientViewModel : ObservableObject
     public async void StartPolling()
     {
         if (_isPolling) return;
+        if (RemoteSession.Current is { } remote)
+        {
+            remote.Fire(c => c.StartClientAsync(Name));
+            return;
+        }
         _pollCts = new CancellationTokenSource();
         var ct = _pollCts.Token;
         IsPolling = true;
@@ -339,9 +366,62 @@ public sealed class ClientViewModel : ObservableObject
 
     public void StopPolling()
     {
+        if (RemoteSession.Current is { } remote)
+        {
+            if (_isPolling) remote.Fire(c => c.StopClientAsync(Name));
+            return;
+        }
         _pollCts?.Cancel();
         _pollCts?.Dispose();
         _pollCts = null;
+    }
+
+    /// <summary>The last traffic entry received from the server for this client.</summary>
+    public long RemoteLogSeq { get; set; }
+
+    /// <summary>Shows the state of the same client running on the server: polling, counters, last result and traffic.</summary>
+    public void ApplyRemote(ClientStateDto s)
+    {
+        IsPolling = s.Polling;
+        SuccessCount = s.Successes;
+        FailureCount = s.Failures;
+        LastSuccess = s.LastSuccess;
+        LastMessage = s.LastMessage;
+        LastElapsed = s.LastElapsed;
+        if (s.Rows != null)
+        {
+            var rows = s.Rows.Select(x => new ClientResultRow(x.Address, x.Raw, x.Value)).ToList();
+            bool same = rows.Count == Results.Count && rows.Zip(Results).All(p => p.First.Address == p.Second.Address && p.First.Value == p.Second.Value && p.First.Raw == p.Second.Raw);
+            if (!same)
+            {
+                bool shapeChanged = rows.Count != Results.Count || rows.Zip(Results).Any(p => p.First.Address != p.Second.Address);
+                for (int i = 0; i < rows.Count; i++)
+                {
+                    if (i < Results.Count) Results[i] = rows[i];
+                    else Results.Add(rows[i]);
+                }
+                while (Results.Count > rows.Count) Results.RemoveAt(Results.Count - 1);
+                if (shapeChanged) OnPropertyChanged(nameof(SourceOptions));
+            }
+        }
+        if (s.Log != null)
+        {
+            foreach (var e in s.Log)
+            {
+                var dir = Enum.TryParse<TrafficDirection>(e.Direction, out var d) ? d : TrafficDirection.Info;
+                TrafficLog.Add(new TrafficEntry(e.Timestamp.ToLocalTime(), dir, e.Remote, e.Summary));
+                RemoteLogSeq = Math.Max(RemoteLogSeq, e.Seq);
+            }
+        }
+    }
+
+    /// <summary>Back to a local client after disconnecting from a server.</summary>
+    public void ClearRemote()
+    {
+        IsPolling = false;
+        RemoteLogSeq = 0;
+        LastMessage = "Not connected";
+        LastSuccess = true;
     }
 
     private void AddMapping()

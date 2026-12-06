@@ -82,6 +82,7 @@ public partial class App : Application
                     try { await vm.LoadAsync(args[0]); }
                     catch (Exception ex) { Views.MessageDialog.Show(ex.Message, "Couldn't open project", MessageBoxButton.OK, MessageBoxImage.Error, window); }
                 }
+                else await vm.ReconnectLastServerAsync();
             };
         }
         base.OnFrameworkInitializationCompleted();

@@ -4,7 +4,7 @@
         xmlns:vm="clr-namespace:ProtoSim.App.ViewModels"
         xmlns:views="clr-namespace:ProtoSim.App.Views"
         Title="{Binding Title}" Width="1440" Height="900" MinWidth="980" MinHeight="600"
-        Icon="avares://ProtoSim/icon.ico" WindowStartupLocation="CenterScreen">
+        WindowStartupLocation="CenterScreen">
     <Window.KeyBindings>
         <KeyBinding Gesture="Ctrl+N" Command="{Binding NewCommand}" />
         <KeyBinding Gesture="Ctrl+O" Command="{Binding OpenCommand}" />
@@ -42,6 +42,10 @@
                 <MenuItem Header="_Open…" Command="{Binding OpenCommand}" InputGesture="Ctrl+O" />
                 <MenuItem Header="_Save" Command="{Binding SaveCommand}" InputGesture="Ctrl+S" />
                 <MenuItem Header="Save _as…" Command="{Binding SaveAsCommand}" InputGesture="Ctrl+Shift+S" />
+                <Separator />
+                <MenuItem Header="Connect to _server…" Command="{Binding ConnectServerCommand}"
+                          ToolTip.Tip="Show and edit the project of a ProtoSim server running headless (protosim-server)" />
+                <MenuItem Header="_Disconnect from server" Command="{Binding DisconnectServerCommand}" IsVisible="{Binding IsRemote}" />
                 <Separator />
                 <MenuItem Header="E_xit" Command="{Binding ExitCommand}" />
             </MenuItem>

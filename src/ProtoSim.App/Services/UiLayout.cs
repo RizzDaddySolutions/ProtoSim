@@ -72,6 +72,9 @@ public sealed class UiLayout
     /// <summary>Whether this instance answers network wizards on other computers (LAN discovery).</summary>
     public bool ShareOnNetwork { get; set; } = true;
 
+    /// <summary>The server the app was connected to when it closed (reconnected on the next start), or null.</summary>
+    public string? LastServer { get; set; }
+
     public WindowPlacement? MainWindow { get; set; }
 
     /// <summary>Logic designer panels the user has hidden, by panel name.</summary>

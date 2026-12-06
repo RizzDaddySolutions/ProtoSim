@@ -20,7 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\ProtoSim.Server\ProtoSim.Server.csproj" />
-    <ProjectReference Include="..\..\src\ProtoSim.Remote\ProtoSim.Remote.csproj" />
+
   </ItemGroup>
 
   <ItemGroup>

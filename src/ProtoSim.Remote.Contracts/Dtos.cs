@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace ProtoSim.Remote.Contracts;
 
-// Messages of the ProtoSim server's configuration API (/api/...), shared by the server and ProtoSim Remote.
+// Messages of the ProtoSim server's configuration API (/api/...), shared by the server and the desktop app.
 // Enums travel as strings and property names as camelCase (see RemoteJson.Options).
 
 public static class RemoteJson
@@ -178,4 +178,136 @@ public sealed class LogEntryDto
 public sealed class ProblemDto
 {
     public string Error { get; set; } = string.Empty;
+}
+
+// ---- Live state, polled by the desktop app while it is connected to a server ----
+
+public sealed class StatisticsDto
+{
+    public long Requests { get; set; }
+    public long Responses { get; set; }
+    public long Exceptions { get; set; }
+    public long Dropped { get; set; }
+    public long Malformed { get; set; }
+    public long BytesIn { get; set; }
+    public long BytesOut { get; set; }
+    public long ActiveConnections { get; set; }
+    public long TotalConnections { get; set; }
+    public double RequestsPerSecond { get; set; }
+}
+
+public sealed class ConnectionDto
+{
+    public long Id { get; set; }
+    public string RemoteEndPoint { get; set; } = string.Empty;
+    public DateTime ConnectedAt { get; set; }
+    public long Requests { get; set; }
+    public DateTime LastActivity { get; set; }
+}
+
+public sealed class TagStateDto
+{
+    public string Name { get; set; } = string.Empty;
+    public string? Value { get; set; }
+}
+
+public sealed class DeviceStateDto
+{
+    public string Name { get; set; } = string.Empty;
+    public string State { get; set; } = "Stopped";
+    public string? LastError { get; set; }
+    public StatisticsDto Statistics { get; set; } = new();
+    public bool ScenarioRunning { get; set; }
+    public double ScenarioElapsedSeconds { get; set; }
+    public double ScenarioDurationSeconds { get; set; }
+    public string ScenarioStep { get; set; } = string.Empty;
+    public int ScenarioErrors { get; set; }
+    public List<TagStateDto> Tags { get; set; } = [];
+    /// <summary>Only for the device asked about with ?device=.</summary>
+    public List<LogEntryDto>? Log { get; set; }
+    public List<ConnectionDto>? Connections { get; set; }
+}
+
+public sealed class ResultRowDto
+{
+    public string Address { get; set; } = string.Empty;
+    public string Value { get; set; } = string.Empty;
+    public string Raw { get; set; } = string.Empty;
+}
+
+public sealed class ClientStateDto
+{
+    public string Name { get; set; } = string.Empty;
+    public bool Polling { get; set; }
+    public long Successes { get; set; }
+    public long Failures { get; set; }
+    public bool LastSuccess { get; set; } = true;
+    public string LastMessage { get; set; } = string.Empty;
+    public string LastElapsed { get; set; } = string.Empty;
+    /// <summary>Rows of the last successful result; only for the client asked about with ?client=.</summary>
+    public List<ResultRowDto>? Rows { get; set; }
+    public List<LogEntryDto>? Log { get; set; }
+}
+
+public sealed class LinkPointStateDto
+{
+    public string Value { get; set; } = string.Empty;
+    public string Status { get; set; } = string.Empty;
+    public bool HasError { get; set; }
+}
+
+public sealed class LinkStateDto
+{
+    public string Name { get; set; } = string.Empty;
+    public bool Running { get; set; }
+    public bool LastSuccess { get; set; } = true;
+    public string LastMessage { get; set; } = string.Empty;
+    public long Cycles { get; set; }
+    public long Failures { get; set; }
+    public long Writes { get; set; }
+    public string LastElapsed { get; set; } = string.Empty;
+    public List<LinkPointStateDto> Points { get; set; } = [];
+}
+
+public sealed class BlockStateDto
+{
+    public double[] Inputs { get; set; } = [];
+    public double[] Outputs { get; set; } = [];
+    public string? Error { get; set; }
+}
+
+public sealed class ProgramStateDto
+{
+    public long Scans { get; set; }
+    public double LastScanMs { get; set; }
+    public Dictionary<string, BlockStateDto> Blocks { get; set; } = [];
+    public List<string> Problems { get; set; } = [];
+}
+
+public sealed class RuntimeStateDto
+{
+    public bool SimulationEnabled { get; set; }
+    public bool LogicRunning { get; set; }
+    /// <summary>Changes whenever the project's configuration changes on the server.</summary>
+    public long Revision { get; set; }
+    public List<DeviceStateDto> Devices { get; set; } = [];
+    public List<ClientStateDto> Clients { get; set; } = [];
+    public List<LinkStateDto> Links { get; set; } = [];
+    /// <summary>Live values of every enabled logic program while logic runs, by program id.</summary>
+    public Dictionary<string, ProgramStateDto> Logic { get; set; } = [];
+    public IReadOnlyList<string> Warnings { get; set; } = [];
+}
+
+public sealed class AreaValuesDto
+{
+    public int Start { get; set; }
+    public ushort[] Values { get; set; } = [];
+}
+
+public sealed class ClientResultDto
+{
+    public bool Success { get; set; }
+    public string Message { get; set; } = string.Empty;
+    public double ElapsedMs { get; set; }
+    public List<ResultRowDto> Rows { get; set; } = [];
 }
