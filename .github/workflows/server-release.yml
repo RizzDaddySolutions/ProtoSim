@@ -1,0 +1,66 @@
+name: Server build
+
+# On every merge to master: build protosim-server for Linux and publish it as the rolling "server-latest" release.
+# The simulator host (scada-simulator.attlocal.net) checks that release every few minutes and installs new builds
+# itself (deploy/linux/protosim-update), so GitHub never needs to reach into the local network.
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: server-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build
+        run: dotnet build ProtoSim.slnx -c Release
+
+      - name: Test server
+        run: dotnet run --project tests/Server.Tests -c Release --no-build
+
+      - name: Publish
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          for rid in linux-x64 linux-arm64; do
+            dotnet publish src/ProtoSim.Server -c Release -r "$rid" -o "publish/$rid"
+            stage="stage/protosim-server-$rid"
+            mkdir -p "$stage"
+            cp "publish/$rid/protosim-server" "$stage/"
+            cp deploy/linux/protosim.service deploy/linux/install-server.sh deploy/linux/protosim-update "$stage/"
+            echo "${GITHUB_SHA}" > "$stage/COMMIT"
+            tar -C stage -czf "release/protosim-server-$rid.tar.gz" "protosim-server-$rid"
+            (cd release && sha256sum "protosim-server-$rid.tar.gz" > "protosim-server-$rid.tar.gz.sha256")
+          done
+          ls -la release
+
+      - name: Publish the server-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git tag -f server-latest "$GITHUB_SHA"
+          git push -f origin refs/tags/server-latest
+          notes="Latest protosim-server built from master at ${GITHUB_SHA}. Hosts set up with deploy/linux/setup-auto-update.sh install it automatically."
+          if gh release view server-latest >/dev/null 2>&1; then
+            gh release edit server-latest --notes "$notes" --prerelease
+          else
+            gh release create server-latest --title "ProtoSim server (latest master)" --notes "$notes" --prerelease
+          fi
+          # Archives first, checksums last: a host that sees a new checksum always finds the matching archive.
+          gh release upload server-latest release/*.tar.gz --clobber
+          gh release upload server-latest release/*.sha256 --clobber

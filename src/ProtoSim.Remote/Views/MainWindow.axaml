@@ -14,7 +14,7 @@
                 <TextBlock Classes="muted" TextWrapping="Wrap"
                            Text="Connect to a ProtoSim server running headless. On the server, 'protosim-server info' shows its address, access token and certificate fingerprint." />
                 <TextBlock Text="Server" />
-                <TextBox Text="{Binding Address}" PlaceholderText="rizzscada-sim or rizzscada-sim:5880" />
+                <TextBox Text="{Binding Address}" PlaceholderText="scada-simulator.attlocal.net or scada-simulator.attlocal.net:5880" />
                 <TextBlock Text="Access token" />
                 <TextBox Text="{Binding Token}" PasswordChar="•" RevealPassword="False" PlaceholderText="Paste the token" />
                 <Button Content="Connect" Command="{Binding ConnectCommand}" IsDefault="True" HorizontalAlignment="Left"

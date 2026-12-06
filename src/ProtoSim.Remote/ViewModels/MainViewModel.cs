@@ -26,7 +26,7 @@ public sealed class MainViewModel : ObservableObject
     private bool _refreshing;
 
     // Connection form
-    private string _address = "rizzscada-sim";
+    private string _address = "scada-simulator.attlocal.net";
     private string _token = string.Empty;
     private string? _pendingFingerprint;
     private string _connectMessage = string.Empty;

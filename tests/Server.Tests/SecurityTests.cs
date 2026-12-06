@@ -35,10 +35,10 @@ public sealed class SecurityTests
     }
 
     [Theory]
-    [InlineData("rizzscada-sim", "https://rizzscada-sim:5880/")]
-    [InlineData("rizzscada-sim:6000", "https://rizzscada-sim:6000/")]
+    [InlineData("scada-simulator.attlocal.net", "https://scada-simulator.attlocal.net:5880/")]
+    [InlineData("scada-simulator.attlocal.net:6000", "https://scada-simulator.attlocal.net:6000/")]
     [InlineData("http://10.0.0.5", "http://10.0.0.5:5880/")]
-    [InlineData("https://rizzscada-sim:443", "https://rizzscada-sim/")]
+    [InlineData("https://scada-simulator.attlocal.net:443", "https://scada-simulator.attlocal.net/")]
     public void Server_addresses_default_to_https_on_port_5880(string text, string expected)
     {
         Assert.Equal(expected, RemoteClient.ParseAddress(text).ToString());

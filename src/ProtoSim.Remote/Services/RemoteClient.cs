@@ -67,7 +67,7 @@ public sealed class RemoteClient : IDisposable
     public static Uri ParseAddress(string text)
     {
         text = text.Trim();
-        if (text.Length == 0) throw new FormatException("Enter the server's name or address, e.g. rizzscada-sim.");
+        if (text.Length == 0) throw new FormatException("Enter the server's name or address, e.g. scada-simulator.attlocal.net.");
         if (!text.Contains("://")) text = "https://" + text;
         if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) || uri.Scheme is not ("https" or "http"))
             throw new FormatException($"'{text}' isn't a valid server address.");
