@@ -50,7 +50,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-# Ad-hoc signature: required on Apple silicon. Use your Developer ID instead to share the app with others.
+# Ad-hoc signature so the bundle (with its new Info.plist) runs on Apple silicon. A locally built app has no
+# quarantine flag, so Gatekeeper lets it open. Use your Developer ID instead to share the app with others.
 codesign --force --deep --sign - "$APP"
-xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true
 echo "Built $APP"
