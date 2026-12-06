@@ -12,9 +12,14 @@
     <Project Path="src/ProtoSim.Protocols.Script/ProtoSim.Protocols.Script.csproj" />
     <Project Path="src/ProtoSim.Protocols.Snmp/ProtoSim.Protocols.Snmp.csproj" />
     <Project Path="src/ProtoSim.Protocols.SparkplugB/ProtoSim.Protocols.SparkplugB.csproj" />
+    <Project Path="src/ProtoSim.Remote.Contracts/ProtoSim.Remote.Contracts.csproj" />
+    <Project Path="src/ProtoSim.Remote/ProtoSim.Remote.csproj" />
+    <Project Path="src/ProtoSim.Runtime/ProtoSim.Runtime.csproj" />
+    <Project Path="src/ProtoSim.Server/ProtoSim.Server.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/OpcUa.Tests/ProtoSim.OpcUa.Tests.csproj" />
+    <Project Path="tests/Server.Tests/ProtoSim.Server.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/Rest.Tests/">
     <Project Path="tests/Rest.Tests/ProtoSim.Rest.Tests.csproj" />

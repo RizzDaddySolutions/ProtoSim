@@ -132,6 +132,19 @@ Any OS can build for any other. `linux-arm64` also covers a 64-bit Raspberry Pi 
 - **Serial ports** are named `COM3` on Windows, `/dev/ttyUSB0` on Linux (your user must be in the `dialout` group) and `/dev/cu.usbserial-XXXX` on macOS.
 - **Settings and data** are stored in the per-user app data folder: `%LocalAppData%\ProtoSim`, `~/.local/share/ProtoSim` or `~/Library/Application Support/ProtoSim`.
 
+## Headless server and ProtoSim Remote
+
+ProtoSim can also run without a screen, as a service on a server, and be configured from another computer. `protosim-server` runs a project and serves an HTTPS configuration API (token authentication, self-signed certificate pinned by the client), and **ProtoSim Remote** is a small desktop app, packaged for macOS, that connects to it to start and stop devices, edit tags, write values, change device settings, faults and scenarios, and upload or download the project.
+
+```bash
+# Once, on the simulator host: installs the server and every later merge to master (via the server-latest release)
+curl -fsSL https://raw.githubusercontent.com/RizzDaddySolutions/ProtoSim/master/deploy/linux/setup-auto-update.sh | sudo bash
+# On the Mac: builds ProtoSim Remote.app
+./deploy/macos/package-remote.sh
+```
+
+See [docs/headless.md](docs/headless.md) for installation, security and the API.
+
 ## REST API
 
 A local-only JSON API simulator (listens on `127.0.0.1`/`::1` only) with a configurable base URL, default `http://localhost:5080/api/v1`.
@@ -208,6 +221,10 @@ src/
   ProtoSim.Protocols.Snmp       SNMP agent plugin: MIB view of system group and tag OIDs, v1/v2c requests, traps
   ProtoSim.Protocols.SparkplugB Sparkplug B plugin: protobuf payload codec, edge node over MQTTnet, embedded broker
   ProtoSim.App                  Avalonia UI (MVVM); knows protocols only through IProtocolPlugin
+  ProtoSim.Runtime              A project running without UI (devices, clients, links, logic, autosave), for the server
+  ProtoSim.Server               protosim-server: headless service with the HTTPS configuration API
+  ProtoSim.Remote.Contracts     Messages of the configuration API, shared by the server and ProtoSim Remote
+  ProtoSim.Remote               ProtoSim Remote: Avalonia app that configures a server over the API
 tests/
   ModbusTcp.Tests               Codec, addressing, request handler, RTU framing/CRC, loopback tests, the Modbus TCP client and Writeable tags
   OpcUa.Tests                   Variable model and loopback tests with the OPC UA client (browse, read, write, subscribe, security, login, Writeable)
@@ -218,6 +235,7 @@ tests/
   Script.Tests                  Rule parsing, templates, writes, framing, and TCP/UDP request/reply, greeting and periodic output
   Snmp.Tests                    OID/syntax rules, Get/GetNext/GetBulk/Set semantics, communities, faults, UDP and traps
   SparkplugB.Tests              Payload codec, addressing, and births/data/commands/STATE against the embedded broker
+  Server.Tests                  Headless runtime (save/reopen, auto start, settings), token, certificate pinning, addresses
 ```
 
 The UI never references protocol types. Everything it shows comes from these Core abstractions:

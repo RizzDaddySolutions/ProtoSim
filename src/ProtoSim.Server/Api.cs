@@ -1,0 +1,291 @@
+using System.Reflection;
+using System.Text.Json;
+using ProtoSim.Core.Project;
+using ProtoSim.Remote.Contracts;
+using ProtoSim.Runtime;
+
+namespace ProtoSim.Server;
+
+/// <summary>The configuration API under /api. Every call needs the bearer token (see <see cref="TokenAuth"/>).</summary>
+internal static class Api
+{
+    public static readonly string Version = typeof(Api).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
+                                            ?? typeof(Api).Assembly.GetName().Version?.ToString(3) ?? "";
+
+    private static IResult Problem(string message, int status = StatusCodes.Status400BadRequest) =>
+        Results.Json(new ProblemDto { Error = message }, RemoteJson.Options, statusCode: status);
+
+    private static IResult NotFound(string what) => Problem($"No {what}.", StatusCodes.Status404NotFound);
+
+    private static IResult Ok<T>(T value) => Results.Json(value, RemoteJson.Options);
+
+    /// <summary>Runs a configuration change under the runtime's lock and turns bad input into 400 responses.</summary>
+    private static async Task<IResult> Change(SimulatorRuntime rt, Func<Task<IResult>> action)
+    {
+        try { return await rt.LockedAsync(action); }
+        catch (Exception ex) when (ex is ArgumentException or FormatException or InvalidOperationException or JsonException or NotSupportedException)
+        {
+            return Problem(ex.Message);
+        }
+    }
+
+    /// <summary>Applies the given properties on top of the current settings, so a client can send only what changed.</summary>
+    internal static object? MergeSettings(object current, JsonElement changes, Type type)
+    {
+        if (changes.ValueKind != JsonValueKind.Object) throw new ArgumentException("Settings must be a JSON object.");
+        var merged = System.Text.Json.Nodes.JsonNode.Parse(ProjectSerializer.ToElement(current).GetRawText())!.AsObject();
+        foreach (var p in changes.EnumerateObject())
+        {
+            // Match the stored (camelCase) name case-insensitively so "Port" and "port" both work.
+            var key = merged.Select(kv => kv.Key).FirstOrDefault(k => string.Equals(k, p.Name, StringComparison.OrdinalIgnoreCase)) ?? p.Name;
+            merged[key] = System.Text.Json.Nodes.JsonNode.Parse(p.Value.GetRawText());
+        }
+        return merged.Deserialize(type, ProjectSerializer.Options);
+    }
+
+    public static void Map(WebApplication app, SimulatorRuntime rt, ServerConfig config)
+    {
+        var started = DateTime.UtcNow;
+        var api = app.MapGroup("/api");
+
+        // ---- Server ----
+
+        api.MapGet("/info", () => Ok(new ServerInfoDto
+        {
+            Name = Environment.MachineName,
+            Version = Version,
+            ProjectPath = rt.ProjectPath,
+            ProjectName = rt.ProjectPath == null ? "Untitled" : Path.GetFileNameWithoutExtension(rt.ProjectPath),
+            SimulationEnabled = rt.SimulationEnabled,
+            LogicRunning = rt.LogicRunning,
+            LogicAutoRun = rt.LogicAutoRun,
+            LogicPrograms = rt.LogicPrograms.Count,
+            Devices = rt.Devices.Count,
+            DevicesRunning = rt.Devices.Count(d => d.IsRunning),
+            Clients = rt.Clients.Count,
+            ClientsPolling = rt.Clients.Count(c => c.IsPolling),
+            Links = rt.Links.Count,
+            LinksRunning = rt.Links.Count(l => l.IsRunning),
+            StartedUtc = started,
+            Warnings = rt.Warnings,
+        }));
+
+        api.MapGet("/plugins", () => Ok(rt.Catalog.Plugins.Select(p => p.ToDto()).ToList()));
+
+        api.MapPut("/simulation", (SimulationSwitchDto body) =>
+        {
+            rt.SimulationEnabled = body.Enabled;
+            config.SimulationEnabled = body.Enabled;
+            config.Save();
+            return Results.NoContent();
+        });
+
+        // ---- Project file ----
+
+        api.MapGet("/project", async () =>
+        {
+            var doc = await rt.ToDocumentAsync();
+            var json = JsonSerializer.Serialize(doc, ProjectSerializer.Options);
+            var name = rt.ProjectPath == null ? "project.psim" : Path.GetFileName(rt.ProjectPath);
+            return Results.File(System.Text.Encoding.UTF8.GetBytes(json), "application/json", name);
+        });
+
+        api.MapPut("/project", async (HttpRequest request) =>
+        {
+            ProjectDocument? doc;
+            try { doc = await JsonSerializer.DeserializeAsync<ProjectDocument>(request.Body, ProjectSerializer.Options); }
+            catch (JsonException ex) { return Problem($"That isn't a ProtoSim project: {ex.Message}"); }
+            if (doc == null) return Problem("The project is empty.");
+            await rt.ReplaceAsync(doc);
+            return Results.NoContent();
+        });
+
+        api.MapPost("/project/save", async () =>
+        {
+            await rt.SaveAsync();
+            return Results.NoContent();
+        });
+
+        // ---- Devices ----
+
+        api.MapGet("/devices", () => Ok(rt.Devices.Select(d => d.ToDto()).ToList()));
+
+        api.MapPost("/devices", (NewDeviceDto body) => Change(rt, () =>
+        {
+            var plugin = rt.Catalog.Find(body.PluginId);
+            if (plugin == null) return Task.FromResult(NotFound($"protocol '{body.PluginId}'"));
+            var d = rt.AddDevice(plugin, body.Name, body.SampleTags);
+            return Task.FromResult(Ok(d.ToDetailDto()));
+        }));
+
+        api.MapPost("/devices/start-all", () => Change(rt, async () =>
+        {
+            foreach (var d in rt.Devices) await d.StartAsync();
+            return Results.NoContent();
+        }));
+
+        api.MapPost("/devices/stop-all", () => Change(rt, async () =>
+        {
+            foreach (var d in rt.Devices) await d.StopAsync();
+            return Results.NoContent();
+        }));
+
+        api.MapGet("/devices/{name}", (string name) =>
+            rt.FindDevice(name) is { } d ? Ok(d.ToDetailDto()) : NotFound($"device '{name}'"));
+
+        api.MapPatch("/devices/{name}", (string name, DeviceUpdateDto body) => Change(rt, () =>
+        {
+            if (rt.FindDevice(name) is not { } d) return Task.FromResult(NotFound($"device '{name}'"));
+            if (!string.IsNullOrWhiteSpace(body.Name) && !string.Equals(body.Name.Trim(), d.Name, StringComparison.Ordinal))
+            {
+                var newName = body.Name.Trim();
+                if (rt.FindDevice(newName) is { } other && !ReferenceEquals(other, d)) throw new InvalidOperationException($"A device named '{newName}' already exists.");
+                d.Name = newName;
+            }
+            if (body.AutoStart is { } autoStart) d.AutoStart = autoStart;
+            if (body.Scenario != null) d.ScenarioText = body.Scenario;
+            object? settings = body.Settings is { } s ? MergeSettings(d.Settings, s, d.Plugin.ServerSettingsType) : null;
+            d.UpdateSettings(settings, body.Faults?.ToModel());
+            rt.MarkChanged();
+            return Task.FromResult(Ok(d.ToDetailDto()));
+        }));
+
+        api.MapDelete("/devices/{name}", (string name) => Change(rt, async () =>
+        {
+            if (rt.FindDevice(name) is not { } d) return NotFound($"device '{name}'");
+            await rt.RemoveDeviceAsync(d);
+            return Results.NoContent();
+        }));
+
+        api.MapPost("/devices/{name}/start", (string name) => Change(rt, async () =>
+        {
+            if (rt.FindDevice(name) is not { } d) return NotFound($"device '{name}'");
+            await d.StartAsync();
+            return d.State == Core.Protocols.ServerState.Faulted ? Problem(d.LastError ?? "The device couldn't start.") : Ok(d.ToDto());
+        }));
+
+        api.MapPost("/devices/{name}/stop", (string name) => Change(rt, async () =>
+        {
+            if (rt.FindDevice(name) is not { } d) return NotFound($"device '{name}'");
+            await d.StopAsync();
+            return Ok(d.ToDto());
+        }));
+
+        api.MapPost("/devices/{name}/scenario/run", (string name, double? speed) => Change(rt, () =>
+        {
+            if (rt.FindDevice(name) is not { } d) return Task.FromResult(NotFound($"device '{name}'"));
+            d.RunScenario(Math.Clamp(speed ?? 1, 0.1, 100));
+            return Task.FromResult(Ok(d.ToDto()));
+        }));
+
+        api.MapPost("/devices/{name}/scenario/stop", (string name) => Change(rt, async () =>
+        {
+            if (rt.FindDevice(name) is not { } d) return NotFound($"device '{name}'");
+            await d.StopScenarioAsync();
+            return Ok(d.ToDto());
+        }));
+
+        api.MapGet("/devices/{name}/log", (string name, long? after) =>
+        {
+            if (rt.FindDevice(name) is not { } d) return NotFound($"device '{name}'");
+            return Ok(d.Log.Since(after ?? 0).Select(e => new LogEntryDto
+            {
+                Seq = e.Seq,
+                Timestamp = e.Entry.Timestamp,
+                Direction = e.Entry.Direction.ToString(),
+                Remote = e.Entry.Remote,
+                Summary = e.Entry.Summary,
+            }).ToList());
+        });
+
+        // ---- Tags ----
+
+        api.MapGet("/devices/{name}/tags", (string name) =>
+            rt.FindDevice(name) is { } d ? Ok(d.Tags.Select(t => t.ToDto(d)).ToList()) : NotFound($"device '{name}'"));
+
+        api.MapPost("/devices/{name}/tags", (string name, TagDto body) => Change(rt, () =>
+        {
+            if (rt.FindDevice(name) is not { } d) return Task.FromResult(NotFound($"device '{name}'"));
+            if (string.IsNullOrWhiteSpace(body.Name)) throw new ArgumentException("A tag needs a name.");
+            if (d.Tags.Any(t => string.Equals(t.Name, body.Name.Trim(), StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException($"'{d.Name}' already has a tag named '{body.Name.Trim()}'.");
+            if (string.IsNullOrWhiteSpace(body.Address)) body.Address = d.Plugin.DefaultTagAddress(d.Tags.Count + 1);
+            var tag = d.AddTag(body.ToNewTag());
+            if (body.Value is { Length: > 0 } v) RuntimeDevice.TryWrite(tag, v, out _);
+            rt.MarkChanged();
+            return Task.FromResult(Ok(tag.ToDto(d)));
+        }));
+
+        api.MapPut("/devices/{name}/tags/{tag}", (string name, string tag, TagDto body) => Change(rt, () =>
+        {
+            if (rt.FindDevice(name) is not { } d) return Task.FromResult(NotFound($"device '{name}'"));
+            if (d.Tags.FirstOrDefault(t => string.Equals(t.Name, tag, StringComparison.OrdinalIgnoreCase)) is not { } t)
+                return Task.FromResult(NotFound($"tag '{tag}' on '{name}'"));
+            var newName = string.IsNullOrWhiteSpace(body.Name) ? t.Name : body.Name.Trim();
+            if (d.Tags.Any(o => !ReferenceEquals(o, t) && string.Equals(o.Name, newName, StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException($"'{d.Name}' already has a tag named '{newName}'.");
+            var model = body.ToNewTag();
+            d.UpdateTag(t, newName, model.Address, model.DataType, model.WordOrder, model.Description, model.Writable, model.Simulation);
+            rt.MarkChanged();
+            return Task.FromResult(Ok(t.ToDto(d)));
+        }));
+
+        api.MapDelete("/devices/{name}/tags/{tag}", (string name, string tag) => Change(rt, () =>
+        {
+            if (rt.FindDevice(name) is not { } d) return Task.FromResult(NotFound($"device '{name}'"));
+            if (d.Tags.FirstOrDefault(t => string.Equals(t.Name, tag, StringComparison.OrdinalIgnoreCase)) is not { } t)
+                return Task.FromResult(NotFound($"tag '{tag}' on '{name}'"));
+            d.RemoveTag(t);
+            rt.MarkChanged();
+            return Task.FromResult(Results.NoContent());
+        }));
+
+        api.MapPut("/devices/{name}/tags/{tag}/value", (string name, string tag, TagValueDto body) =>
+        {
+            if (rt.FindDevice(name) is not { } d) return NotFound($"device '{name}'");
+            if (d.FindTag(tag) is not { } t) return NotFound($"tag '{tag}' on '{name}'");
+            return RuntimeDevice.TryWrite(t, body.Value, out var error) ? Ok(t.ToDto(d)) : Problem(error!);
+        });
+
+        // ---- Clients and links ----
+
+        api.MapGet("/clients", () => Ok(rt.Clients.Select(c => c.ToDto()).ToList()));
+
+        api.MapPost("/clients/{name}/start", (string name) => Change(rt, () =>
+        {
+            if (rt.FindClient(name) is not { } c) return Task.FromResult(NotFound($"client '{name}'"));
+            rt.Tags.Refresh(rt.Devices);
+            c.StartPolling();
+            return Task.FromResult(Ok(c.ToDto()));
+        }));
+
+        api.MapPost("/clients/{name}/stop", (string name) => Change(rt, async () =>
+        {
+            if (rt.FindClient(name) is not { } c) return NotFound($"client '{name}'");
+            await c.StopPollingAsync();
+            return Ok(c.ToDto());
+        }));
+
+        api.MapGet("/links", () => Ok(rt.Links.Select(l => l.ToDto()).ToList()));
+
+        api.MapPost("/links/{name}/start", (string name) => Change(rt, () =>
+        {
+            if (rt.FindLink(name) is not { } l) return Task.FromResult(NotFound($"link '{name}'"));
+            rt.Tags.Refresh(rt.Devices);
+            l.Start();
+            return Task.FromResult(Ok(l.ToDto()));
+        }));
+
+        api.MapPost("/links/{name}/stop", (string name) => Change(rt, async () =>
+        {
+            if (rt.FindLink(name) is not { } l) return NotFound($"link '{name}'");
+            await l.StopAsync();
+            return Ok(l.ToDto());
+        }));
+
+        // ---- Logic ----
+
+        api.MapPost("/logic/run", async () => { await rt.RunLogicAsync(); return Results.NoContent(); });
+        api.MapPost("/logic/stop", async () => { await rt.StopLogicAsync(); return Results.NoContent(); });
+    }
+}

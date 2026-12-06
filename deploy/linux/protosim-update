@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Installs the newest protosim-server from the repository's "server-latest" release when it has changed.
+# Run as root by protosim-update.timer (see setup-auto-update.sh); safe to run by hand: sudo protosim-update
+set -euo pipefail
+
+REPO="${PROTOSIM_REPO:-RizzDaddySolutions/ProtoSim}"
+TAG="${PROTOSIM_RELEASE_TAG:-server-latest}"
+STATE=/var/lib/protosim-update
+case "$(uname -m)" in
+  x86_64|amd64) RID=linux-x64 ;;
+  aarch64|arm64) RID=linux-arm64 ;;
+  *) echo "Unsupported CPU: $(uname -m)" >&2; exit 1 ;;
+esac
+NAME="protosim-server-$RID.tar.gz"
+BASE="https://github.com/$REPO/releases/download/$TAG"
+
+mkdir -p "$STATE"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+
+if ! curl -fsSL --retry 3 "$BASE/$NAME.sha256" -o "$WORK/$NAME.sha256"; then
+  echo "No $NAME.sha256 in the $TAG release yet."
+  exit 0
+fi
+if [[ -f "$STATE/installed.sha256" ]] && cmp -s "$WORK/$NAME.sha256" "$STATE/installed.sha256" && [[ "${1:-}" != "--force" ]]; then
+  exit 0 # already up to date
+fi
+
+echo "New server build found; downloading $NAME"
+curl -fsSL --retry 3 "$BASE/$NAME" -o "$WORK/$NAME"
+(cd "$WORK" && sha256sum -c "$NAME.sha256")
+tar -C "$WORK" -xzf "$WORK/$NAME"
+DIR="$WORK/protosim-server-$RID"
+echo "Installing build of commit $(cat "$DIR/COMMIT" 2>/dev/null || echo unknown)"
+PROTOSIM_SHOW_TOKEN=0 bash "$DIR/install-server.sh" "$DIR/protosim-server" "$DIR/protosim.service"
+# Keep the updater itself current too.
+install -m 0755 "$DIR/protosim-update" /usr/local/sbin/protosim-update
+cp "$WORK/$NAME.sha256" "$STATE/installed.sha256"
+echo "protosim-server updated"

@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- Headless ProtoSim: runs a project as a service (systemd on Linux, a Windows service, or in a terminal)
+       and serves the configuration API that ProtoSim Remote connects to. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>ProtoSim.Server</RootNamespace>
+    <AssemblyName>protosim-server</AssemblyName>
+    <InvariantGlobalization>true</InvariantGlobalization>
+
+    <!-- Publish makes one standalone executable, for this machine unless -r linux-x64|linux-arm64|win-x64|osx-arm64 is given. -->
+    <UseCurrentRuntimeIdentifier Condition="'$(_IsPublishing)' == 'true' And '$(RuntimeIdentifier)' == ''">true</UseCurrentRuntimeIdentifier>
+    <SelfContained Condition="'$(_IsPublishing)' == 'true' Or '$(RuntimeIdentifier)' != ''">true</SelfContained>
+    <PublishSingleFile Condition="'$(_IsPublishing)' == 'true' Or '$(RuntimeIdentifier)' != ''">true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(PublishSingleFile)' == 'true'">
+    <DebugType>None</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <PublishReferencesSymbols>false</PublishReferencesSymbols>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ProtoSim.Runtime\ProtoSim.Runtime.csproj" />
+    <ProjectReference Include="..\ProtoSim.Remote.Contracts\ProtoSim.Remote.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting.Systemd" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ProtoSim.Server.Tests" />
+  </ItemGroup>
+
+</Project>

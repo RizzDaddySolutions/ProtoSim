@@ -1,0 +1,130 @@
+using System.Text.Json;
+using ProtoSim.Core.Project;
+using ProtoSim.Core.Simulation;
+using ProtoSim.Runtime;
+
+namespace ProtoSim.Server.Tests;
+
+public sealed class RuntimeTests : IAsyncLifetime
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "protosim-runtime-" + Guid.NewGuid().ToString("N"));
+    private string ProjectPath => Path.Combine(_dir, "project.psim");
+
+    public ValueTask InitializeAsync()
+    {
+        Directory.CreateDirectory(_dir);
+        return ValueTask.CompletedTask;
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        try { Directory.Delete(_dir, true); } catch (IOException) { }
+        return ValueTask.CompletedTask;
+    }
+
+    private SimulatorRuntime NewRuntime() => new(BuiltInPlugins.CreateCatalog(null, out _), ProjectPath, _dir) { AutoSaveDelay = TimeSpan.Zero };
+
+    [Fact]
+    public async Task Added_devices_and_tag_changes_are_saved_and_reopened()
+    {
+        await using (var rt = NewRuntime())
+        {
+            var plugin = rt.Catalog.Find("modbus-tcp")!;
+            await rt.Locked(() =>
+            {
+                var d = rt.AddDevice(plugin, "Pump station", sampleTags: false);
+                var tag = d.AddTag(new SimTag { Name = "Speed", Address = "HR:5", Simulation = new SimulationSettings { Kind = SimulationKind.None } });
+                Assert.True(RuntimeDevice.TryWrite(tag, "1234", out _));
+                rt.MarkChanged();
+                return true;
+            });
+            await rt.SaveAsync();
+        }
+
+        Assert.True(File.Exists(ProjectPath));
+        await using (var rt = NewRuntime())
+        {
+            await rt.OpenAsync();
+            var d = Assert.Single(rt.Devices);
+            Assert.Equal("Pump station", d.Name);
+            var tag = Assert.Single(d.Tags);
+            Assert.Equal("1234", RuntimeDevice.ReadText(tag));
+            Assert.NotNull(rt.Tags.Find("Pump station/Speed"));
+            Assert.NotNull(rt.Tags.Find("Pump station/HR:5"));
+        }
+    }
+
+    [Fact]
+    public async Task Auto_start_devices_start_when_the_project_opens()
+    {
+        var doc = new ProjectDocument
+        {
+            Devices =
+            [
+                new DeviceDocument
+                {
+                    PluginId = "modbus-tcp",
+                    Name = "Auto",
+                    AutoStart = true,
+                    Settings = JsonSerializer.SerializeToElement(new { port = FreePort(), bindAddress = "127.0.0.1" }, ProjectSerializer.Options),
+                },
+            ],
+        };
+        await using var rt = NewRuntime();
+        await rt.ReplaceAsync(doc);
+        var d = Assert.Single(rt.Devices);
+        Assert.True(d.IsRunning, d.LastError);
+        Assert.True(File.Exists(ProjectPath));
+        await d.StopAsync();
+        Assert.False(d.IsRunning);
+    }
+
+    [Fact]
+    public async Task Unknown_protocols_are_skipped_with_a_warning()
+    {
+        await using var rt = NewRuntime();
+        await rt.ReplaceAsync(new ProjectDocument { Devices = [new DeviceDocument { PluginId = "no-such-protocol", Name = "X" }] });
+        Assert.Empty(rt.Devices);
+        Assert.Contains(rt.Warnings, w => w.Contains("no-such-protocol"));
+    }
+
+    [Fact]
+    public async Task Changing_settings_needs_a_stopped_device_and_keeps_tag_values()
+    {
+        await using var rt = NewRuntime();
+        var plugin = rt.Catalog.Find("modbus-tcp")!;
+        var d = await rt.Locked(() => rt.AddDevice(plugin, "D", sampleTags: false));
+        var tag = d.AddTag(new SimTag { Name = "T", Address = "HR:1", Simulation = new SimulationSettings { Kind = SimulationKind.None } });
+        RuntimeDevice.TryWrite(tag, "77", out _);
+
+        var settings = Api.MergeSettings(d.Settings, JsonDocument.Parse($"{{\"Port\": {FreePort()}, \"bindAddress\": \"127.0.0.1\"}}").RootElement, plugin.ServerSettingsType)!;
+        d.UpdateSettings(settings, null);
+        Assert.Equal("77", RuntimeDevice.ReadText(tag));
+
+        await d.StartAsync();
+        Assert.True(d.IsRunning, d.LastError);
+        Assert.Throws<InvalidOperationException>(() => d.UpdateSettings(settings, null));
+        await d.StopAsync();
+    }
+
+    [Fact]
+    public void Merge_settings_keeps_properties_that_were_not_sent()
+    {
+        var plugin = BuiltInPlugins.CreateCatalog(null, out _).Find("modbus-tcp")!;
+        var current = plugin.CreateServerSettings([]);
+        var merged = Api.MergeSettings(current, JsonDocument.Parse("{\"port\": 1502}").RootElement, plugin.ServerSettingsType)!;
+        var before = ProjectSerializer.ToElement(current);
+        var after = ProjectSerializer.ToElement(merged);
+        Assert.Equal(1502, after.GetProperty("port").GetInt32());
+        Assert.Equal(before.GetProperty("unitIds").GetString(), after.GetProperty("unitIds").GetString());
+    }
+
+    private static int FreePort()
+    {
+        var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        l.Start();
+        int port = ((System.Net.IPEndPoint)l.LocalEndpoint).Port;
+        l.Stop();
+        return port;
+    }
+}

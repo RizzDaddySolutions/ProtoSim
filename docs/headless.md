@@ -1,0 +1,143 @@
+# Running ProtoSim headless (server + ProtoSim Remote)
+
+ProtoSim can run without a screen on a server, as a background service, and be configured from another computer:
+
+- **`protosim-server`** (`src/ProtoSim.Server`) runs a ProtoSim project (devices, clients, network links and logic) and serves a configuration API over HTTPS. It runs as a systemd service on Linux, as a Windows service, or in a terminal.
+- **ProtoSim Remote** (`src/ProtoSim.Remote`) is a desktop app (macOS, Windows, Linux) that connects to the server to start and stop devices, add and edit tags, write values, change device settings, faults and scenarios, switch simulation on and off, and upload or download the whole project.
+
+Design projects in the desktop ProtoSim app as usual (the logic designer, client mappings and the network wizard live there), then **Project > Upload project to server** in ProtoSim Remote. Day-to-day changes can then be made directly in ProtoSim Remote. The server writes every change back to its project file within a couple of seconds, so a restart picks up where it left off, including the values of tags that aren't simulated.
+
+## 1. Install the server (Linux, systemd)
+
+### Automatic: install every merge to master (scada-simulator.attlocal.net)
+
+Every merge to `master` runs `.github/workflows/server-release.yml`. It builds and tests `protosim-server` for `linux-x64` and `linux-arm64` and publishes them, with SHA-256 checksums, as the rolling **server-latest** release. The simulator host pulls new builds itself every 2 minutes, so GitHub never has to reach into the local network and no secrets or runners are needed.
+
+Set it up once on the host, with sudo:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/RizzDaddySolutions/ProtoSim/master/deploy/linux/setup-auto-update.sh | sudo bash
+```
+
+This installs `/usr/local/sbin/protosim-update` and a `protosim-update.timer`, installs the current build and prints the connection details (address, certificate fingerprint, access token). After that, a merged pull request is running on the host within a few minutes. The project, token and certificate stay when the server is updated.
+
+- Follow updates: `journalctl -u protosim-update -f`
+- Update now: `sudo protosim-update` (`--force` reinstalls the current build)
+- Stop automatic updates: `sudo systemctl disable --now protosim-update.timer`
+
+The host needs outbound HTTPS to github.com, plus `curl`, `tar` and systemd.
+
+### Manual
+
+On any computer with the .NET 10 SDK, build a standalone executable for the server's CPU:
+
+```bash
+dotnet publish src/ProtoSim.Server -c Release -r linux-x64 -o publish/server      # or linux-arm64
+```
+
+Copy `publish/server/protosim-server` and the `deploy/linux` folder to the server, then:
+
+```bash
+sudo ./deploy/linux/install-server.sh ./protosim-server
+```
+
+### What the install does
+
+The install creates a `protosim` system user, puts the executable in `/opt/protosim` and its data in `/var/lib/protosim`, and installs and starts the `protosim` service. It opens TCP 5880 if ufw or firewalld is active, and then prints the connection details:
+
+```
+ProtoSim server 1.3.0
+  Home folder:  /var/lib/protosim
+  Project:      /var/lib/protosim/project.psim
+  Address:      https://scada-simulator.attlocal.net:5880
+  Certificate:  SHA-256 29:C5:D6:...:C3:43
+  Access token: a5RLtRN-...
+```
+
+To show them again:
+
+```bash
+sudo -u protosim PROTOSIM_HOME=/var/lib/protosim /opt/protosim/protosim-server info
+```
+
+Useful commands: `systemctl status protosim`, `journalctl -u protosim -f`, `sudo systemctl restart protosim`.
+
+Also open the simulated devices' own ports in the firewall, such as 502 for Modbus TCP and 4840 for OPC UA. The service may bind ports below 1024.
+
+### Other ways to run it
+
+- In a terminal: `protosim-server --home ./sim-data` (any OS). Without `--home` or `PROTOSIM_HOME`, the data goes to a per-user folder.
+- Windows service: `sc.exe create ProtoSim binPath= "C:\ProtoSim\protosim-server.exe --home C:\ProtoSimData" start= auto`.
+
+## 2. Install ProtoSim Remote on the Mac
+
+On the Mac, with the .NET 10 SDK installed (`brew install dotnet` or the installer from Microsoft):
+
+```bash
+./deploy/macos/package-remote.sh          # Apple silicon; use osx-x64 for an Intel Mac
+```
+
+Drag `publish/ProtoSim Remote.app` to Applications. The script signs the app ad hoc so it runs on this Mac; sign it with a Developer ID to hand it to others.
+
+For a quick try without packaging: `dotnet run --project src/ProtoSim.Remote`.
+
+## 3. Connect
+
+1. Open ProtoSim Remote and enter the server (`scada-simulator.attlocal.net`; the port defaults to 5880) and the access token.
+2. On the first connection the app shows the server certificate's SHA-256 fingerprint. Compare it with the `Certificate:` line from `protosim-server info` and choose **It matches: trust and connect**.
+3. The app remembers the server. The token goes in the macOS Keychain (service "ProtoSim Remote"). The fingerprint is pinned, so any other certificate is refused with a warning.
+
+## Security
+
+- All API calls need the access token (`Authorization: Bearer ...`). Wrong tokens are logged and answered slowly.
+- Traffic is encrypted with the server's own self-signed certificate (10 years, ECDSA P-256), which clients pin by fingerprint, so no certificate authority is needed.
+- `server.json` (with the token) and `server.pfx` (with the private key) can be read only by the service user.
+- To revoke access, run `protosim-server new-token` as the service user and restart the service. To replace the certificate, delete `server.pfx` and restart; clients then ask to trust the new fingerprint.
+- `"Listen": "127.0.0.1"` in `server.json` limits the API to the server itself (e.g. behind an SSH tunnel). `"DisableHttps": true` serves plain HTTP for use behind a TLS proxy only.
+
+## server.json
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `Port` | `5880` | TCP port of the configuration API |
+| `Listen` | `*` | Address to listen on (`*` = every interface) |
+| `Token` | random | Access token |
+| `Project` | `project.psim` | Project file the server runs (relative to the home folder) |
+| `Certificate` | `server.pfx` | HTTPS certificate, created on first run |
+| `DisableHttps` | `false` | Serve plain HTTP |
+| `SimulationEnabled` | `true` | Whether simulated values run (switched from ProtoSim Remote) |
+| `Plugins` | `Plugins` | Folder with extra protocol plugin DLLs |
+
+Restart the service after editing the file.
+
+## API
+
+JSON over HTTPS, camelCase, enums as strings. Every path below is under `/api` and needs the bearer token.
+
+| Method and path | Does |
+|---|---|
+| `GET /info` | Server name, version, project, counts, simulation and logic state |
+| `GET /plugins` | Installed protocols |
+| `PUT /simulation` `{enabled}` | Switch simulated values on or off |
+| `GET /project` | Download the running project (.psim) |
+| `PUT /project` | Replace the running project with the uploaded .psim |
+| `POST /project/save` | Write the project file now |
+| `GET /devices`, `POST /devices` `{pluginId, name?, sampleTags}` | List or add devices |
+| `GET/PATCH/DELETE /devices/{name}` | Details (settings, faults, scenario), change them, or remove the device. `settings` may hold only the properties to change; they apply only while the device is stopped |
+| `POST /devices/{name}/start`, `/stop`, `POST /devices/start-all`, `/stop-all` | Run or stop devices |
+| `POST /devices/{name}/scenario/run?speed=1`, `/scenario/stop` | Run the device's scenario |
+| `GET /devices/{name}/log?after=N` | Traffic log entries after sequence number N |
+| `GET/POST /devices/{name}/tags` | List tags with live values, or add one |
+| `PUT/DELETE /devices/{name}/tags/{tag}` | Change a tag's definition, or remove it |
+| `PUT /devices/{name}/tags/{tag}/value` `{value}` | Write a value |
+| `GET /clients`, `POST /clients/{name}/start`, `/stop` | Client sessions and their polling |
+| `GET /links`, `POST /links/{name}/start`, `/stop` | Network links |
+| `POST /logic/run`, `/logic/stop` | Logic programs |
+
+Example:
+
+```bash
+curl -k -H "Authorization: Bearer $TOKEN" https://scada-simulator.attlocal.net:5880/api/devices
+```
+
+(`-k` skips certificate checks; ProtoSim Remote pins the fingerprint instead.)
