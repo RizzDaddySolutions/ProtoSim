@@ -1,11 +1,11 @@
-# Running ProtoSim headless (server + ProtoSim Remote)
+# Running ProtoSim headless
 
 ProtoSim can run without a screen on a server, as a background service, and be configured from another computer:
 
 - **`protosim-server`** (`src/ProtoSim.Server`) runs a ProtoSim project (devices, clients, network links and logic) and serves a configuration API over HTTPS. It runs as a systemd service on Linux, as a Windows service, or in a terminal.
-- **ProtoSim Remote** (`src/ProtoSim.Remote`) is a desktop app (macOS, Windows, Linux) that connects to the server to start and stop devices, add and edit tags, write values, change device settings, faults and scenarios, switch simulation on and off, and upload or download the whole project.
+- **The ProtoSim desktop app** connects to the server with **File > Connect to server…**. The window stays exactly the same, but now shows the server's project: values, traffic, connections and statistics update live, and every edit (devices, tags, settings, faults, scenarios, clients, network links, logic) is sent to the server within a second. Start, Stop, Simulation, value writes and Run go to the server too. Nothing runs on the Mac while connected.
 
-Design projects in the desktop ProtoSim app as usual (the logic designer, client mappings and the network wizard live there), then **Project > Upload project to server** in ProtoSim Remote. Day-to-day changes can then be made directly in ProtoSim Remote. The server writes every change back to its project file within a couple of seconds, so a restart picks up where it left off, including the values of tags that aren't simulated.
+While connected, **File > Open** uploads a project file to the server, **File > New** clears the server's project, and **File > Save As** keeps a copy on the Mac. **File > Disconnect from server** returns to local mode; the app reconnects to the last server when it starts. The server writes every change back to its project file within a couple of seconds, so a restart picks up where it left off, including the values of tags that aren't simulated.
 
 ## 1. Install the server (Linux, systemd)
 
@@ -69,23 +69,23 @@ Also open the simulated devices' own ports in the firewall, such as 502 for Modb
 - In a terminal: `protosim-server --home ./sim-data` (any OS). Without `--home` or `PROTOSIM_HOME`, the data goes to a per-user folder.
 - Windows service: `sc.exe create ProtoSim binPath= "C:\ProtoSim\protosim-server.exe --home C:\ProtoSimData" start= auto`.
 
-## 2. Install ProtoSim Remote on the Mac
+## 2. Install ProtoSim on the Mac
 
 On the Mac, with the .NET 10 SDK installed (`brew install dotnet` or the installer from Microsoft):
 
 ```bash
-./deploy/macos/package-remote.sh          # Apple silicon; use osx-x64 for an Intel Mac
+./deploy/macos/package-app.sh          # Apple silicon; use osx-x64 for an Intel Mac
 ```
 
-Drag `publish/ProtoSim Remote.app` to Applications. The script signs the app ad hoc so it runs on this Mac; sign it with a Developer ID to hand it to others.
+Drag `publish/ProtoSim.app` to Applications (replace the old ProtoSim Remote.app if you built it). The script signs the app ad hoc so it runs on this Mac; sign it with a Developer ID to hand it to others.
 
-For a quick try without packaging: `dotnet run --project src/ProtoSim.Remote`.
+For a quick try without packaging: `dotnet run --project src/ProtoSim.App`.
 
 ## 3. Connect
 
-1. Open ProtoSim Remote and enter the server (`scada-simulator.attlocal.net`; the port defaults to 5880) and the access token.
+1. Open ProtoSim, choose **File > Connect to server…** and enter the server (`scada-simulator.attlocal.net`; the port defaults to 5880) and the access token.
 2. On the first connection the app shows the server certificate's SHA-256 fingerprint. Compare it with the `Certificate:` line from `protosim-server info` and choose **It matches: trust and connect**.
-3. The app remembers the server. The token goes in the macOS Keychain (service "ProtoSim Remote"). The fingerprint is pinned, so any other certificate is refused with a warning.
+3. The app remembers the server. The token goes in the macOS Keychain (service "ProtoSim server"). The fingerprint is pinned, so any other certificate is refused with a warning.
 
 ## Security
 
@@ -105,7 +105,7 @@ For a quick try without packaging: `dotnet run --project src/ProtoSim.Remote`.
 | `Project` | `project.psim` | Project file the server runs (relative to the home folder) |
 | `Certificate` | `server.pfx` | HTTPS certificate, created on first run |
 | `DisableHttps` | `false` | Serve plain HTTP |
-| `SimulationEnabled` | `true` | Whether simulated values run (switched from ProtoSim Remote) |
+| `SimulationEnabled` | `true` | Whether simulated values run (switched with Simulation in the desktop app) |
 | `Plugins` | `Plugins` | Folder with extra protocol plugin DLLs |
 
 Restart the service after editing the file.
@@ -140,4 +140,4 @@ Example:
 curl -k -H "Authorization: Bearer $TOKEN" https://scada-simulator.attlocal.net:5880/api/devices
 ```
 
-(`-k` skips certificate checks; ProtoSim Remote pins the fingerprint instead.)
+(`-k` skips certificate checks; the desktop app pins the fingerprint instead.)

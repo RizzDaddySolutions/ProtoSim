@@ -29,6 +29,26 @@ public sealed class RuntimeClient(IProtocolPlugin plugin, string name, object se
     public long Failures { get; private set; }
     public bool LastSuccess { get; private set; } = true;
     public string LastMessage { get; private set; } = "Not connected";
+    public TimeSpan LastElapsed { get; private set; }
+
+    /// <summary>Rows of the last successful request.</summary>
+    public IReadOnlyList<ClientResultRow> LastRows { get; private set; } = [];
+
+    /// <summary>Runs the request once (when not polling) and copies mapped rows into tags.</summary>
+    public async Task<ClientResult> ExecuteOnceAsync(CancellationToken ct = default)
+    {
+        if (IsPolling) throw new InvalidOperationException("The client is polling; stop it to send a single request.");
+        ClientResult result;
+        try
+        {
+            _client ??= Plugin.CreateClient(Settings, new ClientContext(TrafficLog));
+            result = await _client.ExecuteAsync(Request, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex) { result = ClientResult.Fail(ex.Message, TimeSpan.Zero); }
+        Apply(result, hold: false);
+        return result;
+    }
 
     public void StartPolling()
     {
@@ -63,7 +83,7 @@ public sealed class RuntimeClient(IProtocolPlugin plugin, string name, object se
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
                 catch (Exception ex) { result = ClientResult.Fail(ex.Message, TimeSpan.Zero); }
-                Apply(result);
+                Apply(result, hold: true);
                 var wait = TimeSpan.FromMilliseconds(PollIntervalMs) - (DateTime.UtcNow - started);
                 if (wait > TimeSpan.Zero) await Task.Delay(wait, ct);
                 else await Task.Yield();
@@ -82,11 +102,12 @@ public sealed class RuntimeClient(IProtocolPlugin plugin, string name, object se
         }
     }
 
-    private void Apply(ClientResult result)
+    private void Apply(ClientResult result, bool hold)
     {
         LastSuccess = result.Success;
         LastMessage = result.Message;
-        if (result.Success) Successes++; else Failures++;
+        LastElapsed = result.Elapsed;
+        if (result.Success) { Successes++; LastRows = result.Rows; } else Failures++;
         if (!result.Success || Mappings.Count == 0) return;
 
         var byAddress = new Dictionary<string, ClientResultRow>(StringComparer.OrdinalIgnoreCase);
@@ -103,12 +124,21 @@ public sealed class RuntimeClient(IProtocolPlugin plugin, string name, object se
                 TrafficLog.Warn("", $"{m.Source} → {m.Target}: {ex.Message}");
             }
         }
-        // Mapped tags are held so their own simulation doesn't fight the polled values.
+        // While polling, mapped tags are held so their own simulation doesn't fight the polled values.
+        if (!hold) return;
         foreach (var t in _held.Where(t => !targets.Contains(t)).ToList()) { t.Release(); _held.Remove(t); }
         foreach (var t in targets) if (_held.Add(t)) t.Hold();
     }
 
     internal void Tick() => Log.DrainFrom(TrafficLog);
 
-    public async ValueTask DisposeAsync() => await StopPollingAsync();
+    public async ValueTask DisposeAsync()
+    {
+        await StopPollingAsync();
+        if (_client is { } c)
+        {
+            _client = null;
+            try { await c.DisposeAsync(); } catch (Exception) { }
+        }
+    }
 }

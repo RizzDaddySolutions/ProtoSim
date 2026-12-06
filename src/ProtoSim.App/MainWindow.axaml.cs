@@ -16,6 +16,9 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        // On macOS the Dock shows the app bundle's icon (sized to Apple's grid); a window icon would replace it.
+        if (!OperatingSystem.IsMacOS())
+            Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://ProtoSim/icon.ico")));
         _placementSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
         _placementSaveTimer.Tick += (_, _) =>
         {

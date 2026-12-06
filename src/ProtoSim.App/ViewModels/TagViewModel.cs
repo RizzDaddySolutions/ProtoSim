@@ -57,6 +57,9 @@ public sealed class TagViewModel : ObservableObject, IEditableRow
     public SimTag Tag { get; }
     public bool IsEditing { get; set; }
 
+    /// <summary>Set while connected to a server: a value typed into the grid is also written there.</summary>
+    public Action<string>? RemoteWrite { get; set; }
+
     public string? Error { get => _error; private set { if (SetProperty(ref _error, value)) OnPropertyChanged(nameof(HasError)); } }
     public bool HasError => _error != null;
 
@@ -71,6 +74,7 @@ public sealed class TagViewModel : ObservableObject, IEditableRow
             {
                 binding.Write(value);
                 Error = null;
+                RemoteWrite?.Invoke(value);
             }
             catch (Exception ex) when (ex is FormatException or InvalidCastException or OverflowException)
             {

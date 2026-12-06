@@ -2,6 +2,8 @@ using System.ComponentModel;
 using System.Windows.Input;
 using ProtoSim.App.Platform;
 using ProtoSim.App.Mvvm;
+using ProtoSim.App.Services;
+using ProtoSim.Remote.Contracts;
 using ProtoSim.Core;
 using ProtoSim.Core.Network;
 using ProtoSim.Core.Protocols;
@@ -24,7 +26,7 @@ public sealed class LinkViewModel : ObservableObject
         link.PropertyChanged += OnLinkChanged;
 
         StartCommand = new RelayCommand(Start, () => !Link.IsRunning);
-        StopCommand = new AsyncRelayCommand(Link.StopAsync, () => Link.IsRunning);
+        StopCommand = new AsyncRelayCommand(StopAsync, () => Link.IsRunning);
         AddPointCommand = new RelayCommand(AddPoint);
         RemovePointCommand = new RelayCommand(RemovePoint, () => SelectedPoint != null);
         ReadWriteAllCommand = new RelayCommand(() => SetAll(LinkDirection.ReadWrite), () => CanWriteBack && Link.Points.Count > 0);
@@ -92,6 +94,11 @@ public sealed class LinkViewModel : ObservableObject
     public void Start()
     {
         if (Link.IsRunning) return;
+        if (RemoteSession.Current is { } remote)
+        {
+            remote.Fire(c => c.StartLinkAsync(Name));
+            return;
+        }
         Link.Start();
     }
 
@@ -115,6 +122,25 @@ public sealed class LinkViewModel : ObservableObject
     {
         foreach (var p in Link.Points)
             p.Direction = direction == LinkDirection.ReadWrite && LinkPoints.CanWrite(Link.Plugin, p.ToPoint()) ? LinkDirection.ReadWrite : LinkDirection.Read;
+    }
+
+    private async Task StopAsync()
+    {
+        if (RemoteSession.Current is { } remote)
+        {
+            try { await remote.Client.StopLinkAsync(Name); }
+            catch (Exception ex) { remote.ReportError?.Invoke(RemoteSession.Describe(ex)); }
+            return;
+        }
+        await Link.StopAsync();
+    }
+
+    /// <summary>Shows the state of the same link running on the server.</summary>
+    public void ApplyRemote(LinkStateDto s)
+    {
+        Link.ApplyRemote(s.Running, s.LastSuccess, s.LastMessage, s.Cycles, s.Failures, s.Writes, s.LastElapsed);
+        for (int i = 0; i < s.Points.Count && i < Link.Points.Count; i++)
+            Link.Points[i].ApplyRemote(s.Points[i].Value, s.Points[i].Status, s.Points[i].HasError);
     }
 
     public void Refresh()

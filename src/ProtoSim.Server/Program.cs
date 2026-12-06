@@ -4,7 +4,7 @@ using ProtoSim.Runtime;
 using ProtoSim.Server;
 
 // protosim-server [run] [--home DIR] [--port N]   runs the simulator and its configuration API
-// protosim-server info [--home DIR]               prints what ProtoSim Remote needs to connect
+// protosim-server info [--home DIR]               prints what the desktop app needs to connect
 // protosim-server new-token [--home DIR]          replaces the access token (restart the service afterwards)
 
 string? home = null;
@@ -25,7 +25,7 @@ for (int i = 0; i < args.Length; i++)
 if (command is "help" or "--help" or "-h")
 {
     Console.WriteLine("""
-        ProtoSim server: runs a ProtoSim project without a user interface; configure it with ProtoSim Remote.
+        ProtoSim server: runs a ProtoSim project without a user interface; configure it from the ProtoSim desktop app (File > Connect to server).
 
           protosim-server [run] [--home DIR] [--port N]   run the simulator and its configuration API
           protosim-server info [--home DIR]               show the address, access token and certificate fingerprint
@@ -85,7 +85,7 @@ foreach (var e in pluginErrors) log.LogWarning("Plugin: {Error}", e);
 try
 {
     await runtime.OpenAsync();
-    log.LogInformation(File.Exists(config.ProjectPath) ? "Opened {Project}" : "No project yet at {Project}; upload one from ProtoSim Remote", config.ProjectPath);
+    log.LogInformation(File.Exists(config.ProjectPath) ? "Opened {Project}" : "No project yet at {Project}; open one in the desktop app while connected", config.ProjectPath);
 }
 catch (Exception ex)
 {
@@ -94,7 +94,7 @@ catch (Exception ex)
 foreach (var w in runtime.Warnings) log.LogWarning("{Warning}", w);
 
 app.UseMiddleware<TokenAuth>();
-app.MapGet("/", () => Results.Text("ProtoSim server. Connect with ProtoSim Remote.\n"));
+app.MapGet("/", () => Results.Text("ProtoSim server. Connect with the ProtoSim desktop app (File > Connect to server).\n"));
 Api.Map(app, runtime, config);
 
 var writer = new StringWriter();

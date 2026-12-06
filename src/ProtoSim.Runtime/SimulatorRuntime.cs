@@ -26,6 +26,10 @@ public sealed class SimulatorRuntime : IAsyncDisposable
     private DateTime _dirtySinceUtc = DateTime.MaxValue;
     private int _valueFlushTicks;
     private bool _disposed;
+    private long _revision;
+
+    /// <summary>Goes up with every configuration change, so remote viewers can tell their copy is out of date.</summary>
+    public long Revision => Interlocked.Read(ref _revision);
 
     public SimulatorRuntime(PluginCatalog catalog, string? projectPath, string dataDirectory)
     {
@@ -83,6 +87,7 @@ public sealed class SimulatorRuntime : IAsyncDisposable
     /// <summary>Marks the project changed: tag references are rebuilt and the file is written after <see cref="AutoSaveDelay"/>.</summary>
     public void MarkChanged()
     {
+        Interlocked.Increment(ref _revision);
         Tags.Refresh(_devices);
         if (_dirtySinceUtc == DateTime.MaxValue) _dirtySinceUtc = DateTime.UtcNow;
     }
@@ -107,6 +112,126 @@ public sealed class SimulatorRuntime : IAsyncDisposable
         await LoadCoreAsync(doc, useHeldValues: false);
         await SaveCoreAsync();
     });
+
+    /// <summary>
+    /// Brings the running project in line with <paramref name="doc"/> without disturbing what didn't change: devices
+    /// whose protocol settings are the same keep running and keep their values, and only changed clients and links
+    /// restart. Used by the desktop app, which sends its whole project after each edit while connected.
+    /// </summary>
+    public Task ApplyAsync(ProjectDocument doc) => LockedAsync(async () =>
+    {
+        var missing = new List<string>();
+        var devices = new List<RuntimeDevice>();
+        var old = _devices.ToList();
+        foreach (var dd in doc.Devices)
+        {
+            var plugin = Catalog.Find(dd.PluginId);
+            if (plugin == null) { missing.Add(dd.PluginId); continue; }
+            var settings = ProjectSerializer.FromElement(dd.Settings, plugin.ServerSettingsType) ?? plugin.CreateServerSettings([]);
+            var device = old.FirstOrDefault(d => string.Equals(d.Name, dd.Name, StringComparison.OrdinalIgnoreCase) && d.Plugin == plugin);
+            if (device != null)
+            {
+                old.Remove(device);
+                bool settingsChanged = ProjectSerializer.ToElement(device.Settings).GetRawText() != ProjectSerializer.ToElement(settings).GetRawText();
+                if (settingsChanged)
+                {
+                    bool wasRunning = device.IsRunning;
+                    if (wasRunning) await device.StopAsync();
+                    device.UpdateSettings(settings, dd.Faults);
+                    device.ReconcileTags(dd.Tags);
+                    if (wasRunning) await device.StartAsync();
+                }
+                else
+                {
+                    device.UpdateSettings(null, dd.Faults);
+                    device.ReconcileTags(dd.Tags);
+                }
+                device.Name = dd.Name;
+            }
+            else
+            {
+                device = new RuntimeDevice(plugin, dd.Name, settings, Engine, dd.Faults);
+                foreach (var td in dd.Tags)
+                {
+                    var tag = device.AddTag(td.ToTag());
+                    if (td.Value != null) RuntimeDevice.TryWrite(tag, td.Value, out _);
+                }
+                foreach (var area in device.DataModel.Areas)
+                {
+                    if (!dd.Data.TryGetValue(area.ShortName, out var values)) continue;
+                    foreach (var (index, value) in values)
+                        if (index >= 0 && index < area.Count) area.Write(index, value);
+                }
+            }
+            device.AutoStart = dd.AutoStart;
+            device.ScenarioText = dd.Scenario;
+            devices.Add(device);
+        }
+        foreach (var gone in old) await gone.DisposeAsync();
+        _devices = [.. devices];
+        Tags.Refresh(_devices);
+
+        // Clients and links: keep the ones whose saved form didn't change, recreate the others.
+        var clients = new List<RuntimeClient>();
+        var oldClients = _clients.ToList();
+        foreach (var cd in doc.Clients)
+        {
+            var plugin = Catalog.Find(cd.PluginId);
+            if (plugin is not { SupportsClient: true }) { missing.Add(cd.PluginId); continue; }
+            var json = ProjectSerializer.ToElement(cd).GetRawText();
+            var same = oldClients.FirstOrDefault(c => ProjectSerializer.ToElement(ClientToDocument(c)).GetRawText() == json);
+            if (same != null) { oldClients.Remove(same); clients.Add(same); continue; }
+            var previous = oldClients.FirstOrDefault(c => string.Equals(c.Name, cd.Name, StringComparison.OrdinalIgnoreCase));
+            bool wasPolling = previous?.IsPolling == true;
+            if (previous != null) { oldClients.Remove(previous); await previous.DisposeAsync(); }
+            var settings = ProjectSerializer.FromElement(cd.Settings, plugin.ClientSettingsType!) ?? plugin.CreateClientSettings();
+            var request = ProjectSerializer.FromElement(cd.Request, plugin.ClientRequestType!) ?? plugin.CreateClientRequest();
+            var client = new RuntimeClient(plugin, cd.Name, settings, request, Tags) { PollIntervalMs = cd.PollIntervalMs, AutoPoll = cd.AutoPoll };
+            client.Mappings.AddRange(cd.Mappings);
+            if (wasPolling) client.StartPolling();
+            clients.Add(client);
+        }
+        foreach (var gone in oldClients) await gone.DisposeAsync();
+        _clients = [.. clients];
+
+        var links = new List<NetworkLink>();
+        var oldLinks = _links.ToList();
+        foreach (var ld in doc.Links)
+        {
+            var plugin = Catalog.Find(ld.PluginId);
+            if (plugin is not { SupportsLinks: true }) { missing.Add(ld.PluginId); continue; }
+            var json = ProjectSerializer.ToElement(ld).GetRawText();
+            var same = oldLinks.FirstOrDefault(l => ProjectSerializer.ToElement(l.ToDocument()).GetRawText() == json);
+            if (same != null) { oldLinks.Remove(same); links.Add(same); continue; }
+            var previous = oldLinks.FirstOrDefault(l => string.Equals(l.Name, ld.Name, StringComparison.OrdinalIgnoreCase));
+            bool wasRunning = previous?.IsRunning == true;
+            if (previous != null) { oldLinks.Remove(previous); await previous.StopAsync(); }
+            var settings = ProjectSerializer.FromElement(ld.Settings, plugin.ClientSettingsType!) ?? plugin.CreateClientSettings();
+            var link = new NetworkLink(plugin, ld.Name, settings, Tags, ld.SourceDescription) { PollIntervalMs = ld.PollIntervalMs, AutoStart = ld.AutoStart };
+            foreach (var p in ld.Points) link.AddPoint(p);
+            if (wasRunning) link.Start();
+            links.Add(link);
+        }
+        foreach (var gone in oldLinks) await gone.StopAsync();
+        _links = [.. links];
+
+        lock (_programs) _programs = doc.Logic.Select(p => p.Clone()).ToList();
+        LogicAutoRun = doc.LogicAutoRun;
+        if (_logic.IsRunning) _logic.Load(LogicPrograms.Select(p => p.Clone()));
+        Warnings = missing.Count > 0 ? [$"These protocols are not installed and were skipped: {string.Join(", ", missing.Distinct())}"] : [];
+        MarkChanged();
+    });
+
+    private static ClientDocument ClientToDocument(RuntimeClient c) => new()
+    {
+        PluginId = c.Plugin.Id,
+        Name = c.Name,
+        Settings = ProjectSerializer.ToElement(c.Settings),
+        Request = ProjectSerializer.ToElement(c.Request),
+        PollIntervalMs = c.PollIntervalMs,
+        AutoPoll = c.AutoPoll,
+        Mappings = c.Mappings.ToList(),
+    };
 
     /// <summary>Writes the running project to the project file now.</summary>
     public Task SaveAsync() => LockedAsync(SaveCoreAsync);
@@ -185,6 +310,7 @@ public sealed class SimulatorRuntime : IAsyncDisposable
         foreach (var l in _links.Where(l => l.AutoStart)) l.Start();
         if (LogicAutoRun && _programs.Count > 0) RunLogicCore();
         _dirtySinceUtc = DateTime.MaxValue;
+        Interlocked.Increment(ref _revision);
     }
 
     private async Task ClearCoreAsync()
@@ -229,19 +355,7 @@ public sealed class SimulatorRuntime : IAsyncDisposable
             }
             doc.Devices.Add(dd);
         }
-        foreach (var c in _clients)
-        {
-            doc.Clients.Add(new ClientDocument
-            {
-                PluginId = c.Plugin.Id,
-                Name = c.Name,
-                Settings = ProjectSerializer.ToElement(c.Settings),
-                Request = ProjectSerializer.ToElement(c.Request),
-                PollIntervalMs = c.PollIntervalMs,
-                AutoPoll = c.AutoPoll,
-                Mappings = c.Mappings.ToList(),
-            });
-        }
+        foreach (var c in _clients) doc.Clients.Add(ClientToDocument(c));
         doc.Links = _links.Select(l => l.ToDocument()).ToList();
         doc.Logic = LogicPrograms.Select(p => p.Clone()).ToList();
         doc.LogicAutoRun = LogicAutoRun;

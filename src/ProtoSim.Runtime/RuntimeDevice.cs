@@ -193,6 +193,34 @@ public sealed class RuntimeDevice : IAsyncDisposable
         Bind(tag);
     }
 
+    /// <summary>
+    /// Makes the tags match <paramref name="docs"/> by name: changed definitions are applied in place, new tags are added
+    /// (with their saved value) and tags that aren't listed are removed. Values of tags that stay are left alone.
+    /// </summary>
+    public void ReconcileTags(IReadOnlyList<Core.Project.TagDocument> docs)
+    {
+        var existing = Tags.GroupBy(t => t.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var keep = new List<SimTag>();
+        foreach (var td in docs)
+        {
+            if (existing.Remove(td.Name, out var tag))
+            {
+                UpdateTag(tag, td.Name, td.Address, td.DataType, td.WordOrder, td.Description, td.Writable, td.Simulation.Clone());
+                keep.Add(tag);
+            }
+            else
+            {
+                var added = AddTag(td.ToTag());
+                if (td.Value != null && !added.Simulation.IsActive) TryWrite(added, td.Value, out _);
+                keep.Add(added);
+            }
+        }
+        foreach (var gone in existing.Values) RemoveTag(gone);
+        // Duplicate names (only possible in hand-edited files) and the order come from the document.
+        foreach (var t in Tags.Where(t => !keep.Contains(t))) RemoveTag(t);
+        lock (_tagsGate) _tags = keep.Where(t => _tags.Contains(t)).ToList();
+    }
+
     private void Bind(SimTag tag)
     {
         try
@@ -243,6 +271,7 @@ public sealed class RuntimeDevice : IAsyncDisposable
     // ---- Scenario ----
 
     public bool IsScenarioRunning => _scenario != null;
+    public ScenarioRunner? Scenario => _scenario;
 
     public string ScenarioStatus => _scenario is { } s
         ? $"{s.ElapsedSeconds:0}s / {s.DurationSeconds:0}s" + (s.CurrentStep.Length > 0 ? $" · {s.CurrentStep}" : "") + (s.Errors > 0 ? $" · {s.Errors} problem(s)" : "")

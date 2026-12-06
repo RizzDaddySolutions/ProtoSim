@@ -132,15 +132,15 @@ Any OS can build for any other. `linux-arm64` also covers a 64-bit Raspberry Pi 
 - **Serial ports** are named `COM3` on Windows, `/dev/ttyUSB0` on Linux (your user must be in the `dialout` group) and `/dev/cu.usbserial-XXXX` on macOS.
 - **Settings and data** are stored in the per-user app data folder: `%LocalAppData%\ProtoSim`, `~/.local/share/ProtoSim` or `~/Library/Application Support/ProtoSim`.
 
-## Headless server and ProtoSim Remote
+## Headless server
 
-ProtoSim can also run without a screen, as a service on a server, and be configured from another computer. `protosim-server` runs a project and serves an HTTPS configuration API (token authentication, self-signed certificate pinned by the client), and **ProtoSim Remote** is a small desktop app, packaged for macOS, that connects to it to start and stop devices, edit tags, write values, change device settings, faults and scenarios, and upload or download the project.
+ProtoSim can also run without a screen, as a service on a server, and be configured from another computer. `protosim-server` runs a project and serves an HTTPS configuration API (token authentication, self-signed certificate pinned by the client), and the desktop app connects to it with **File > Connect to server…**: the same windows then show and edit the server's project live, so it works exactly like a local project.
 
 ```bash
 # Once, on the simulator host: installs the server and every later merge to master (via the server-latest release)
 curl -fsSL https://raw.githubusercontent.com/RizzDaddySolutions/ProtoSim/master/deploy/linux/setup-auto-update.sh | sudo bash
-# On the Mac: builds ProtoSim Remote.app
-./deploy/macos/package-remote.sh
+# On the Mac: builds ProtoSim.app
+./deploy/macos/package-app.sh
 ```
 
 See [docs/headless.md](docs/headless.md) for installation, security and the API.
@@ -223,8 +223,7 @@ src/
   ProtoSim.App                  Avalonia UI (MVVM); knows protocols only through IProtocolPlugin
   ProtoSim.Runtime              A project running without UI (devices, clients, links, logic, autosave), for the server
   ProtoSim.Server               protosim-server: headless service with the HTTPS configuration API
-  ProtoSim.Remote.Contracts     Messages of the configuration API, shared by the server and ProtoSim Remote
-  ProtoSim.Remote               ProtoSim Remote: Avalonia app that configures a server over the API
+  ProtoSim.Remote.Contracts     Configuration API messages and client (with certificate pinning), shared by the server and the desktop app
 tests/
   ModbusTcp.Tests               Codec, addressing, request handler, RTU framing/CRC, loopback tests, the Modbus TCP client and Writeable tags
   OpcUa.Tests                   Variable model and loopback tests with the OPC UA client (browse, read, write, subscribe, security, login, Writeable)

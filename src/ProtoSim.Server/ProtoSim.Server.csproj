@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <!-- Headless ProtoSim: runs a project as a service (systemd on Linux, a Windows service, or in a terminal)
-       and serves the configuration API that ProtoSim Remote connects to. -->
+       and serves the configuration API that the desktop app connects to. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>ProtoSim.Server</RootNamespace>

@@ -9,7 +9,7 @@ namespace ProtoSim.Server;
 
 /// <summary>
 /// The server's settings, kept in server.json in its home folder. Created on first run with a random access token
-/// and a self-signed HTTPS certificate; ProtoSim Remote pins that certificate's fingerprint.
+/// and a self-signed HTTPS certificate; the desktop app pins that certificate's fingerprint.
 /// </summary>
 public sealed class ServerConfig
 {
@@ -33,7 +33,7 @@ public sealed class ServerConfig
     /// <summary>Serve plain HTTP instead of HTTPS (only behind a TLS proxy or on an isolated network).</summary>
     public bool DisableHttps { get; set; }
 
-    /// <summary>Whether simulated values run; changed from ProtoSim Remote and kept between runs.</summary>
+    /// <summary>Whether simulated values run; changed from the desktop app and kept between runs.</summary>
     public bool SimulationEnabled { get; set; } = true;
 
     /// <summary>Folder with extra protocol plugins (*.dll); relative paths are under the home folder.</summary>
@@ -107,7 +107,7 @@ public sealed class ServerConfig
 
     public X509Certificate2 LoadCertificate() => X509CertificateLoader.LoadPkcs12FromFile(CertificatePath, null);
 
-    /// <summary>SHA-256 of the certificate, as ProtoSim Remote shows and pins it (AB:CD:...).</summary>
+    /// <summary>SHA-256 of the certificate, as the desktop app shows and pins it (AB:CD:...).</summary>
     public static string Fingerprint(X509Certificate2 certificate) =>
         string.Join(':', Convert.ToHexString(certificate.GetCertHash(HashAlgorithmName.SHA256)).Chunk(2).Select(c => new string(c)));
 

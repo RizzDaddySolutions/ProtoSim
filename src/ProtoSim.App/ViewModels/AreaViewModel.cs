@@ -47,6 +47,21 @@ public sealed class AreaViewModel : ObservableObject
 
     public IDataArea Area { get; }
     public string Name => Area.Name;
+
+    /// <summary>Set while connected to a server: user edits of the table are sent there as (first index, values).</summary>
+    public Action<int, ushort[]>? RemoteWrite { get; set; }
+
+    /// <summary>Sends the given range to the server when connected (after a user edit).</summary>
+    internal void Written(int start, int count)
+    {
+        if (RemoteWrite is not { } write || count <= 0) return;
+        var values = new ushort[count];
+        for (int i = 0; i < count; i++) values[i] = Area.Read(start + i);
+        write(start, values);
+    }
+
+    /// <summary>First visible index and number of visible rows, for mirroring the page from a server.</summary>
+    public (int Start, int Count) VisibleRange => Rows.Count == 0 ? (0, 0) : (Rows[0].Index, Rows.Count);
     public bool IsBit => Area.Kind == DataElementKind.Bit;
     public bool IsWord => !IsBit;
     public static RegisterFormat[] Formats { get; } = Enum.GetValues<RegisterFormat>();
@@ -113,6 +128,8 @@ public sealed class AreaViewModel : ObservableObject
     private void ForEachVisible(Func<int, ushort> value)
     {
         foreach (var row in Rows) Area.Write(row.Index, value(row.Index));
+        var (start, count) = VisibleRange;
+        Written(start, count);
         Refresh();
     }
 
@@ -193,6 +210,7 @@ public sealed class RegisterRowViewModel(AreaViewModel owner, int index) : Obser
             try
             {
                 owner.Area.Write(Index, owner.Parse(value));
+                owner.Written(Index, 1);
                 Error = null;
             }
             catch (FormatException ex)
@@ -209,6 +227,7 @@ public sealed class RegisterRowViewModel(AreaViewModel owner, int index) : Obser
         set
         {
             owner.Area.Write(Index, value ? (ushort)1 : (ushort)0);
+            owner.Written(Index, 1);
             Update(owner.Area.Read(Index), DateTime.UtcNow, force: false);
         }
     }

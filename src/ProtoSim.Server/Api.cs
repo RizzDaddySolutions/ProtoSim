@@ -100,6 +100,19 @@ internal static class Api
             return Results.NoContent();
         });
 
+        api.MapPut("/project/apply", async (HttpRequest request) =>
+        {
+            ProjectDocument? doc;
+            try { doc = await JsonSerializer.DeserializeAsync<ProjectDocument>(request.Body, ProjectSerializer.Options); }
+            catch (JsonException ex) { return Problem($"That isn't a ProtoSim project: {ex.Message}"); }
+            if (doc == null) return Problem("The project is empty.");
+            await rt.ApplyAsync(doc);
+            return Ok(new { revision = rt.Revision });
+        });
+
+        api.MapGet("/state", (string? device, long? after, string? client, long? clientAfter) =>
+            Ok(State.Build(rt, device, after ?? 0, client, clientAfter ?? 0)));
+
         api.MapPost("/project/save", async () =>
         {
             await rt.SaveAsync();
@@ -198,6 +211,46 @@ internal static class Api
             }).ToList());
         });
 
+        api.MapPost("/devices/{name}/connections/{id:long}/drop", (string name, long id) =>
+        {
+            if (rt.FindDevice(name) is not { } d) return NotFound($"device '{name}'");
+            d.DropConnection(id);
+            return Results.NoContent();
+        });
+
+        api.MapPost("/devices/{name}/statistics/reset", (string name) =>
+        {
+            if (rt.FindDevice(name) is not { } d) return NotFound($"device '{name}'");
+            d.Statistics.Reset();
+            return Results.NoContent();
+        });
+
+        // Register tables (Modbus coils/registers etc.), for the Data tab.
+        api.MapGet("/devices/{name}/areas/{area}", (string name, string area, int? start, int? count) =>
+        {
+            if (rt.FindDevice(name) is not { } d) return NotFound($"device '{name}'");
+            if (d.DataModel.Areas.FirstOrDefault(a => string.Equals(a.ShortName, area, StringComparison.OrdinalIgnoreCase)) is not { } a)
+                return NotFound($"area '{area}' on '{name}'");
+            int from = Math.Clamp(start ?? 0, 0, a.Count);
+            int n = Math.Clamp(count ?? 100, 0, Math.Min(2000, a.Count - from));
+            var values = new ushort[n];
+            for (int i = 0; i < n; i++) values[i] = a.Read(from + i);
+            return Ok(new AreaValuesDto { Start = from, Values = values });
+        });
+
+        api.MapPut("/devices/{name}/areas/{area}", (string name, string area, AreaValuesDto body) =>
+        {
+            if (rt.FindDevice(name) is not { } d) return NotFound($"device '{name}'");
+            if (d.DataModel.Areas.FirstOrDefault(a => string.Equals(a.ShortName, area, StringComparison.OrdinalIgnoreCase)) is not { } a)
+                return NotFound($"area '{area}' on '{name}'");
+            for (int i = 0; i < body.Values.Length; i++)
+            {
+                int index = body.Start + i;
+                if (index >= 0 && index < a.Count) a.Write(index, body.Values[i]);
+            }
+            return Results.NoContent();
+        });
+
         // ---- Tags ----
 
         api.MapGet("/devices/{name}/tags", (string name) =>
@@ -264,6 +317,20 @@ internal static class Api
             if (rt.FindClient(name) is not { } c) return NotFound($"client '{name}'");
             await c.StopPollingAsync();
             return Ok(c.ToDto());
+        }));
+
+        api.MapPost("/clients/{name}/execute", (string name) => Change(rt, async () =>
+        {
+            if (rt.FindClient(name) is not { } c) return NotFound($"client '{name}'");
+            rt.Tags.Refresh(rt.Devices);
+            var r = await c.ExecuteOnceAsync();
+            return Ok(new ClientResultDto
+            {
+                Success = r.Success,
+                Message = r.Message,
+                ElapsedMs = r.Elapsed.TotalMilliseconds,
+                Rows = r.Rows.Select(x => new ResultRowDto { Address = x.Address, Raw = x.Raw, Value = x.Value }).ToList(),
+            });
         }));
 
         api.MapGet("/links", () => Ok(rt.Links.Select(l => l.ToDto()).ToList()));

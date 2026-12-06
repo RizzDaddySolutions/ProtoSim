@@ -1,9 +1,9 @@
 using System.Diagnostics;
 using System.Text.Json;
 
-namespace ProtoSim.Remote.Services;
+namespace ProtoSim.Remote.Contracts;
 
-/// <summary>A server ProtoSim Remote has connected to. The token itself is kept in the macOS Keychain where available.</summary>
+/// <summary>A ProtoSim server this computer has connected to. The token itself is kept in the macOS Keychain where available.</summary>
 public sealed class SavedConnection
 {
     public string Address { get; set; } = string.Empty;
@@ -15,17 +15,17 @@ public sealed class SavedConnection
     public DateTime LastUsedUtc { get; set; }
 }
 
-/// <summary>Remembers servers (address, trusted certificate, token) between runs.</summary>
+/// <summary>Remembers ProtoSim servers (address, trusted certificate, token) between runs.</summary>
 public sealed class ConnectionStore
 {
-    private const string KeychainService = "ProtoSim Remote";
+    private const string KeychainService = "ProtoSim server";
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
     private readonly string _file;
 
     public ConnectionStore(string? directory = null)
     {
-        directory ??= Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.Create), "ProtoSim Remote");
-        _file = Path.Combine(directory, "connections.json");
+        directory ??= Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.Create), "ProtoSim");
+        _file = Path.Combine(directory, "servers.json");
         Connections = Load();
     }
 

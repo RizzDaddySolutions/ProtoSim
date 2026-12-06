@@ -8,10 +8,12 @@ using ProtoSim.Core.Simulation;
 using System.Collections.ObjectModel;
 using System.Reflection;
 using System.Text;
+using System.Text.Json;
 using System.Windows.Input;
 using ProtoSim.App.Platform;
 using WindowState = Avalonia.Controls.WindowState;
 using Avalonia.Threading;
+using ProtoSim.Remote.Contracts;
 
 namespace ProtoSim.App.ViewModels;
 
@@ -77,6 +79,9 @@ public sealed class MainViewModel : ObservableObject
         if (_shareOnNetwork) StartSharing(quiet: true);
         _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background, (_, _) => Tick());
         _timer.Start();
+        ConnectServerCommand = new AsyncRelayCommand(ConnectServerAsync);
+        DisconnectServerCommand = new AsyncRelayCommand(() => DisconnectServerAsync(), () => _remote != null);
+        _remoteTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Background, async (_, _) => await RemoteTickAsync());
     }
 
     public PluginCatalog Catalog { get; }
@@ -218,15 +223,25 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
-    public string SharingStatus => _discovery.IsRunning
+    public string SharingStatus => _remote != null
+        ? "Not shared while connected to a server"
+        : _discovery.IsRunning
         ? $"Shared on the network (UDP {DiscoveryService.Port}, catalog TCP {_discovery.CatalogPort})"
         : _discovery.LastError ?? "Not shared on the network";
 
     public bool SimulationEnabled
     {
-        get => _simulationEnabled;
+        get => _remote != null ? _remoteSimulationEnabled : _simulationEnabled;
         set
         {
+            if (_remote is { } remote)
+            {
+                if (_remoteSimulationEnabled == value) return;
+                _remoteSimulationEnabled = value;
+                OnPropertyChanged();
+                remote.Fire(c => c.SetSimulationAsync(value));
+                return;
+            }
             if (!SetProperty(ref _simulationEnabled, value)) return;
             Engine.IsEnabled = value;
             UiLayout.Current.SimulationEnabled = value;
@@ -234,7 +249,9 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
-    public string Title => $"{(_filePath == null ? "Untitled" : Path.GetFileNameWithoutExtension(_filePath))} – ProtoSim";
+    public string Title => _remote is { } r
+        ? $"{r.Info.ProjectName} on {r.ServerName} – ProtoSim"
+        : $"{(_filePath == null ? "Untitled" : Path.GetFileNameWithoutExtension(_filePath))} – ProtoSim";
     public string StatusText { get => _statusText; private set => SetProperty(ref _statusText, value); }
     public bool IsLoadingProject { get => _isLoadingProject; private set => SetProperty(ref _isLoadingProject, value); }
 
@@ -259,7 +276,8 @@ public sealed class MainViewModel : ObservableObject
         double rate = Devices.Sum(d => d.Stats.RequestsPerSecond);
         int polling = Clients.Count(c => c.IsPolling);
         int linked = Links.Count(l => l.Link.IsRunning);
-        StatusText = $"{running}/{Devices.Count} devices running · {connections} connections · {rate:F1} req/s · " +
+        StatusText = (_remote is { } remote ? $"Connected to {remote.ServerName} · " + (remote.LastError is { } err ? $"⚠ {err} · " : "") : "") +
+                     $"{running}/{Devices.Count} devices running · {connections} connections · {rate:F1} req/s · " +
                      (Clients.Count > 0 ? $"{polling}/{Clients.Count} clients polling · " : "") +
                      (Links.Count > 0 ? $"{linked}/{Links.Count} links running · " : "") +
                      $"simulation {(SimulationEnabled ? "enabled" : "disabled")}";
@@ -428,6 +446,9 @@ public sealed class MainViewModel : ObservableObject
     {
         if (_shutDown) return;
         _shutDown = true;
+        // Leaving the server running as it is: send the last edits, then let go before the local copy is torn down.
+        UiLayout.Current.LastServer = _remote?.Address;
+        if (_remote != null) await DisconnectServerAsync(quiet: true);
         _shuttingDown = true;
         _timer.Stop();
         Views.LogicView.SaveOpenLayouts();
@@ -529,6 +550,16 @@ public sealed class MainViewModel : ObservableObject
 
     private async Task NewProjectAsync()
     {
+        if (_remote is { } remote)
+        {
+            if (!Confirm($"Replace the project running on {remote.ServerName} with an empty one? Its devices stop and are removed.")) return;
+            await RunRemoteAsync(async () =>
+            {
+                await remote.Client.UploadProjectAsync(JsonSerializer.SerializeToUtf8Bytes(new ProjectDocument(), ProjectSerializer.Options));
+                await LoadFromServerAsync(remote);
+            });
+            return;
+        }
         if ((Devices.Count > 0 || Clients.Count > 0 || Links.Count > 0 || Logic.Programs.Count > 0) && !Confirm("Close the current project? Unsaved changes will be lost.")) return;
         await ClearAsync();
         _filePath = null;
@@ -539,6 +570,20 @@ public sealed class MainViewModel : ObservableObject
     {
         SaveTagValues(); // the outgoing project's tags are all still here, even when called from LoadAsync
         _lastSavedTagValues = null;
+        if (_remote != null)
+        {
+            // Only the local copy of a server's project goes away; everything keeps running on the server.
+            Logic.Clear();
+            Links.Clear();
+            Clients.Clear();
+            foreach (var d in Devices) d.RemoveAllTags();
+            Devices.Clear();
+            _selectedLink = null;
+            _selectedClient = null;
+            _selectedDevice = null;
+            Selected = null;
+            return;
+        }
         await Logic.StopAsync();
         Logic.Clear();
         await StopAllLinksAsync();
@@ -560,8 +605,19 @@ public sealed class MainViewModel : ObservableObject
 
     private async Task OpenAsync()
     {
-        var dlg = new OpenFileDialog { Title = "Open project", Filter = FileFilter };
+        var dlg = new OpenFileDialog { Title = _remote == null ? "Open project" : "Open project on the server", Filter = FileFilter };
         if (dlg.ShowDialog() != true) return;
+        if (_remote is { } remote)
+        {
+            if (!Confirm($"Replace the project running on {remote.ServerName} with '{Path.GetFileName(dlg.FileName)}'? Its devices restart with the new configuration.")) return;
+            await RunRemoteAsync(async () =>
+            {
+                var doc = await ProjectSerializer.LoadAsync(dlg.FileName); // checks it's a project before sending it
+                await remote.Client.UploadProjectAsync(JsonSerializer.SerializeToUtf8Bytes(doc, ProjectSerializer.Options));
+                await LoadFromServerAsync(remote);
+            });
+            return;
+        }
         await LoadAsync(dlg.FileName);
     }
 
@@ -574,9 +630,24 @@ public sealed class MainViewModel : ObservableObject
             // JSON parsing and deserialization can be substantial for large projects. Keep it
             // off the dispatcher so the loading overlay can render and animate immediately.
             var doc = await Task.Run(() => ProjectSerializer.LoadAsync(path)).ConfigureAwait(true);
+            await LoadDocumentAsync(doc, path);
+        }
+        finally
+        {
+            IsLoadingProject = false;
+        }
+    }
+
+    /// <summary>
+    /// Shows <paramref name="doc"/>. With a <paramref name="path"/> it is a local project and starts as configured;
+    /// without one it is a server's project (see <see cref="RemoteSession"/>): nothing runs here, the server runs it.
+    /// </summary>
+    private async Task LoadDocumentAsync(ProjectDocument doc, string? path)
+    {
+        {
             await ClearAsync();
             // Values held when the project was last closed, unless the file was saved after that.
-            var heldValues = TagValueCache.Load(path);
+            var heldValues = path == null ? null : TagValueCache.Load(path);
             var usedHeldValues = new HashSet<TagValueEntry>();
             var missing = new List<string>();
 
@@ -607,7 +678,8 @@ public sealed class MainViewModel : ObservableObject
                         if ((index & 255) == 0) await Task.Delay(1);
                     }
                 }
-                foreach (var (tvm, value) in restoreValues) tvm.ValueText = value;
+                // A server's project shows the server's live values instead (and typing a value would send it there).
+                if (path != null) foreach (var (tvm, value) in restoreValues) tvm.ValueText = value;
                 if (heldValues != null)
                 {
                     foreach (var tvm in device.Tags)
@@ -647,6 +719,14 @@ public sealed class MainViewModel : ObservableObject
             OnPropertyChanged(nameof(Title));
             if (Devices.Count > 0) SelectedDevice = Devices[0];
             else if (Clients.Count > 0) SelectedClient = Clients[0];
+            if (path == null)
+            {
+                TagDirectory.Refresh(Devices);
+                if (missing.Count > 0)
+                    Views.MessageDialog.Show($"The server's project uses protocols that aren't installed here, so they aren't shown: {string.Join(", ", missing.Distinct())}",
+                        "Connect to server", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
 
             foreach (var d in Devices.Where(d => d.AutoStart)) await d.StartAsync();
             if (Clients.Any(c => c.AutoPoll))
@@ -669,14 +749,30 @@ public sealed class MainViewModel : ObservableObject
                 Views.MessageDialog.Show($"These protocols are not installed and were skipped: {string.Join(", ", missing.Distinct())}",
                     "Open project", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
-        finally
-        {
-            IsLoadingProject = false;
-        }
     }
 
     private async Task SaveAsync(bool saveAs)
     {
+        if (_remote is { } remote && !saveAs)
+        {
+            // The server saves changes by itself within seconds; this makes sure the latest are written now.
+            await RunRemoteAsync(async () =>
+            {
+                await remote.FlushAsync();
+                await remote.Client.SaveProjectAsync();
+                StatusText = $"Saved the project on {remote.ServerName}";
+            });
+            return;
+        }
+        if (_remote != null)
+        {
+            // Save as: keep a copy of the server's project on this computer.
+            var copy = new SaveFileDialog { Title = "Save a copy of the server's project", Filter = FileFilter, FileName = $"{_remote.Info.ProjectName}.psim" };
+            if (copy.ShowDialog() != true) return;
+            await ProjectSerializer.SaveAsync(BuildDocument(), copy.FileName);
+            StatusText = $"Saved a copy in {copy.FileName}";
+            return;
+        }
         var path = _filePath;
         if (saveAs || path == null)
         {
@@ -685,6 +781,15 @@ public sealed class MainViewModel : ObservableObject
             path = dlg.FileName;
         }
 
+        await ProjectSerializer.SaveAsync(BuildDocument(), path);
+        _filePath = path;
+        OnPropertyChanged(nameof(Title));
+        StatusText = $"Saved {path}";
+    }
+
+    /// <summary>The project as it is saved: every device, client, link and logic program.</summary>
+    private ProjectDocument BuildDocument()
+    {
         var doc = new ProjectDocument();
         foreach (var d in Devices)
         {
@@ -726,10 +831,198 @@ public sealed class MainViewModel : ObservableObject
         doc.Links = Links.Select(l => l.Link.ToDocument()).ToList();
         doc.Logic = Logic.ToModels();
         doc.LogicAutoRun = Logic.AutoRun;
-        await ProjectSerializer.SaveAsync(doc, path);
-        _filePath = path;
+        return doc;
+    }
+
+    // ---- Server (headless ProtoSim) ----
+
+    private RemoteSession? _remote;
+    private readonly DispatcherTimer _remoteTimer;
+    private bool _remoteBusy;
+    private bool _remoteSimulationEnabled;
+
+    public ICommand ConnectServerCommand { get; }
+    public ICommand DisconnectServerCommand { get; }
+
+    /// <summary>True while the window shows and edits a server's project instead of a local one.</summary>
+    public bool IsRemote => _remote != null;
+    public bool IsLocal => _remote == null;
+    public string ServerName => _remote?.ServerName ?? string.Empty;
+
+    /// <summary>Reconnects to the server the app was connected to when it last closed, if it can without asking.</summary>
+    public async Task ReconnectLastServerAsync()
+    {
+        if (UiLayout.Current.LastServer is not { } address || _remote != null) return;
+        var store = new ConnectionStore();
+        if (store.Find(address) is not { Fingerprint: not null } saved || store.TokenFor(saved) is not { } token) return;
+        var client = new RemoteClient(new Uri(address), token, saved.Fingerprint, TimeSpan.FromSeconds(10));
+        try
+        {
+            var info = await client.GetInfoAsync();
+            await ConnectServerAsync(client, info);
+        }
+        catch (Exception ex)
+        {
+            client.Dispose();
+            StatusText = $"Couldn't reconnect to {address}: {RemoteSession.Describe(ex)}";
+        }
+    }
+
+    private async Task ConnectServerAsync()
+    {
+        var dialog = new Views.ConnectServerWindow();
+        if (!Modal.ShowDialog(dialog) || dialog.Client is not { } client || dialog.Info is not { } info) return;
+        await ConnectServerAsync(client, info);
+    }
+
+    private async Task ConnectServerAsync(RemoteClient client, ServerInfoDto info)
+    {
+        if (_remote != null) await DisconnectServerAsync(quiet: true);
+        else if ((Devices.Count > 0 || Clients.Count > 0 || Links.Count > 0 || Logic.Programs.Count > 0) && _filePath == null &&
+                 !Confirm("Close the current project to show the server's? Unsaved changes will be lost."))
+        {
+            client.Dispose();
+            return;
+        }
+
+        // The local project closes first, while it's still local, so stopping it stops nothing on the server.
+        await ClearAsync();
+        _filePath = null;
+        var remote = new RemoteSession(client, info, BuildDocument);
+        remote.ReportError = message => remote.LastError = message;
+        _remote = remote;
+        RemoteSession.Current = remote;
+        _discovery.Stop(); // what's shared on the network is this computer's simulation, and there is none while connected
+        Engine.IsEnabled = false; // values come from the server
+        _remoteSimulationEnabled = info.SimulationEnabled;
+        try
+        {
+            await LoadFromServerAsync(remote);
+        }
+        catch (Exception ex)
+        {
+            await DisconnectServerAsync(quiet: true);
+            Views.MessageDialog.Show(RemoteSession.Describe(ex), "Connect to server", MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+        RemoteStateChanged();
+        _remoteTimer.Start();
+    }
+
+    /// <summary>Shows the server's current project (on connecting, and when someone else changed it).</summary>
+    private async Task LoadFromServerAsync(RemoteSession remote)
+    {
+        var selectedDevice = _selectedDevice?.Name;
+        var bytes = await remote.Client.DownloadProjectAsync();
+        var doc = JsonSerializer.Deserialize<ProjectDocument>(bytes, ProjectSerializer.Options) ?? new ProjectDocument();
+        var state = await remote.Client.GetStateAsync(null, long.MaxValue, null, long.MaxValue);
+        remote.Info = await remote.Client.GetInfoAsync();
+        IsLoadingProject = true;
+        try { await LoadDocumentAsync(doc, null); }
+        finally { IsLoadingProject = false; }
+        remote.KnownRevision = state.Revision;
+        remote.MarkInSync();
+        if (selectedDevice != null && Devices.FirstOrDefault(d => d.Name == selectedDevice) is { } again) SelectedDevice = again;
+        ApplyRemoteState(state);
         OnPropertyChanged(nameof(Title));
-        StatusText = $"Saved {path}";
+    }
+
+    private async Task DisconnectServerAsync(bool quiet = false)
+    {
+        if (_remote is not { } remote) return;
+        _remoteTimer.Stop();
+        try { await remote.FlushAsync(); }
+        catch (Exception ex) when (!quiet)
+        {
+            if (!Confirm($"Your last changes couldn't be sent to {remote.ServerName}: {RemoteSession.Describe(ex)}\n\nDisconnect anyway?")) { _remoteTimer.Start(); return; }
+        }
+        catch (Exception) { }
+        _remote = null;
+        RemoteSession.Current = null;
+        remote.Dispose();
+        foreach (var d in Devices) d.ClearRemote();
+        foreach (var c in Clients) c.ClearRemote();
+        Logic.ClearRemote();
+        // Keep showing the server's project as an unsaved local copy; nothing of it runs until started here.
+        Engine.IsEnabled = _simulationEnabled;
+        if (_shareOnNetwork) StartSharing(quiet: true);
+        RemoteStateChanged();
+        if (!quiet) StatusText = $"Disconnected from {remote.ServerName}. The project stays open here as an unsaved copy.";
+    }
+
+    private void RemoteStateChanged()
+    {
+        OnPropertyChanged(nameof(IsRemote));
+        OnPropertyChanged(nameof(IsLocal));
+        OnPropertyChanged(nameof(ServerName));
+        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(SimulationEnabled));
+        OnPropertyChanged(nameof(SharingStatus));
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private async Task RunRemoteAsync(Func<Task> action)
+    {
+        try { await action(); }
+        catch (Exception ex) { Views.MessageDialog.Show(RemoteSession.Describe(ex), "Server", MessageBoxButton.OK, MessageBoxImage.Error); }
+    }
+
+    /// <summary>Twice a second while connected: sends edits, then shows the server's live state.</summary>
+    private async Task RemoteTickAsync()
+    {
+        if (_remote is not { } remote || _remoteBusy || IsLoadingProject) return;
+        _remoteBusy = true;
+        try
+        {
+            await remote.PushChangesAsync();
+            var device = _selectedDevice;
+            var client = _selectedClient;
+            var state = await remote.Client.GetStateAsync(device?.Name, device?.RemoteLogSeq ?? 0, client?.Name, client?.RemoteLogSeq ?? 0);
+            if (!ReferenceEquals(remote, _remote)) return;
+            if (DateTime.UtcNow - remote.LastErrorAt > TimeSpan.FromSeconds(10)) remote.LastError = null; // keep a problem readable for a while
+            if (state.Revision != remote.KnownRevision && !remote.HasPendingChanges)
+            {
+                // Someone else (another computer, or the API) changed the project: show theirs.
+                await LoadFromServerAsync(remote);
+                StatusText = $"The project was changed on {remote.ServerName}; showing the new version.";
+                return;
+            }
+            ApplyRemoteState(state);
+            if (device?.SelectedArea is { } area && device.HasDataAreas && ReferenceEquals(device, _selected))
+            {
+                var (start, count) = area.VisibleRange;
+                if (count > 0)
+                {
+                    var page = await remote.Client.GetAreaAsync(device.Name, area.Area.ShortName, start, count);
+                    for (int i = 0; i < page.Values.Length; i++)
+                    {
+                        int index = page.Start + i;
+                        if (index < area.Area.Count && area.Area.Read(index) != page.Values[i]) area.Area.Write(index, page.Values[i]);
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            remote.LastError = RemoteSession.Describe(ex);
+        }
+        finally { _remoteBusy = false; }
+    }
+
+    private void ApplyRemoteState(RuntimeStateDto state)
+    {
+        if (state.SimulationEnabled != _remoteSimulationEnabled)
+        {
+            _remoteSimulationEnabled = state.SimulationEnabled;
+            OnPropertyChanged(nameof(SimulationEnabled));
+        }
+        var devices = state.Devices.ToDictionary(d => d.Name, StringComparer.OrdinalIgnoreCase);
+        foreach (var d in Devices) if (devices.TryGetValue(d.Name, out var ds)) d.ApplyRemote(ds);
+        var clients = state.Clients.ToDictionary(c => c.Name, StringComparer.OrdinalIgnoreCase);
+        foreach (var c in Clients) if (clients.TryGetValue(c.Name, out var cs)) c.ApplyRemote(cs);
+        var links = state.Links.ToDictionary(l => l.Name, StringComparer.OrdinalIgnoreCase);
+        foreach (var l in Links) if (links.TryGetValue(l.Name, out var ls)) l.ApplyRemote(ls);
+        Logic.ApplyRemote(state.LogicRunning, state.Logic);
     }
 
     // ---- Network ----
