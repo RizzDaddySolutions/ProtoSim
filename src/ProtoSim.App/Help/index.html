@@ -116,7 +116,7 @@
 <nav>
   <div class="brand">
     <div class="logo">P</div>
-    <div><strong>ProtoSim</strong><br><span>Help · version 1.3</span></div>
+    <div><strong>ProtoSim</strong><br><span>Help · version 1.4</span></div>
   </div>
   <h4>Getting started</h4>
   <a href="#overview">Overview</a>
@@ -150,9 +150,11 @@
   <a href="#clients">Clients</a>
   <a href="#network">Simulation network</a>
 <a href="#projects">Project files</a>
+  <a href="#server">Running on a server</a>
   <a href="#shortcuts">Keyboard shortcuts</a>
   <a href="#plugins">Plugins</a>
-  <a href="#whats-new">What's new in 1.3</a>
+  <a href="#whats-new">What's new in 1.4</a>
+  <a href="#whats-new-1-3">What's new in 1.3</a>
   <a href="#whats-new-1-2">What's new in 1.2</a>
   <a href="#whats-new-1-1">What's new in 1.1</a>
 </nav>
@@ -623,6 +625,18 @@ offset_s,tag,value
   <div class="note">Projects from earlier versions open unchanged. Tags that use the <em>None</em> simulation kind keep their value, and tags saved before the <strong>Writeable</strong> column existed are not writeable.</div>
 </section>
 
+<section id="server">
+  <h2>Running on a server</h2>
+  <p><code>protosim-server</code> runs a ProtoSim project (devices, clients, network links and logic) without a screen, as a systemd service on Linux, a Windows service, or in a terminal. It serves a configuration API over HTTPS, protected by an access token and a self-signed certificate.</p>
+  <p>To work with it, choose <strong>File › Connect to server…</strong> and enter the server's address and access token. The first time, ProtoSim shows the server's certificate fingerprint: trust it only if it matches what <code>protosim-server info</code> shows on the server. ProtoSim remembers it and refuses any other certificate from that server. The window stays the same but shows the server's project: values, traffic, connections and statistics update live, and every edit, Start, Stop, value write and scenario run goes to the server. Nothing runs on your computer while connected.</p>
+  <ul>
+    <li><strong>File › Open</strong> uploads a project file to the server, <strong>File › New</strong> clears the server's project, and <strong>File › Save As</strong> keeps a local copy.</li>
+    <li><strong>File › Disconnect from server</strong> returns to local mode. ProtoSim reconnects to the last server when it starts.</li>
+    <li>The server saves every change to its project file within a couple of seconds, so a restart picks up where it left off, including the values of tags that aren't simulated.</li>
+  </ul>
+  <p>Installation and service setup are described in <code>docs/headless.md</code> in the ProtoSim repository.</p>
+</section>
+
 <section id="shortcuts">
   <h2>Keyboard shortcuts</h2>
   <table>
@@ -645,6 +659,16 @@ offset_s,tag,value
 </section>
 
 <section id="whats-new">
+  <h2>What's new in 1.4</h2>
+  <ul>
+    <li>Values of tags that aren't simulated (simulation off for the tag, or the whole simulation switched off) are <strong>remembered between runs</strong>. They are saved when ProtoSim closes, when another project is opened, and every 10 seconds while they change, and come back when the project opens. If the project file was saved after that, the values in the file win.</li>
+    <li>ProtoSim can <strong>run headless</strong> on a server as <code>protosim-server</code>, a Linux (systemd) or Windows service with an HTTPS configuration API (see <a href="#server">Running on a server</a>).</li>
+    <li><strong>File › Connect to server…</strong> connects the desktop app to a <code>protosim-server</code>. The same windows then show and edit the server's project live, and <strong>File › Disconnect from server</strong> returns to local mode.</li>
+    <li>On macOS, ProtoSim is packaged as <strong>ProtoSim.app</strong> with a new icon, and a crash on macOS is fixed.</li>
+  </ul>
+</section>
+
+<section id="whats-new-1-3">
   <h2>What's new in 1.3</h2>
   <ul>
     <li>ProtoSim now runs on <strong>Windows, macOS and Linux</strong>, with a new cross-platform interface. On macOS, shortcuts use <kbd>Command</kbd> instead of <kbd>Ctrl</kbd>. Ports below 1024 (such as Modbus 502) may need extra rights on Linux and macOS, so use a higher port there.</li>
