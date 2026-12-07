@@ -9,7 +9,8 @@ using Avalonia.Threading;
 
 namespace ProtoSim.App.Platform;
 
-public enum MessageBoxButton { OK, OKCancel, YesNoCancel, YesNo }
+/// <summary>SaveDiscardCancel answers Yes for Save and No for Discard.</summary>
+public enum MessageBoxButton { OK, OKCancel, YesNoCancel, YesNo, SaveDiscardCancel }
 
 public enum MessageBoxImage { None, Error, Question, Warning, Information }
 

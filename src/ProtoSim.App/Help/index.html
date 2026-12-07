@@ -622,6 +622,13 @@ offset_s,tag,value
 <section id="projects">
   <h2>Project files</h2>
   <p>Projects are saved as <code>.psim</code> files (JSON). A project holds the devices, their settings, fault settings, tags and values, raw Modbus memory, client sessions with their tag mappings, network links, and logic programs. To open a project at startup, pass its path on the command line: <code>ProtoSim.exe project.psim</code>.</p>
+  <p>If you close ProtoSim with unsaved changes to the project's configuration (devices, settings, tags, clients, network links or logic), it asks what to do with them:</p>
+  <ul>
+    <li><strong>Save</strong> saves the project, asking for a file name if it hasn't been saved before, and then closes.</li>
+    <li><strong>Discard</strong> closes without saving the changes.</li>
+    <li><strong>Cancel</strong> keeps ProtoSim open. Cancelling the file dialog after Save does the same.</li>
+  </ul>
+  <p>Tag values alone don't count as changes, because values of tags that aren't simulated are remembered anyway. While connected to a server there is nothing to ask, because the server saves every change itself.</p>
   <div class="note">Projects from earlier versions open unchanged. Tags that use the <em>None</em> simulation kind keep their value, and tags saved before the <strong>Writeable</strong> column existed are not writeable.</div>
 </section>
 
@@ -662,6 +669,7 @@ offset_s,tag,value
   <h2>What's new in 1.4</h2>
   <ul>
     <li>Values of tags that aren't simulated (simulation off for the tag, or the whole simulation switched off) are <strong>remembered between runs</strong>. They are saved when ProtoSim closes, when another project is opened, and every 10 seconds while they change, and come back when the project opens. If the project file was saved after that, the values in the file win.</li>
+    <li>Closing ProtoSim with <strong>unsaved changes</strong> now asks whether to <strong>Save</strong> or <strong>Discard</strong> them, or <strong>Cancel</strong> to keep working (see <a href="#projects">Project files</a>).</li>
     <li>ProtoSim can <strong>run headless</strong> on a server as <code>protosim-server</code>, a Linux (systemd) or Windows service with an HTTPS configuration API (see <a href="#server">Running on a server</a>).</li>
     <li><strong>File › Connect to server…</strong> connects the desktop app to a <code>protosim-server</code>. The same windows then show and edit the server's project live, and <strong>File › Disconnect from server</strong> returns to local mode.</li>
     <li><strong>Nothing is lost when you close ProtoSim without saving</strong> while connected to a server. The server saves every change to its project within a couple of seconds, and ProtoSim reconnects to the last server when it starts, so it opens with the project exactly as it was when you closed it.</li>
