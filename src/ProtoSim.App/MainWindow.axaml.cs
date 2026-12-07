@@ -12,6 +12,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _placementSaveTimer;
     private bool _shutdownStarted;
     private bool _shutdownComplete;
+    private bool _closePromptOpen;
 
     public MainWindow()
     {
@@ -107,14 +108,21 @@ public partial class MainWindow : Window
         if (_shutdownComplete || DataContext is not MainViewModel vm)
             return;
 
-        if (_shutdownStarted)
+        if (_shutdownStarted || _closePromptOpen)
         {
             e.Cancel = true;
             return;
         }
 
-        _shutdownStarted = true;
+        // Unsaved changes: Save, Discard or Cancel. Cancel (or cancelling the save dialog) keeps the app open.
         e.Cancel = true;
+        _closePromptOpen = true;
+        bool close;
+        try { close = await vm.ConfirmCloseAsync(); }
+        finally { _closePromptOpen = false; }
+        if (!close) return;
+
+        _shutdownStarted = true;
         IsEnabled = false;
         _placementSaveTimer.Stop();
         SavePlacement();

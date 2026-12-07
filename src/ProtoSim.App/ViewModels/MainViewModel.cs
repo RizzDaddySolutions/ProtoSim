@@ -34,6 +34,9 @@ public sealed class MainViewModel : ObservableObject
     private bool _showLinksPanel = UiLayout.Current.ShowLinksPanel;
     private bool _leftPanelCollapsed = UiLayout.Current.LeftPanelCollapsed;
     private string? _filePath;
+
+    /// <summary>The configuration as last opened or saved (see <see cref="ConfigurationText"/>); null for a new project.</summary>
+    private string? _savedConfiguration;
     private bool _simulationEnabled;
     private string _statusText = "Ready";
     private bool _isLoadingProject;
@@ -563,6 +566,7 @@ public sealed class MainViewModel : ObservableObject
         if ((Devices.Count > 0 || Clients.Count > 0 || Links.Count > 0 || Logic.Programs.Count > 0) && !Confirm("Close the current project? Unsaved changes will be lost.")) return;
         await ClearAsync();
         _filePath = null;
+        _savedConfiguration = null;
         OnPropertyChanged(nameof(Title));
     }
 
@@ -716,6 +720,7 @@ public sealed class MainViewModel : ObservableObject
             Logic.Load(doc.Logic, doc.LogicAutoRun);
 
             _filePath = path;
+            _savedConfiguration = path == null ? null : ConfigurationText();
             OnPropertyChanged(nameof(Title));
             if (Devices.Count > 0) SelectedDevice = Devices[0];
             else if (Clients.Count > 0) SelectedClient = Clients[0];
@@ -751,7 +756,57 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
-    private async Task SaveAsync(bool saveAs)
+    /// <summary>
+    /// True when the local project's configuration differs from what was last opened or saved.
+    /// Tag values don't count. A server's project is saved by the server, so it never has unsaved changes here.
+    /// </summary>
+    public bool HasUnsavedChanges
+    {
+        get
+        {
+            if (_remote != null || IsLoadingProject) return false;
+            var now = ConfigurationText();
+            return now != (_savedConfiguration ?? EmptyConfiguration);
+        }
+    }
+
+    private static readonly string EmptyConfiguration = JsonSerializer.Serialize(new ProjectDocument(), ProjectSerializer.Options);
+
+    /// <summary>The project as it would be saved, without tag values and register memory, which change while it runs.</summary>
+    private string ConfigurationText()
+    {
+        var doc = BuildDocument();
+        foreach (var d in doc.Devices)
+        {
+            d.Data.Clear();
+            foreach (var t in d.Tags) t.Value = null;
+        }
+        return JsonSerializer.Serialize(doc, ProjectSerializer.Options);
+    }
+
+    /// <summary>Asks to save or discard unsaved changes before the app closes. False when the user cancels.</summary>
+    public async Task<bool> ConfirmCloseAsync()
+    {
+        if (!HasUnsavedChanges) return true;
+        await Task.Yield(); // ask once the window's Closing event has returned
+        var name = _filePath == null ? "Untitled" : Path.GetFileNameWithoutExtension(_filePath);
+        var answer = Views.MessageDialog.Show($"The project '{name}' has unsaved changes. Save them before closing?",
+            "Unsaved changes", MessageBoxButton.SaveDiscardCancel, MessageBoxImage.Warning);
+        if (answer == MessageBoxResult.No) return true;
+        if (answer != MessageBoxResult.Yes) return false;
+        try
+        {
+            return await SaveAsync(false);
+        }
+        catch (Exception ex)
+        {
+            Views.MessageDialog.Show(ex.Message, "Couldn't save project", MessageBoxButton.OK, MessageBoxImage.Error);
+            return false;
+        }
+    }
+
+    /// <summary>Saves the project; false when the user cancelled the file dialog.</summary>
+    private async Task<bool> SaveAsync(bool saveAs)
     {
         if (_remote is { } remote && !saveAs)
         {
@@ -762,29 +817,31 @@ public sealed class MainViewModel : ObservableObject
                 await remote.Client.SaveProjectAsync();
                 StatusText = $"Saved the project on {remote.ServerName}";
             });
-            return;
+            return true;
         }
         if (_remote != null)
         {
             // Save as: keep a copy of the server's project on this computer.
             var copy = new SaveFileDialog { Title = "Save a copy of the server's project", Filter = FileFilter, FileName = $"{_remote.Info.ProjectName}.psim" };
-            if (copy.ShowDialog() != true) return;
+            if (copy.ShowDialog() != true) return false;
             await ProjectSerializer.SaveAsync(BuildDocument(), copy.FileName);
             StatusText = $"Saved a copy in {copy.FileName}";
-            return;
+            return true;
         }
         var path = _filePath;
         if (saveAs || path == null)
         {
             var dlg = new SaveFileDialog { Title = "Save project", Filter = FileFilter, FileName = path == null ? "Simulation.psim" : Path.GetFileName(path) };
-            if (dlg.ShowDialog() != true) return;
+            if (dlg.ShowDialog() != true) return false;
             path = dlg.FileName;
         }
 
         await ProjectSerializer.SaveAsync(BuildDocument(), path);
         _filePath = path;
+        _savedConfiguration = ConfigurationText();
         OnPropertyChanged(nameof(Title));
         StatusText = $"Saved {path}";
+        return true;
     }
 
     /// <summary>The project as it is saved: every device, client, link and logic program.</summary>
@@ -944,6 +1001,7 @@ public sealed class MainViewModel : ObservableObject
         foreach (var c in Clients) c.ClearRemote();
         Logic.ClearRemote();
         // Keep showing the server's project as an unsaved local copy; nothing of it runs until started here.
+        _savedConfiguration = null;
         Engine.IsEnabled = _simulationEnabled;
         if (_shareOnNetwork) StartSharing(quiet: true);
         RemoteStateChanged();
