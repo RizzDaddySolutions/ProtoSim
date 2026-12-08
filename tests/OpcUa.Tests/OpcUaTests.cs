@@ -159,7 +159,7 @@ public sealed class LoopbackTests(ServerFixture fx) : IClassFixture<ServerFixtur
         Assert.Contains(browse.Rows, row => row.Raw == "ns=2;s=DA/RPL10_FWM");
         Assert.Contains(browse.Rows, row => row.Raw == "ns=2;s=DA/RPL10_FWM/MCUP01_HX_FWSL_BPVLV_ACT");
         var property = Assert.Single(browse.Rows, row => row.Address.Trim() == "PosFbAi");
-        Assert.Equal("ns=2;s=DA/RPL10_FWM/MCUP01_HX_FWSL_BPVLV_ACT/PosFbAi", property.Raw);
+        Assert.Equal("ns=2;s=/DA/s=0:RPL10_FWM!MCUP01_HX_FWSL_BPVLV_ACT.PosFbAi", property.Raw);
 
         var r = await client.ExecuteAsync(Req(OpcUaOperation.Read, property.Raw), TestContext.Current.CancellationToken);
         Assert.True(r.Success, r.Message);

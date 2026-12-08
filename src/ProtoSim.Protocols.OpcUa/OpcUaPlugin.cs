@@ -36,7 +36,7 @@ public sealed class OpcUaPlugin : IProtocolPlugin
         return IProtocolPlugin.UniqueAddress("Links/" + (name.Length == 0 ? "Value" : name), existing);
     }
 
-    public string LinkSourceAddress(object serverSettings, string tagAddress) => $"ns=2;s={OpcUaDataModel.NormalizePath(tagAddress)}";
+    public string LinkSourceAddress(object serverSettings, string tagAddress) => $"ns=2;s={OpcUaDataModel.NodeIdIdentifier(tagAddress)}";
 
     internal static string LinkNodeId(string address)
     {
@@ -46,7 +46,7 @@ public sealed class OpcUaPlugin : IProtocolPlugin
         bool nodeId = a.StartsWith("ns=", StringComparison.OrdinalIgnoreCase) || a.StartsWith("nsu=", StringComparison.OrdinalIgnoreCase) ||
                       a.StartsWith("i=", StringComparison.Ordinal) || a.StartsWith("s=", StringComparison.Ordinal) ||
                       a.StartsWith("g=", StringComparison.Ordinal) || a.StartsWith("b=", StringComparison.Ordinal);
-        return nodeId ? a : $"ns=2;s={OpcUaDataModel.NormalizePath(a)}";
+        return nodeId ? a : $"ns=2;s={OpcUaDataModel.NodeIdIdentifier(a)}";
     }
 
     public IReadOnlyList<LinkRead> CreateLinkReads(IReadOnlyList<LinkPoint> points)
@@ -60,7 +60,7 @@ public sealed class OpcUaPlugin : IProtocolPlugin
         new OpcUaClientRequest { Operation = OpcUaOperation.Write, NodeIds = LinkNodeId(point.Address), Values = ValueConverter.Format(value) };
 
     public string AddressHelp =>
-        "Path with levels separated by . or /, such as BOB.MARY.SUE.PV or Plant/Tank1/Level. The DA form /DA/s=0:Device!Object.Property browses as Objects > DA > Device > Object, with Property as the variable under Object; for example /DA/s=0:RPL10_FWM!MCUP01_HX_FWSL_BPVLV_ACT.PosFbAi. Word order is ignored.";
+        "Path with levels separated by . or /, such as BOB.MARY.SUE.PV or Plant/Tank1/Level. The DA form /DA/s=0:Device!Object.Property keeps the entered path as its NodeId identifier and browses as Objects > DA > Device > Object, with Property as the variable under Object. Word order is ignored.";
 
     public string DefaultTagAddress(int n) => $"Tags/Tag{n}";
 

@@ -11,10 +11,10 @@ public sealed class OpcUaVariable
     private readonly object _gate = new();
     private object _value;
 
-    internal OpcUaVariable(string nodeIdText, TagDataType type)
+    internal OpcUaVariable(string nodeIdText, string path, TagDataType type)
     {
         NodeIdText = nodeIdText;
-        Path = OpcUaDataModel.CanonicalPath(nodeIdText);
+        Path = path;
         DataType = type;
         _value = ValueConverter.Coerce(null, type);
         var parts = Path.Split('/');
@@ -100,8 +100,8 @@ public sealed class OpcUaDataModel : IDeviceDataModel
 
     public ITagBinding Bind(string address, TagDataType type, WordOrder order)
     {
-        var nodeIdText = NormalizePath(address);
-        var path = CanonicalPath(nodeIdText);
+        var nodeIdText = GetNodeIdText(address);
+        var path = CanonicalPath(NormalizePath(address));
         OpcUaVariable variable;
         bool added = false;
         lock (_gate)
@@ -119,7 +119,7 @@ public sealed class OpcUaDataModel : IDeviceDataModel
                 var parentClash = _variables.Keys.FirstOrDefault(k => path.StartsWith(k + "/", StringComparison.Ordinal));
                 if (parentClash != null)
                     throw new FormatException($"'{parentClash}' is a variable, so it cannot also be a folder.");
-                variable = new OpcUaVariable(nodeIdText, type);
+                variable = new OpcUaVariable(nodeIdText, path, type);
                 _variables[path] = variable;
                 added = true;
             }
@@ -147,11 +147,21 @@ public sealed class OpcUaDataModel : IDeviceDataModel
     /// <summary>Called by the server when a client writes; does not echo back to the server.</summary>
     internal static void SetRemote(OpcUaVariable variable, object value) => variable.SetValue(value);
 
-    /// <summary>
-    /// The NodeId identifier for an address: "BOB . MARY.PV" → "BOB.MARY.PV", "Plant\\Tank1/ Level" → "Plant/Tank1/Level".
-    /// '.' and '/' separate folder levels and are kept as typed; spaces around levels are trimmed. A leading '/' is optional.
-    /// The DA form '/DA/s=0:Device!Object.Property' maps to 'DA/Device/Object/Property'.
-    /// </summary>
+    internal static string NodeIdIdentifier(string? address) => GetNodeIdText(address);
+
+    private static string GetNodeIdText(string? address)
+    {
+        var raw = (address ?? string.Empty).Trim();
+        if (raw.StartsWith("ns=", StringComparison.OrdinalIgnoreCase))
+        {
+            int s = raw.IndexOf(";s=", StringComparison.OrdinalIgnoreCase);
+            if (s < 0) throw new FormatException("Only string node IDs (ns=…;s=Path) are supported for simulated variables.");
+            raw = raw[(s + 3)..];
+        }
+        return raw.Contains("/s=0:", StringComparison.Ordinal) ? raw : NormalizePath(raw);
+    }
+
+    /// <summary>The browse hierarchy for an address. The DA form '/DA/s=0:Device!Object.Property' maps to 'DA/Device/Object/Property'.</summary>
     public static string NormalizePath(string? address)
     {
         var raw = (address ?? string.Empty).Trim();
