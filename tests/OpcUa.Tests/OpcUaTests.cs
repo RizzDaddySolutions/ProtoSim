@@ -18,6 +18,7 @@ public class DataModelTests
     [InlineData("Motor.Speed", "Motor.Speed")]
     [InlineData(" BOB . MARY.SUE.PV ", "BOB.MARY.SUE.PV")]
     [InlineData("Plant.Tank1/ Level", "Plant.Tank1/Level")]
+    [InlineData("/DA/s=0:RPL10_FWM!MCUP01_HX_FWSL_BPVLV_ACT.PosFbAi", "DA/RPL10_FWM/MCUP01_HX_FWSL_BPVLV_ACT/PosFbAi")]
     public void NormalizesPaths(string input, string expected) => Assert.Equal(expected, OpcUaDataModel.NormalizePath(input));
 
     [Theory]
@@ -143,6 +144,26 @@ public sealed class LoopbackTests(ServerFixture fx) : IClassFixture<ServerFixtur
         Assert.DoesNotContain(r.Rows, row => row.Address.Trim() == "Aliases/"); // standard folders hidden
         Assert.Contains(r.Rows, row => row.Raw == "ns=2;s=Plant/Tank1"); // folder
         Assert.Equal(ServerState.Running, fx.Server.State);
+    }
+
+    [Fact]
+    public async Task Read_AddressWithLeadingSlashAndStringIdentifierPrefix()
+    {
+        const string address = "/DA/s=0:RPL10_FWM!MCUP01_HX_FWSL_BPVLV_ACT.PosFbAi";
+        using var tag = fx.Model.Bind(address, TagDataType.Float64, WordOrder.ABCD);
+        tag.Write(12.75);
+        await using var client = fx.NewClient();
+        var browse = await client.ExecuteAsync(Req(OpcUaOperation.Browse), TestContext.Current.CancellationToken);
+        Assert.True(browse.Success, browse.Message);
+        Assert.Contains(browse.Rows, row => row.Raw == "ns=2;s=DA");
+        Assert.Contains(browse.Rows, row => row.Raw == "ns=2;s=DA/RPL10_FWM");
+        Assert.Contains(browse.Rows, row => row.Raw == "ns=2;s=DA/RPL10_FWM/MCUP01_HX_FWSL_BPVLV_ACT");
+        var property = Assert.Single(browse.Rows, row => row.Address.Trim() == "PosFbAi");
+        Assert.Equal("ns=2;s=DA/RPL10_FWM/MCUP01_HX_FWSL_BPVLV_ACT/PosFbAi", property.Raw);
+
+        var r = await client.ExecuteAsync(Req(OpcUaOperation.Read, property.Raw), TestContext.Current.CancellationToken);
+        Assert.True(r.Success, r.Message);
+        Assert.Equal(12.75, Assert.Single(r.Rows).Typed);
     }
 
     [Fact]

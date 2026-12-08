@@ -60,7 +60,7 @@ public sealed class OpcUaPlugin : IProtocolPlugin
         new OpcUaClientRequest { Operation = OpcUaOperation.Write, NodeIds = LinkNodeId(point.Address), Values = ValueConverter.Format(value) };
 
     public string AddressHelp =>
-        "Path with levels separated by . or /, such as BOB.MARY.SUE.PV or Plant/Tank1/Level. Each level is a folder under Objects (or under the root folder, if one is set), so BOB.MARY.SUE.PV browses as Objects > BOB > MARY > SUE > PV with NodeId ns=2;s=BOB.MARY.SUE.PV. Word order is ignored.";
+        "Path with levels separated by . or /, such as BOB.MARY.SUE.PV or Plant/Tank1/Level. The DA form /DA/s=0:Device!Object.Property browses as Objects > DA > Device > Object, with Property as the variable under Object; for example /DA/s=0:RPL10_FWM!MCUP01_HX_FWSL_BPVLV_ACT.PosFbAi. Word order is ignored.";
 
     public string DefaultTagAddress(int n) => $"Tags/Tag{n}";
 

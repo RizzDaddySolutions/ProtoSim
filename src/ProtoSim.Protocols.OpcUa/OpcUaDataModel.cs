@@ -149,16 +149,22 @@ public sealed class OpcUaDataModel : IDeviceDataModel
 
     /// <summary>
     /// The NodeId identifier for an address: "BOB . MARY.PV" → "BOB.MARY.PV", "Plant\\Tank1/ Level" → "Plant/Tank1/Level".
-    /// '.' and '/' separate folder levels and are kept as typed; spaces around levels are trimmed.
+    /// '.' and '/' separate folder levels and are kept as typed; spaces around levels are trimmed. A leading '/' is optional.
+    /// The DA form '/DA/s=0:Device!Object.Property' maps to 'DA/Device/Object/Property'.
     /// </summary>
     public static string NormalizePath(string? address)
     {
         var raw = (address ?? string.Empty).Trim();
+        if (raw.StartsWith('/')) raw = raw[1..];
         if (raw.StartsWith("ns=", StringComparison.OrdinalIgnoreCase))
         {
             int s = raw.IndexOf(";s=", StringComparison.OrdinalIgnoreCase);
             if (s < 0) throw new FormatException("Only string node IDs (ns=…;s=Path) are supported for simulated variables.");
             raw = raw[(s + 3)..];
+        }
+        if (raw.Contains("/s=0:", StringComparison.Ordinal))
+        {
+            raw = raw.Replace("/s=0:", "/", StringComparison.Ordinal).Replace('!', '/').Replace('.', '/');
         }
         var sb = new System.Text.StringBuilder(raw.Length);
         int start = 0;
@@ -168,7 +174,7 @@ public sealed class OpcUaDataModel : IDeviceDataModel
             var seg = raw[start..i].Trim();
             if (seg.Length == 0)
                 throw new FormatException("Enter a path like BOB.MARY.SUE.PV or Plant/Tank1/Level (no empty levels).");
-            if (seg.Any(c => char.IsControl(c) || c is ':' or ';' or '<' or '>' or '&'))
+            if (seg.Any(c => char.IsControl(c) || c is ';' or '<' or '>' or '&'))
                 throw new FormatException($"'{seg}' contains a character that is not allowed in a node name.");
             sb.Append(seg);
             if (i < raw.Length) sb.Append(raw[i] == '.' ? '.' : '/');
