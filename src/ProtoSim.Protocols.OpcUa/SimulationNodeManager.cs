@@ -7,13 +7,14 @@ namespace ProtoSim.Protocols.OpcUa;
 /// <summary>
 /// Exposes the variables of an <see cref="OpcUaDataModel"/> as an OPC UA address space:
 /// Objects/[&lt;RootFolder&gt;/]&lt;folders&gt;/&lt;variable&gt;. Each '.' or '/' in a tag address is a folder level, so
-/// BOB.MARY.SUE.PV browses as Objects/BOB/MARY/SUE/PV with NodeId ns=X;s=BOB.MARY.SUE.PV.
+/// BOB.MARY.SUE.PV browses as Objects/BOB/MARY/SUE/PV with NodeId ns=X;s=&lt;TagPrefix&gt;BOB.MARY.SUE.PV.
 /// Tags added or removed while running appear and disappear live.
 /// </summary>
 internal sealed class SimulationNodeManager : CustomNodeManager2
 {
     private readonly OpcUaDataModel _model;
     private readonly OpcUaServerSettings _settings;
+    private readonly string _tagPrefix;
     private readonly Dictionary<string, FolderState> _folders = new(StringComparer.Ordinal);
     private readonly Dictionary<OpcUaVariable, BaseDataVariableState> _nodes = [];
     private FolderState? _root;
@@ -26,6 +27,7 @@ internal sealed class SimulationNodeManager : CustomNodeManager2
     {
         _model = model;
         _settings = settings;
+        _tagPrefix = settings.ValidTagPrefix();
     }
 
     public override void CreateAddressSpace(IDictionary<NodeId, IList<IReference>> externalReferences)
@@ -177,7 +179,7 @@ internal sealed class SimulationNodeManager : CustomNodeManager2
             SymbolicName = v.Name,
             ReferenceTypeId = new NodeId(ReferenceTypes.Organizes),
             TypeDefinitionId = VariableTypeIds.BaseDataVariableType,
-            NodeId = new NodeId(v.NodeIdText, NamespaceIndex),
+            NodeId = new NodeId(v.NodeIdentifier(_tagPrefix), NamespaceIndex),
             BrowseName = new QualifiedName(v.Name, NamespaceIndex),
             DisplayName = new LocalizedText("en", v.Name),
             WriteMask = AttributeWriteMask.None,

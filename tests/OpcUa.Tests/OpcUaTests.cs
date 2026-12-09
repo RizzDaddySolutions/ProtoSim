@@ -71,6 +71,22 @@ public class DataModelTests
         b.Write("hello, world");
         Assert.Equal("hello, world", b.Read());
     }
+
+    [Theory]
+    [InlineData("RPL10_FWM!", "MCUP01.PosFbAi", "ns=2;s=RPL10_FWM!MCUP01.PosFbAi")]
+    [InlineData(" RPL10_FWM! ", " MCUP01 . PosFbAi ", "ns=2;s=RPL10_FWM!MCUP01.PosFbAi")]
+    [InlineData("", "MCUP01.PosFbAi", "ns=2;s=MCUP01.PosFbAi")]
+    [InlineData("RPL10_FWM!", "ns=2;s=Exact.Id", "ns=2;s=Exact.Id")]
+    [InlineData("RPL10_FWM!", "/DA/s=0:Dev!Obj.Prop", "ns=2;s=/DA/s=0:Dev!Obj.Prop")]
+    public void TagPrefix_AppliesOnlyToPlainPaths(string prefix, string address, string expected) =>
+        Assert.Equal(expected, new OpcUaPlugin().LinkSourceAddress(new OpcUaServerSettings { TagPrefix = prefix }, address));
+
+    [Theory]
+    [InlineData("A;B")]
+    [InlineData("A<B")]
+    [InlineData("A\tB")]
+    public void TagPrefix_RejectsInvalidCharacters(string prefix) =>
+        Assert.Throws<FormatException>(() => new OpcUaPlugin().LinkSourceAddress(new OpcUaServerSettings { TagPrefix = prefix }, "A.B"));
 }
 
 /// <summary>Starts a real OPC UA server once and talks to it with the ProtoSim client over loopback.</summary>
@@ -107,7 +123,7 @@ public sealed class ServerFixture : IAsyncLifetime
         return new OpcUaClient(s, new ClientContext(new TrafficLog()));
     }
 
-    private static int FreePort()
+    internal static int FreePort()
     {
         var l = new TcpListener(IPAddress.Loopback, 0);
         l.Start();
@@ -339,5 +355,40 @@ public sealed class LoopbackTests(ServerFixture fx) : IClassFixture<ServerFixtur
         Assert.Contains(fx.Server.GetConnections(), c => c.RemoteEndPoint.Contains("ProtoSim client"));
         Assert.True(fx.Stats.ActiveConnections >= 1);
         Assert.True(fx.Stats.Requests > 0);
+    }
+
+    [Fact]
+    public async Task TagPrefix_IsAddedToVariableNodeIds()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var model = new OpcUaDataModel();
+        using var tag = model.Bind("MCUP01.PosFbAi", TagDataType.Float64, WordOrder.ABCD);
+        using var exact = model.Bind("/DA/s=0:Dev!Obj.Prop", TagDataType.Int32, WordOrder.ABCD);
+        tag.Write(3.5);
+        var settings = new OpcUaServerSettings { Port = ServerFixture.FreePort(), TagPrefix = "RPL10_FWM!" };
+        await using var server = new OpcUaServer(settings, model, new ServerContext(new TrafficLog(), new FaultSettings(), new ServerStatistics()));
+        await server.StartAsync(ct);
+
+        await using var client = new OpcUaClient(
+            new OpcUaClientSettings { EndpointUrl = $"opc.tcp://localhost:{settings.Port}", OperationTimeoutMs = 10_000 },
+            new ClientContext(new TrafficLog()));
+        var browse = await client.ExecuteAsync(Req(OpcUaOperation.Browse), ct);
+        Assert.True(browse.Success, browse.Message);
+        Assert.Equal("ns=2;s=RPL10_FWM!MCUP01.PosFbAi", Assert.Single(browse.Rows, row => row.Address.Trim() == "PosFbAi").Raw);
+        Assert.Equal("ns=2;s=/DA/s=0:Dev!Obj.Prop", Assert.Single(browse.Rows, row => row.Address.Trim() == "Prop").Raw);
+        Assert.Contains(browse.Rows, row => row.Raw == "ns=2;s=MCUP01"); // folders keep the plain path
+
+        var r = await client.ExecuteAsync(Req(OpcUaOperation.Read, "ns=2;s=RPL10_FWM!MCUP01.PosFbAi"), ct);
+        Assert.True(r.Success, r.Message);
+        Assert.Equal(3.5, Assert.Single(r.Rows).Typed);
+    }
+
+    [Fact]
+    public async Task TagPrefix_InvalidPrefixFailsStart()
+    {
+        var settings = new OpcUaServerSettings { Port = ServerFixture.FreePort(), TagPrefix = "A;B" };
+        await using var server = new OpcUaServer(settings, new OpcUaDataModel(), new ServerContext(new TrafficLog(), new FaultSettings(), new ServerStatistics()));
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => server.StartAsync(TestContext.Current.CancellationToken));
+        Assert.Contains("tag name prefix", ex.Message);
     }
 }

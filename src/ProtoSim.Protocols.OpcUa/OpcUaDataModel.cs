@@ -11,9 +11,10 @@ public sealed class OpcUaVariable
     private readonly object _gate = new();
     private object _value;
 
-    internal OpcUaVariable(string nodeIdText, string path, TagDataType type)
+    internal OpcUaVariable(string nodeIdText, bool exactNodeId, string path, TagDataType type)
     {
         NodeIdText = nodeIdText;
+        ExactNodeId = exactNodeId;
         Path = path;
         DataType = type;
         _value = ValueConverter.Coerce(null, type);
@@ -24,6 +25,12 @@ public sealed class OpcUaVariable
 
     /// <summary>The string NodeId identifier, e.g. BOB.MARY.SUE.PV.</summary>
     public string NodeIdText { get; }
+
+    /// <summary>True when the address was entered as ns=…;s=… or /DA/s=0:…; such identifiers never get the tag name prefix.</summary>
+    public bool ExactNodeId { get; }
+
+    /// <summary>The NodeId identifier with the server's tag name prefix applied.</summary>
+    public string NodeIdentifier(string? tagPrefix) => ExactNodeId ? NodeIdText : (tagPrefix ?? string.Empty) + NodeIdText;
 
     /// <summary>Folder levels joined with '/', e.g. BOB/MARY/SUE/PV. Two addresses with the same levels are the same variable.</summary>
     public string Path { get; }
@@ -100,7 +107,7 @@ public sealed class OpcUaDataModel : IDeviceDataModel
 
     public ITagBinding Bind(string address, TagDataType type, WordOrder order)
     {
-        var nodeIdText = GetNodeIdText(address);
+        var nodeIdText = GetNodeIdText(address, out bool exactNodeId);
         var path = CanonicalPath(NormalizePath(address));
         OpcUaVariable variable;
         bool added = false;
@@ -119,7 +126,7 @@ public sealed class OpcUaDataModel : IDeviceDataModel
                 var parentClash = _variables.Keys.FirstOrDefault(k => path.StartsWith(k + "/", StringComparison.Ordinal));
                 if (parentClash != null)
                     throw new FormatException($"'{parentClash}' is a variable, so it cannot also be a folder.");
-                variable = new OpcUaVariable(nodeIdText, path, type);
+                variable = new OpcUaVariable(nodeIdText, exactNodeId, path, type);
                 _variables[path] = variable;
                 added = true;
             }
@@ -147,18 +154,30 @@ public sealed class OpcUaDataModel : IDeviceDataModel
     /// <summary>Called by the server when a client writes; does not echo back to the server.</summary>
     internal static void SetRemote(OpcUaVariable variable, object value) => variable.SetValue(value);
 
-    internal static string NodeIdIdentifier(string? address) => GetNodeIdText(address);
+    /// <summary>The NodeId identifier for a tag address; plain paths get <paramref name="tagPrefix"/> in front.</summary>
+    internal static string NodeIdIdentifier(string? address, string? tagPrefix = null)
+    {
+        var text = GetNodeIdText(address, out bool exact);
+        return exact ? text : (tagPrefix ?? string.Empty) + text;
+    }
 
-    private static string GetNodeIdText(string? address)
+    private static string GetNodeIdText(string? address, out bool exact)
     {
         var raw = (address ?? string.Empty).Trim();
+        exact = false;
         if (raw.StartsWith("ns=", StringComparison.OrdinalIgnoreCase))
         {
             int s = raw.IndexOf(";s=", StringComparison.OrdinalIgnoreCase);
             if (s < 0) throw new FormatException("Only string node IDs (ns=…;s=Path) are supported for simulated variables.");
             raw = raw[(s + 3)..];
+            exact = true;
         }
-        return raw.Contains("/s=0:", StringComparison.Ordinal) ? raw : NormalizePath(raw);
+        if (raw.Contains("/s=0:", StringComparison.Ordinal))
+        {
+            exact = true;
+            return raw;
+        }
+        return NormalizePath(raw);
     }
 
     /// <summary>The browse hierarchy for an address. The DA form '/DA/s=0:Device!Object.Property' maps to 'DA/Device/Object/Property'.</summary>

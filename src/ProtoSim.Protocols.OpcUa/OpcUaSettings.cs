@@ -18,11 +18,24 @@ public sealed class OpcUaServerSettings
     public string ApplicationName { get; set; } = "ProtoSim OPC UA Server";
 
     [Display(Name = "Namespace URI", GroupName = "Application", Order = 11, Description = "Namespace of the simulated variables (normally namespace index 2).")]
-    public string NamespaceUri { get; set; } = "urn:protosim:simulation";
+    public string NamespaceUri { get; set; } = "http://www.protosim.com/DA/";
 
     [Display(Name = "Root folder", GroupName = "Application", Order = 12,
         Description = "Optional folder under Objects that holds all simulated variables. Empty = the tag folders (BOB in BOB.MARY.SUE.PV) sit directly under Objects.")]
     public string RootFolder { get; set; } = string.Empty;
+
+    [Display(Name = "Tag name prefix", GroupName = "Application", Order = 13,
+        Description = "Optional text put in front of each tag address in its NodeId. With RPL10_FWM! the tag MCUP01.PosFbAi gets NodeId ns=2;s=RPL10_FWM!MCUP01.PosFbAi, which AVEVA GATEWAY addresses as /DA/s=RPL10_FWM!MCUP01.PosFbAi. Folders are not changed. Addresses entered as ns=…;s=… or /DA/s=0:… are used as typed.")]
+    public string TagPrefix { get; set; } = string.Empty;
+
+    /// <summary>The trimmed tag name prefix; throws when it contains a character not allowed in a NodeId.</summary>
+    internal string ValidTagPrefix()
+    {
+        var prefix = (TagPrefix ?? string.Empty).Trim();
+        if (prefix.Any(c => char.IsControl(c) || c is ';' or '<' or '>' or '&'))
+            throw new FormatException($"The tag name prefix '{prefix}' contains a character that is not allowed (; < > & or control characters).");
+        return prefix;
+    }
 
     [Display(Name = "Allow unsecured (None)", GroupName = "Security", Order = 20, Description = "Offer an endpoint without signing or encryption. Easiest for testing.")]
     public bool AllowSecurityNone { get; set; } = true;

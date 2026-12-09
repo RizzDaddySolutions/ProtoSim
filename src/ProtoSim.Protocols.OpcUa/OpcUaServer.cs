@@ -45,6 +45,7 @@ public sealed class OpcUaServer(OpcUaServerSettings settings, OpcUaDataModel mod
                     throw new InvalidOperationException("Enable at least one security mode.");
                 if (!settings.AllowAnonymous && settings.UserName.Length == 0)
                     throw new InvalidOperationException("Allow anonymous login or set a user name.");
+                settings.ValidTagPrefix();
 
                 var config = await OpcUaConfiguration.CreateAsync(settings.ApplicationName, ApplicationType.Server,
                     settings.AutoAcceptUntrustedCertificates, Configure, cancellationToken);
