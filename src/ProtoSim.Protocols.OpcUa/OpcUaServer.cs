@@ -69,9 +69,15 @@ public sealed class OpcUaServer(OpcUaServerSettings settings, OpcUaDataModel mod
             catch (Exception ex)
             {
                 await CleanupAsync();
-                LastError = ex is ServiceResultException sre && sre.InnerException is System.Net.Sockets.SocketException
-                    ? $"Port {settings.Port} is already in use."
-                    : ex.Message;
+                var socketException = FindSocketException(ex);
+                LastError = socketException?.SocketErrorCode switch
+                {
+                    System.Net.Sockets.SocketError.AddressAlreadyInUse => $"Port {settings.Port} is already in use. Stop the other listener or choose a different TCP port in Endpoint settings.",
+                    System.Net.Sockets.SocketError.AccessDenied => $"Permission was denied when opening port {settings.Port}. Choose a port the application can listen on.",
+                    _ when ex.Message.Contains("Failed to establish tcp listener sockets", StringComparison.OrdinalIgnoreCase) =>
+                        $"Could not open OPC UA listener port {settings.Port}. It may be in use or blocked; stop the other listener or choose a different TCP port in Endpoint settings.",
+                    _ => ex.Message,
+                };
                 context.Log.Error("", $"Start failed: {LastError}");
                 SetState(ServerState.Faulted);
                 throw new InvalidOperationException(LastError, ex);
@@ -81,6 +87,20 @@ public sealed class OpcUaServer(OpcUaServerSettings settings, OpcUaDataModel mod
         {
             _lifecycle.Release();
         }
+    }
+
+    private static System.Net.Sockets.SocketException? FindSocketException(Exception ex)
+    {
+        if (ex is System.Net.Sockets.SocketException socketException) return socketException;
+        if (ex is AggregateException aggregate)
+        {
+            foreach (var inner in aggregate.InnerExceptions)
+            {
+                var found = FindSocketException(inner);
+                if (found != null) return found;
+            }
+        }
+        return ex.InnerException is { } innerException ? FindSocketException(innerException) : null;
     }
 
     private void Configure(ApplicationConfiguration config)

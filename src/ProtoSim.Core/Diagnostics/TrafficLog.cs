@@ -27,6 +27,7 @@ public sealed class TrafficLog : ITrafficLog
     private int _count;
 
     public bool Enabled { get; set; } = true;
+    public event Action<TrafficEntry>? EntryAdded;
 
     /// <summary>Oldest entries are discarded once this many are waiting to be drained.</summary>
     public int MaxPending { get; set; } = 20_000;
@@ -37,6 +38,7 @@ public sealed class TrafficLog : ITrafficLog
         _queue.Enqueue(entry);
         if (Interlocked.Increment(ref _count) > MaxPending && _queue.TryDequeue(out _))
             Interlocked.Decrement(ref _count);
+        EntryAdded?.Invoke(entry);
     }
 
     public int Drain(ICollection<TrafficEntry> target, int max)

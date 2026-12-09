@@ -5,6 +5,7 @@ using Avalonia.Collections;
 using System.Windows.Input;
 using ProtoSim.App.Platform;
 using ProtoSim.App.Mvvm;
+using ProtoSim.App.Services;
 using ProtoSim.Core;
 using ProtoSim.Core.Diagnostics;
 
@@ -15,6 +16,7 @@ public sealed class TrafficEntryViewModel(TrafficEntry entry)
     public TrafficEntry Entry { get; } = entry;
     public string Time => Entry.Timestamp.ToString("HH:mm:ss.fff");
     public TrafficDirection Direction => Entry.Direction;
+    public string SearchableTimestamp => Entry.Timestamp.ToString("yyyy-MM-dd HH:mm:ss.fff");
     public string DirectionText => Entry.Direction switch
     {
         TrafficDirection.Rx => "RX",
@@ -40,19 +42,26 @@ public sealed class LogViewModel : ObservableObject
     private string _filterText = string.Empty;
     private bool _showFrames = true;
     private bool _showEvents = true;
+    private LogLevel _minimumDisplayLevel;
+    private readonly LoggingService? _logging;
 
-    public LogViewModel(TrafficLog source)
+    public LogViewModel(TrafficLog source, LoggingService? logging = null)
     {
         _source = source;
+        _logging = logging;
         View = new DataGridCollectionView(Entries);
         View.Filter = Filter;
         ClearCommand = new RelayCommand(Clear);
         ExportCommand = new RelayCommand(Export, () => Entries.Count > 0);
     }
 
+    public static IReadOnlyList<LogLevel> Levels { get; } = Enum.GetValues<LogLevel>();
+    public static IReadOnlyList<LogRolloverRule> RolloverRules { get; } = Enum.GetValues<LogRolloverRule>();
     public ObservableCollection<TrafficEntryViewModel> Entries { get; } = [];
     public DataGridCollectionView View { get; }
     public int MaxEntries { get; set; } = 5000;
+    public bool IsGlobal => _logging != null;
+    public string? LoggingError => _logging?.LastError ?? (_logging?.DroppedEntries > 0 ? $"Dropped {_logging.DroppedEntries:N0} log entries because the writer queue was full." : null);
 
     public ICommand ClearCommand { get; }
     public ICommand ExportCommand { get; }
@@ -62,8 +71,61 @@ public sealed class LogViewModel : ObservableObject
 
     public bool IsCapturing
     {
-        get => _source.Enabled;
-        set { _source.Enabled = value; OnPropertyChanged(); }
+        get => _logging?.Options.Enabled ?? _source.Enabled;
+        set
+        {
+            if (_logging == null) _source.Enabled = value;
+            else UpdateOptions(options => options.Enabled = value, nameof(IsCapturing));
+            OnPropertyChanged();
+        }
+    }
+
+    public bool WriteToFile
+    {
+        get => _logging?.Options.WriteToFile ?? false;
+        set => UpdateOptions(options => options.WriteToFile = value, nameof(WriteToFile));
+    }
+
+    public LogLevel MinimumLevel
+    {
+        get => _logging?.Options.MinimumLevel ?? LogLevel.Trace;
+        set => UpdateOptions(options => options.MinimumLevel = value, nameof(MinimumLevel));
+    }
+
+    public LogLevel MinimumDisplayLevel
+    {
+        get => _minimumDisplayLevel;
+        set { if (SetProperty(ref _minimumDisplayLevel, value)) View.Refresh(); }
+    }
+
+    public LogRolloverRule RolloverRule
+    {
+        get => _logging?.Options.RolloverRule ?? LogRolloverRule.DailyOrFileSize;
+        set => UpdateOptions(options => options.RolloverRule = value, nameof(RolloverRule));
+    }
+
+    public int MaxFileSizeMB
+    {
+        get => _logging?.Options.MaxFileSizeMB ?? 20;
+        set => UpdateOptions(options => options.MaxFileSizeMB = value, nameof(MaxFileSizeMB));
+    }
+
+    public int RetentionDays
+    {
+        get => _logging?.Options.RetentionDays ?? 30;
+        set => UpdateOptions(options => options.RetentionDays = value, nameof(RetentionDays));
+    }
+
+    public int MaxFiles
+    {
+        get => _logging?.Options.MaxFiles ?? 30;
+        set => UpdateOptions(options => options.MaxFiles = value, nameof(MaxFiles));
+    }
+
+    public string LogDirectory
+    {
+        get => _logging?.Options.LogDirectory ?? string.Empty;
+        set => UpdateOptions(options => options.LogDirectory = value, nameof(LogDirectory));
     }
 
     public bool IsPaused { get => _isPaused; set => SetProperty(ref _isPaused, value); }
@@ -76,6 +138,16 @@ public sealed class LogViewModel : ObservableObject
         get => _filterText;
         set { if (SetProperty(ref _filterText, value ?? string.Empty)) View.Refresh(); }
     }
+
+    private void UpdateOptions(Action<LoggingOptions> update, string propertyName)
+    {
+        if (_logging == null) return;
+        _logging.UpdateOptions(update, out _);
+        OnPropertyChanged(propertyName);
+        OnPropertyChanged(nameof(LoggingError));
+    }
+
+    public void RefreshStatus() => OnPropertyChanged(nameof(LoggingError));
 
     public void Drain()
     {
@@ -96,11 +168,23 @@ public sealed class LogViewModel : ObservableObject
         bool isFrame = e.Direction is TrafficDirection.Rx or TrafficDirection.Tx;
         if (isFrame && !_showFrames) return false;
         if (!isFrame && !_showEvents) return false;
+        if (LevelFor(e.Direction) < _minimumDisplayLevel) return false;
         if (_filterText.Length == 0) return true;
-        return e.Summary.Contains(_filterText, StringComparison.OrdinalIgnoreCase)
+        return e.Time.Contains(_filterText, StringComparison.OrdinalIgnoreCase)
+               || e.SearchableTimestamp.Contains(_filterText, StringComparison.OrdinalIgnoreCase)
+               || e.DirectionText.Contains(_filterText, StringComparison.OrdinalIgnoreCase)
+               || e.Summary.Contains(_filterText, StringComparison.OrdinalIgnoreCase)
                || e.Remote.Contains(_filterText, StringComparison.OrdinalIgnoreCase)
                || e.Hex.Contains(_filterText, StringComparison.OrdinalIgnoreCase);
     }
+
+    private static LogLevel LevelFor(TrafficDirection direction) => direction switch
+    {
+        TrafficDirection.Error => LogLevel.Error,
+        TrafficDirection.Warning => LogLevel.Warning,
+        TrafficDirection.Info => LogLevel.Information,
+        _ => LogLevel.Trace,
+    };
 
     private void Clear() => Entries.Clear();
 

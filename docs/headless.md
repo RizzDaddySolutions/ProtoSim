@@ -46,7 +46,7 @@ sudo ./deploy/linux/install-server.sh ./protosim-server
 The install creates a `protosim` system user, puts the executable in `/opt/protosim` and its data in `/var/lib/protosim`, and installs and starts the `protosim` service. It opens TCP 5880 if ufw or firewalld is active, and then prints the connection details:
 
 ```
-ProtoSim server 1.4.0
+ProtoSim server 1.5.0
   Home folder:  /var/lib/protosim
   Project:      /var/lib/protosim/project.psim
   Address:      https://scada-simulator.attlocal.net:5880

@@ -1,7 +1,30 @@
 <UserControl x:Class="ProtoSim.App.Views.LogView"
              xmlns="https://github.com/avaloniaui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:ProtoSim.App.ViewModels">
     <DockPanel>
+        <Border DockPanel.Dock="Top" Classes="card" Padding="10,8" Margin="0,0,0,8" IsVisible="{Binding IsGlobal}">
+            <WrapPanel VerticalAlignment="Center">
+                <CheckBox Content="Enable logging" IsChecked="{Binding IsCapturing}" Margin="0,0,12,4" VerticalAlignment="Center" />
+                <CheckBox Content="Write rolling files" IsChecked="{Binding WriteToFile}" Margin="0,0,12,4" VerticalAlignment="Center" />
+                <TextBlock Text="Capture level" VerticalAlignment="Center" Margin="0,0,6,4" />
+                <ComboBox ItemsSource="{x:Static vm:LogViewModel.Levels}" SelectedItem="{Binding MinimumLevel}" Width="130" Margin="0,0,12,4" />
+                <TextBlock Text="Rollover" VerticalAlignment="Center" Margin="0,0,6,4" />
+                <ComboBox ItemsSource="{x:Static vm:LogViewModel.RolloverRules}" SelectedItem="{Binding RolloverRule}" Width="155" Margin="0,0,12,4" />
+                <TextBlock Text="Max MB" VerticalAlignment="Center" Margin="0,0,6,4" />
+                <TextBox Text="{Binding MaxFileSizeMB}" Width="64" Margin="0,0,12,4" ToolTip.Tip="Maximum size per file when size rollover is enabled" />
+                <TextBlock Text="Keep days" VerticalAlignment="Center" Margin="0,0,6,4" />
+                <TextBox Text="{Binding RetentionDays}" Width="64" Margin="0,0,12,4" ToolTip.Tip="Delete log files older than this" />
+                <TextBlock Text="Max files" VerticalAlignment="Center" Margin="0,0,6,4" />
+                <TextBox Text="{Binding MaxFiles}" Width="64" Margin="0,0,12,4" ToolTip.Tip="Maximum number of retained log files" />
+                <TextBlock Text="Folder" VerticalAlignment="Center" Margin="0,0,6,4" />
+                <TextBox Text="{Binding LogDirectory, UpdateSourceTrigger=LostFocus}" MinWidth="260" Width="360" Margin="0,0,0,4" ToolTip.Tip="Directory for rolling JSONL log files" />
+            </WrapPanel>
+        </Border>
+        <Border DockPanel.Dock="Top" Classes="card" Padding="10,6" Margin="0,0,0,8"
+                IsVisible="{Binding LoggingError, Converter={StaticResource HasValue}}">
+            <TextBlock Text="{Binding LoggingError}" Foreground="#D83B3B" TextWrapping="Wrap" />
+        </Border>
         <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8" VerticalAlignment="Center">
             <ToggleButton IsChecked="{Binding IsPaused}" Padding="10,5" Margin="0,0,6,0" ToolTip.Tip="Pause the display (traffic keeps being captured)">
                 <StackPanel Orientation="Horizontal">
@@ -9,7 +32,7 @@
                     <TextBlock Text="Pause" />
                 </StackPanel>
             </ToggleButton>
-            <Button Command="{Binding ClearCommand}" Classes="toolbar">
+            <Button Command="{Binding ClearCommand}" Classes="toolbar" ToolTip.Tip="Clear the current viewer; retained log files are not deleted">
                 <StackPanel Orientation="Horizontal">
                     <PathIcon Data="{StaticResource IconClear}" Margin="0,0,6,0" />
                     <TextBlock Text="Clear" />
@@ -21,12 +44,15 @@
                     <TextBlock Text="Export" />
                 </StackPanel>
             </Button>
-            <CheckBox Content="Capture" IsChecked="{Binding IsCapturing}" Margin="8,0" VerticalAlignment="Center" ToolTip.Tip="Turn off to stop recording traffic (saves CPU under heavy load)" />
+            <CheckBox Content="Capture" IsChecked="{Binding IsCapturing}" Margin="8,0" VerticalAlignment="Center"
+                      ToolTip.Tip="Turn off to stop recording traffic (saves CPU under heavy load)" IsVisible="{Binding !IsGlobal}" />
             <CheckBox Content="Auto-scroll" IsChecked="{Binding AutoScroll}" Margin="8,0" VerticalAlignment="Center" />
             <CheckBox Content="Frames" IsChecked="{Binding ShowFrames}" Margin="8,0" VerticalAlignment="Center" />
             <CheckBox Content="Events" IsChecked="{Binding ShowEvents}" Margin="8,0" VerticalAlignment="Center" />
-            <TextBlock Text="Filter" VerticalAlignment="Center" Margin="12,0,6,0" />
-            <TextBox Width="220" Text="{Binding FilterText}" ToolTip.Tip="Matches summary, remote address or hex bytes" />
+            <TextBlock Text="At least" VerticalAlignment="Center" Margin="12,0,6,0" />
+            <ComboBox ItemsSource="{x:Static vm:LogViewModel.Levels}" SelectedItem="{Binding MinimumDisplayLevel}" Width="125" />
+            <TextBlock Text="Search" VerticalAlignment="Center" Margin="12,0,6,0" />
+            <TextBox Width="220" Text="{Binding FilterText}" ToolTip.Tip="Searches time, type, remote address, summary or bytes" />
         </WrapPanel>
 
         <DataGrid x:Name="Grid" ItemsSource="{Binding View}" IsReadOnly="True" FontSize="12">

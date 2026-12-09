@@ -24,6 +24,7 @@
         <DataTemplate DataType="{x:Type vm:LogicViewModel}"><views:LogicView /></DataTemplate>
         <DataTemplate DataType="{x:Type vm:ClientViewModel}"><views:ClientView /></DataTemplate>
         <DataTemplate DataType="{x:Type vm:LinkViewModel}"><views:LinkView /></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:LogViewModel}"><views:LogView /></DataTemplate>
     </Window.DataTemplates>
 
     <Window.Styles>
@@ -77,6 +78,8 @@
                           ToolTip.Tip="{Binding SharingStatus}" />
             </MenuItem>
             <MenuItem Header="_View">
+                <MenuItem Header="_Log viewer" Command="{Binding OpenLogViewerCommand}" />
+                <Separator />
                 <MenuItem Header="_Clients panel" ToggleType="CheckBox" IsChecked="{Binding ShowClientsPanel}"
                           ToolTip.Tip="Show the Clients list in the left panel" />
                 <MenuItem Header="_Network links panel" ToggleType="CheckBox" IsChecked="{Binding ShowLinksPanel}"

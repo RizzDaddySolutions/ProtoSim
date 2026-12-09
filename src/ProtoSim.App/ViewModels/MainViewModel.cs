@@ -1,6 +1,7 @@
 using ProtoSim.App.Mvvm;
 using ProtoSim.App.Services;
 using ProtoSim.Core;
+using ProtoSim.Core.Diagnostics;
 using ProtoSim.Core.Network;
 using ProtoSim.Core.Project;
 using ProtoSim.Core.Protocols;
@@ -40,6 +41,7 @@ public sealed class MainViewModel : ObservableObject
     private bool _simulationEnabled;
     private string _statusText = "Ready";
     private bool _isLoadingProject;
+    private readonly Dictionary<TrafficLog, IDisposable> _logRegistrations = [];
 
     public MainViewModel(PluginCatalog catalog, IReadOnlyList<string> pluginErrors)
     {
@@ -53,6 +55,11 @@ public sealed class MainViewModel : ObservableObject
         AddClientActions = catalog.Plugins.Where(p => p.SupportsClient)
             .Select(p => new PluginActionViewModel(p.DisplayName, $"Connect to an external {p.DisplayName} server or device", new RelayCommand(() => AddClient(p)))).ToList();
         Logic = new LogicViewModel(TagDirectory);
+        Logging = new LoggingService();
+        GlobalLog = new LogViewModel(Logging.ViewerLog, Logging);
+        Devices.CollectionChanged += OnLogSourcesChanged;
+        Clients.CollectionChanged += OnLogSourcesChanged;
+        Links.CollectionChanged += OnLogSourcesChanged;
 
         NewCommand = new AsyncRelayCommand(NewProjectAsync);
         OpenCommand = new AsyncRelayCommand(OpenAsync);
@@ -63,6 +70,7 @@ public sealed class MainViewModel : ObservableObject
         RemoveSelectedCommand = new AsyncRelayCommand(RemoveSelectedAsync, () => _selected != null);
         DuplicateSelectedCommand = new RelayCommand(DuplicateSelected, () => _selectedDevice != null);
         SetThemeCommand = new RelayCommand(p => SetTheme(p as string));
+        OpenLogViewerCommand = new RelayCommand(ShowLogViewer);
         AboutCommand = new RelayCommand(ShowAbout);
         HelpCommand = new RelayCommand(ShowHelp);
         ExitCommand = new RelayCommand(() => Modal.MainWindow?.Close());
@@ -96,6 +104,9 @@ public sealed class MainViewModel : ObservableObject
 
     /// <summary>Function block programs across devices (the Logic page).</summary>
     public LogicViewModel Logic { get; }
+    public LoggingService Logging { get; }
+    public LogViewModel GlobalLog { get; }
+    public ICommand OpenLogViewerCommand { get; }
     public ICommand ShowLogicCommand { get; }
     public ICommand ToggleLogicDockCommand { get; }
 
@@ -272,6 +283,8 @@ public sealed class MainViewModel : ObservableObject
         foreach (var c in Clients) c.Refresh();
         if (Links.Count > 0) TagDirectory.Refresh(Devices);
         foreach (var l in Links) l.Refresh();
+        GlobalLog.Drain();
+        GlobalLog.RefreshStatus();
         OnPropertyChanged(nameof(LogicSummary));
 
         int running = Devices.Count(d => d.IsRunning);
@@ -334,6 +347,26 @@ public sealed class MainViewModel : ObservableObject
         var device = new DeviceViewModel(plugin, name, settings, Engine) { Faults = faults ?? new FaultSettings() };
         Devices.Add(device);
         return device;
+    }
+
+    private void OnLogSourcesChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e) => SyncLogSources();
+
+    private void SyncLogSources()
+    {
+        var desired = new List<(TrafficLog Log, Func<string> Name)>();
+        desired.AddRange(Devices.Select(device => (device.TrafficLog, (Func<string>)(() => $"Device/{device.Name}"))));
+        desired.AddRange(Clients.Select(client => (client.TrafficLog, (Func<string>)(() => $"Client/{client.Name}"))));
+        desired.AddRange(Links.Select(link => (link.Link.TrafficLog, (Func<string>)(() => $"Link/{link.Name}"))));
+        var desiredLogs = desired.Select(source => source.Log).ToHashSet();
+
+        foreach (var (log, registration) in _logRegistrations.ToList())
+        {
+            if (desiredLogs.Contains(log)) continue;
+            registration.Dispose();
+            _logRegistrations.Remove(log);
+        }
+        foreach (var (log, name) in desired)
+            if (!_logRegistrations.ContainsKey(log)) _logRegistrations.Add(log, Logging.Attach(log, name));
     }
 
     public DeviceViewModel AddDevice(IProtocolPlugin plugin)
@@ -464,6 +497,9 @@ public sealed class MainViewModel : ObservableObject
         await StopAllLinksAsync();
         foreach (var c in Clients) await c.DisconnectAsync();
         await StopAllAsync();
+        foreach (var registration in _logRegistrations.Values) registration.Dispose();
+        _logRegistrations.Clear();
+        await Logging.DisposeAsync();
         Engine.Dispose();
     }
 
@@ -473,6 +509,17 @@ public sealed class MainViewModel : ObservableObject
     private bool _shuttingDown;
 
     /// <summary>Shows the designer where it lives: in the main window, or in its own window when undocked.</summary>
+    private void ShowLogViewer()
+    {
+        _selectedDevice = null;
+        _selectedClient = null;
+        _selectedLink = null;
+        OnPropertyChanged(nameof(SelectedDevice));
+        OnPropertyChanged(nameof(SelectedClient));
+        OnPropertyChanged(nameof(SelectedLink));
+        Selected = GlobalLog;
+    }
+
     private void ShowLogic()
     {
         if (Logic.IsUndocked)
