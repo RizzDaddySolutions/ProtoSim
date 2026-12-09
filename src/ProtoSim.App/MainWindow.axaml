@@ -80,9 +80,9 @@
             <MenuItem Header="_View">
                 <MenuItem Header="_Log viewer" Command="{Binding OpenLogViewerCommand}" />
                 <Separator />
-                <MenuItem Header="_Clients panel" ToggleType="CheckBox" IsChecked="{Binding ShowClientsPanel}"
+                <MenuItem Header="_Clients panel" ToggleType="CheckBox" IsChecked="{Binding ShowClientsPanel, Mode=TwoWay}"
                           ToolTip.Tip="Show the Clients list in the left panel" />
-                <MenuItem Header="_Network links panel" ToggleType="CheckBox" IsChecked="{Binding ShowLinksPanel}"
+                <MenuItem Header="_Network links panel" ToggleType="CheckBox" IsChecked="{Binding ShowLinksPanel, Mode=TwoWay}"
                           ToolTip.Tip="Show the Network links list in the left panel" />
                 <Separator />
                 <MenuItem Header="Theme: _System" ToggleType="CheckBox" IsChecked="{Binding IsSystemTheme, Mode=OneWay}"

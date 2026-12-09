@@ -61,7 +61,7 @@ public static class ValueConverter
         {
             if (!double.TryParse(s, NumberStyles.Float, Inv, out var f))
                 throw new FormatException($"'{s}' is not a number.");
-            return type == TagDataType.Float32 ? (float)f : f;
+            return type == TagDataType.Float32 ? (object)(float)f : f;
         }
 
         if (s.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
@@ -122,8 +122,8 @@ public static class ValueConverter
             TagDataType.UInt32 => (uint)Math.Clamp(Math.Round(d), uint.MinValue, uint.MaxValue),
             TagDataType.Int64 => d >= 9.2233720368547758E18 ? long.MaxValue : d <= -9.2233720368547758E18 ? long.MinValue : (long)Math.Round(d),
             TagDataType.UInt64 => d <= 0 ? 0UL : d >= 1.8446744073709552E19 ? ulong.MaxValue : (ulong)Math.Round(d),
-            TagDataType.Float32 => (float)d,
-            TagDataType.Float64 => d,
+            TagDataType.Float32 => (object)(float)d,
+            TagDataType.Float64 => (object)d,
             TagDataType.String => d.ToString("G15", Inv),
             _ => throw new ArgumentOutOfRangeException(nameof(type)),
         };
