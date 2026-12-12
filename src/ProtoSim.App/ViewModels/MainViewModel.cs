@@ -698,8 +698,7 @@ public sealed class MainViewModel : ObservableObject
         {
             await ClearAsync();
             // Values held when the project was last closed, unless the file was saved after that.
-            var heldValues = path == null ? null : TagValueCache.Load(path);
-            var usedHeldValues = new HashSet<TagValueEntry>();
+            var heldValues = path == null ? null : TagValueCache.Load(path)?.CreateLookup();
             var missing = new List<string>();
 
             foreach (var dd in doc.Devices)
@@ -736,7 +735,7 @@ public sealed class MainViewModel : ObservableObject
                     foreach (var tvm in device.Tags)
                     {
                         var t = tvm.Tag;
-                        var held = heldValues.Find(device.Name, t.Name, t.Address, t.DataType, usedHeldValues);
+                        var held = heldValues.Find(device.Name, t.Name, t.Address, t.DataType);
                         if (held != null) tvm.ValueText = held;
                     }
                 }

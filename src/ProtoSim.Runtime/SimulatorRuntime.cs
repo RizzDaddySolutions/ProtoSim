@@ -242,8 +242,7 @@ public sealed class SimulatorRuntime : IAsyncDisposable
     private async Task LoadCoreAsync(ProjectDocument doc, bool useHeldValues)
     {
         await ClearCoreAsync();
-        var held = useHeldValues && ProjectPath != null ? TagValueCache.Load(ProjectPath, TagValueDirectory) : null;
-        var usedHeld = new HashSet<TagValueEntry>();
+        var held = useHeldValues && ProjectPath != null ? TagValueCache.Load(ProjectPath, TagValueDirectory)?.CreateLookup() : null;
         var missing = new List<string>();
         var devices = new List<RuntimeDevice>();
 
@@ -269,7 +268,7 @@ public sealed class SimulatorRuntime : IAsyncDisposable
             if (held != null)
             {
                 foreach (var t in device.Tags)
-                    if (held.Find(device.Name, t.Name, t.Address, t.DataType, usedHeld) is { } v) RuntimeDevice.TryWrite(t, v, out _);
+                    if (held.Find(device.Name, t.Name, t.Address, t.DataType) is { } v) RuntimeDevice.TryWrite(t, v, out _);
             }
             devices.Add(device);
         }
