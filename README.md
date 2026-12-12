@@ -2,25 +2,33 @@
 
 ProtoSim is a cross-platform industrial protocol simulator for Windows, macOS and Linux (C#, .NET 10, Avalonia UI with the Fluent theme). It simulates devices that real clients (SCADA, HMI, PLC programs) can talk to, and its own clients pull data in from external servers and devices. Each protocol is a plugin.
 
+## Screenshots
+
+### Simulated OPC UA device
+
 ![Simulated OPC UA device](docs/screenshots/opcua-device.png)
 
-Simulation controls are available from the top-level **Simulation** menu:
+### Modbus device data
+
+![Modbus device data view](docs/screenshots/modbus-device.png)
+
+### Simulation controls
 
 ![Enable simulated values in the Simulation menu](docs/screenshots/simulation-menu.png)
 
-The logic designer now has a compact top bar, a menu for layout and run options, and individually hideable palette panels. Its screenshots show the updated designer and menus:
+### Logic designer
 
-![Logic designer with program controls and color-coded status on the right](docs/screenshots/logic-designer.png)
+![Logic designer with program controls and color-coded status](docs/screenshots/logic-designer.png)
 
-![Logic designer options menu, including auto-run, panel restore, and undocking](docs/screenshots/logic-options.png)
+![Logic designer options menu](docs/screenshots/logic-options.png)
 
-![Logic designer Panels menu for hiding and showing individual panels](docs/screenshots/logic-panels.png)
+![Logic designer Panels menu](docs/screenshots/logic-panels.png)
 
 ## Features
 
 **Simulated devices (servers)**
-- Run any number of devices at once, mixing protocols, each on its own port, with a start/stop control and live status.
-- **Tags** map typed values (Bool, Int16/32/64, UInt16/32/64, Float32/64, String) onto protocol addresses: Modbus registers, or OPC UA variables in a folder tree.
+- Run any number of devices at once, mixing protocols, each on its own port, with a start/stop control and live status. Duplicate devices, remove individual or selected devices, and clear all tags from the device tab.
+- **Tags** map typed values (Bool, Int16/32/64, UInt16/32/64, Float32/64, String) onto protocol addresses. Import and export tags as CSV, append or overwrite during import, and select several tags for batch deletion.
 - **Value simulation** per tag: ramp, sine, triangle, square, random, random walk, counter and toggle, each with its own min/max/period/step/update rate. **None** holds the value still: it changes only when a client, you, a scenario or logic writes it. Tags can be imported and exported as CSV.
 - **Writeable** per tag, off by default: only ticked tags accept writes from external clients; the others can be read but not written. A writeable tag's simulation is set to None. The protocol's own "not writable" error comes back (Modbus exception 02, OPC UA `BadNotWritable`, BACnet write-access-denied, SNMP `notWritable`, HTTP 403); MQTT publishes and Sparkplug commands to it are dropped and logged. Local writes (the grid, simulation, scenarios, logic, client mappings) still work.
 - **Traffic log** with decoded summaries (and hex bytes for Modbus), filtering, pause, auto-scroll, and export to .log/.csv.
@@ -29,11 +37,12 @@ The logic designer now has a compact top bar, a menu for layout and run options,
 - **Fault injection** (applies while running): response delay and jitter, timeouts, error responses, and random disconnects.
 - **Record and replay**: record every tag's value changes to a CSV (`offset_s,tag,value`) and play them back at 0.25–60× speed, optionally looping. Timestamped CSVs (e.g. historian exports) replay too. Replayed tags pause their simulation.
 - **Logic designer**: drag-and-drop function block programs that read and write tags on *any* device in the project, so separate simulators behave like one real system (a Modbus level sensor driving an OPC UA pump command, a BACnet setpoint feeding a PID loop...). About 40 blocks: tag in/out, constants, clock, AND/OR/XOR/NOT, SR/RS latches, edge detection, comparisons and hysteresis, math, scale/limit/select, TON/TOF/TP timers, CTU/CTD counters, PID, first-order lag, integrator (tank), rate limiter, noise and dead time. Programs run on a scan cycle with live values on the canvas, feedback loops allowed, edits applied while running, and are saved with the project. Open it from the **Logic** menu; palette and project-tag panels can be closed or hidden individually and restored from **Panels**, with the layout remembered between runs. The **Options** menu controls auto-run, restores the default panel layout, and docks or undocks the designer. Right-click a block to edit its properties or delete it; program and block settings are available from the selection editor. The color-coded run status is right-aligned beside the program selector, with program controls at the upper right.
-- **Scenario scripts**: a timed script per device, saved with the project, e.g. `0 ramp Tank level from 20 to 80 over 30s`, `30s set Pump running = false`, `+5s fault error 50 code 4`, `60s device stop`, with `repeat` to loop. Fault settings changed by a scenario are restored when it ends.
+- **Scenario scripts**: a timed script per device, saved with the project, e.g. `0 ramp Tank level from 20 to 80 over 30s`, `30s set Pump running = false`, `+5s fault error 50 code 4`, `60s device stop`, with `repeat` to loop. Run once or repeatedly, adjust playback speed, stop at any time, and restore fault settings changed by a scenario when it ends.
+- **Project workflow**: create, open, save and save-as `.psim` projects; unsaved configuration changes offer Save, Discard or Cancel. Local tag values that are not simulated are remembered between runs, while the headless server persists every project change and the desktop app reconnects to the last server.
 
 **Clients**
 - Add a client from **Simulation > Add client** or the **Clients** list on the left to connect to any external server or device, real or simulated. Send a request once or poll it on an interval, with decoded results, success/failure counters and a traffic log.
-- **Copy into tags**: map result rows to project tags (`Device/Tag`). After every successful request the values are written into those tags, so simulated servers re-publish them and logic programs can use them. Mapped tags pause their own simulation while polling. A client can start polling when the project opens.
+- **Copy into tags**: map result rows to project tags (`Device/Tag`). After every successful request the values are written into those tags, so simulated servers re-publish them and logic programs can use them. Mapped tags pause their own simulation while polling. Start or stop polling for the whole project and choose whether a client starts polling when the project opens.
 
 | Client | What it does |
 |---|---|
@@ -86,7 +95,7 @@ The logic designer now has a compact top bar, a menu for layout and run options,
 
 ## OPC UA
 
-Built on the official OPC Foundation .NET Standard stack (2.0.2).
+Built on the official OPC Foundation .NET Standard stack (2.0.3).
 
 - **Server:** each tag becomes a variable node in a folder tree under `Objects`. Every `.` or `/` in the address is a folder level: `BOB.MARY.SUE.PV` browses as Objects > BOB > MARY > SUE > PV, with the NodeId as typed (`ns=2;s=BOB.MARY.SUE.PV`). An optional root folder setting puts everything under one folder. An optional **Tag name prefix** is put in front of each tag's NodeId identifier without changing the folders: with `RPL10_FWM!`, the tag `MCUP01.PosFbAi` gets NodeId `ns=2;s=RPL10_FWM!MCUP01.PosFbAi`, which AVEVA GATEWAY can address as `/DA/s=RPL10_FWM!MCUP01.PosFbAi` when its `DA` alias points to the server's namespace URI. Addresses typed as `ns=…;s=…` or `/DA/s=0:…` are used exactly as typed. Nodes appear and disappear live as tags are added or removed, and simulated values are pushed to subscriptions.
 - **Security:** None, Basic256Sha256 Sign, and Sign & Encrypt. Login can be anonymous, with a user name and password, or both. A self-signed application certificate is created on first start in `%LocalAppData%\ProtoSim\pki`, and untrusted client certificates can be accepted automatically.
@@ -150,9 +159,29 @@ See [docs/headless.md](docs/headless.md) for installation, security and the API.
 
 A local-only JSON API simulator (listens on `127.0.0.1`/`::1` only) with a configurable base URL, default `http://localhost:5080/api/v1`.
 
-- **Bearer tokens**: OAuth 2.0 client credentials endpoint (`/oauth/token`) issuing HS256 JWTs. Each client has its own client ID, secret and optional scopes, managed on the **API clients** tab. Authentication can be turned off.
+- **OAuth 2.0 client credentials** endpoint (`/oauth/token`) issuing HS256 JWTs. Each client has its own client ID, secret and optional scopes, managed on the **API clients** tab. Authentication can be turned off.
 - **Simulated GET endpoints**: each tag's address is a path (e.g. `sensors/temperature`), simulated like any other protocol; PUT/PATCH/POST to the path writes the value.
 - **JSON database** for everything else: `GET/POST /users`, `GET/PUT/PATCH/DELETE /users/{id}`, with json-server style filtering, sorting and paging. It is created once per device in `%LocalAppData%\ProtoSim\RestDatabases`, persists every change, and can be edited, recreated, exported and imported on the **Database** tab.
+
+## MQTT
+
+A built-in MQTT broker and MQTT client support.
+
+- Server tags use topic names as addresses, publish tag updates, and accept external writes when marked Writeable.
+- Broker settings include local bind address, TCP port, anonymous access, and optional user name/password authentication.
+- The client subscribes to `+` and `#` topic filters or publishes payloads, with QoS and retain support plus optional TLS and login settings.
+- Clients keep the latest value for every subscribed topic and can copy result rows into project tags.
+
+## DNP3
+
+A DNP3 TCP outstation/server and master/client built on `dnp3/1.8.0`.
+
+- Binary inputs (`BI:<index>`), analog inputs (`AI:<index>`), counters (`C:<index>`), binary outputs (`BO:<index>`), and analog outputs (`AO:<index>`).
+- Outstation settings include master and outstation addresses, unsolicited responses, network address/port settings, event behavior, and write permissions.
+- Master operations include integrity and event polls, range reads, binary/analog commands, direct operate, and select-before-operate.
+- DNP3 points participate in tags, write mapping, scenarios, logic, traffic logs, fault settings, and network links.
+
+**License:** DNP3 support uses third-party code governed separately from ProtoSim's own source-available license. See [the DNP3 license notice](THIRD-PARTY-DNP3-LICENSE.txt) and [commercial licensing](COMMERCIAL-LICENSE.md).
 
 ## BACnet/IP
 
@@ -217,6 +246,8 @@ src/
   ProtoSim.Protocols.Rest       REST API plugin: loopback HTTP/1.1 server, OAuth 2.0 client credentials,
                                 tag endpoints, JSON document database
   ProtoSim.Protocols.Bacnet     BACnet/IP plugin: object model, priority arrays, COV, on the BACnet NuGet stack
+  ProtoSim.Protocols.Dnp3       DNP3 TCP outstation/master plugin on the dnp3 NuGet package
+  ProtoSim.Protocols.Mqtt       MQTT broker and client plugin on MQTTnet
   ProtoSim.Protocols.MTConnect  MTConnect agent plugin: HTTP server, component tree, observation buffer, XPath filters
   ProtoSim.Protocols.Script     Scripted device plugin: rule engine and templates over TCP, UDP or serial
   ProtoSim.Protocols.Snmp       SNMP agent plugin: MIB view of system group and tag OIDs, v1/v2c requests, traps
@@ -260,4 +291,4 @@ Natural next protocols: MTConnect streaming and assets, and IEC 61850.
 
 ProtoSim is released under the ProtoSim Source-Available License. See [LICENSE.txt](LICENSE.txt).
 
-DNP3 support depends on `dnp3/1.8.0`, which is licensed separately by Step Function I/O for non-commercial, non-production use. Commercial or production use requires a commercial agreement with Step Function I/O. See [THIRD-PARTY-DNP3-LICENSE.txt](THIRD-PARTY-DNP3-LICENSE.txt) and [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md).
+DNP3 support depends on `dnp3/1.8.0`, which is licensed separately by Step Function I/O for non-commercial, non-production use. Commercial or production use requires a commercial agreement with Step Function I/O. Third-party notices are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), [THIRD-PARTY-DNP3-LICENSE.txt](THIRD-PARTY-DNP3-LICENSE.txt), and [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md).
