@@ -2,7 +2,7 @@ namespace ProtoSim.Core.Data;
 
 /// <summary>
 /// A flat table of bits or 16-bit words exposed by a simulated device
-/// (e.g. Modbus holding registers, DNP3 analog inputs, S7 data blocks).
+/// (e.g. Modbus holding registers or data blocks).
 /// </summary>
 public interface IDataArea
 {

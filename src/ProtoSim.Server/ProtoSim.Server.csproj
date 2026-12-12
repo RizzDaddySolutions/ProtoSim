@@ -23,6 +23,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <None Include="..\..\LICENSE.txt" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\ProtoSim.Runtime\ProtoSim.Runtime.csproj" />
     <ProjectReference Include="..\ProtoSim.Remote.Contracts\ProtoSim.Remote.Contracts.csproj" />
   </ItemGroup>

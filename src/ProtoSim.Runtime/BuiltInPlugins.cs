@@ -1,6 +1,5 @@
 using ProtoSim.Core.Protocols;
 using ProtoSim.Protocols.Bacnet;
-using ProtoSim.Protocols.Dnp3;
 using ProtoSim.Protocols.ModbusTcp;
 using ProtoSim.Protocols.Mqtt;
 using ProtoSim.Protocols.MTConnect;
@@ -23,7 +22,6 @@ public static class BuiltInPlugins
         catalog.Register(new ModbusRtuOverTcpPlugin());
         catalog.Register(new OpcUaPlugin());
         catalog.Register(new MqttPlugin());
-        catalog.Register(new Dnp3Plugin());
         catalog.Register(new BacnetPlugin());
         catalog.Register(new SnmpPlugin());
         catalog.Register(new MtcPlugin());
