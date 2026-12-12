@@ -135,6 +135,7 @@
   <a href="#modbus">Modbus TCP</a>
   <a href="#opcua">OPC UA</a>
   <a href="#mqtt">MQTT</a>
+  <a href="#dnp3">DNP3</a>
   <h4>Reference</h4>
   <a href="#projects">Project files</a>
   <a href="#shortcuts">Keyboard shortcuts</a>
@@ -150,7 +151,7 @@
   <h2>Overview</h2>
   <p>ProtoSim runs one or more <strong>simulated devices</strong> (servers, slaves, outstations or brokers) on your PC. Each device speaks one protocol, listens on its own port and exposes <strong>tags</strong>: named, typed values mapped onto protocol addresses. Tags can hold fixed values or be driven by a <strong>simulation</strong> such as a sine wave or a counter.</p>
   <div class="grid2">
-    <div><h3>Mix protocols</h3><p>Modbus TCP, OPC UA, MQTT and BACnet/IP devices can run side by side in one project.</p></div>
+    <div><h3>Mix protocols</h3><p>Modbus TCP, OPC UA, MQTT and DNP3 devices can run side by side in one project.</p></div>
     <div><h3>See the traffic</h3><p>Every request and response is logged with a decoded summary, plus statistics and connected clients.</p></div>
     <div><h3>Break things on purpose</h3><p>Fault injection adds delays, timeouts, error replies and dropped connections.</p></div>
   </div>
@@ -179,7 +180,7 @@
 </section>
 
 <section id="data">
-  <h2>Data tab <span class="badge">Modbus</span></h2>
+  <h2>Data tab <span class="badge">Modbus · DNP3</span></h2>
   <p>Shows the raw memory of register- and point-based protocols, one area at a time (for example Holding Registers). Node- and topic-based protocols (OPC UA, MQTT) have no Data tab.</p>
   <ul>
     <li>Choose the area, the <strong>Start</strong> offset and the number of <strong>Rows</strong>; page with the arrow buttons.</li>
@@ -298,6 +299,18 @@
 <section id="mqtt">
   <h2>MQTT</h2>
   <p>A built-in MQTT broker, default port <code>1883</code>. Each tag is a topic, for example <code>sensors/temperature</code> or <code>plant/pump/running</code>. Simulated values are published to the topic; external clients can publish and subscribe as with any broker. Anonymous access can be turned off and a user name and password required.</p>
+</section>
+
+<section id="dnp3">
+  <h2>DNP3</h2>
+  <p>A DNP3 TCP outstation, default port <code>20000</code>, outstation address 10 and master address 1.</p>
+  <table>
+    <tr><th>Address</th><th>Point type</th></tr>
+    <tr><td><code>BI:&lt;index&gt;</code></td><td>Binary input</td></tr>
+    <tr><td><code>AI:&lt;index&gt;</code></td><td>Analog input</td></tr>
+    <tr><td><code>C:&lt;index&gt;</code></td><td>Counter</td></tr>
+  </table>
+  <p>Settings include the outstation and master addresses, unsolicited responses, whether writes are allowed, and the maximum number of points.</p>
 </section>
 
 <section id="projects">

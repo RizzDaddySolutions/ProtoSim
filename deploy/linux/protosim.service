@@ -18,7 +18,7 @@ StateDirectoryMode=0700
 WorkingDirectory=/var/lib/protosim
 Restart=on-failure
 RestartSec=5
-# Simulated devices often use privileged ports (Modbus 502, BACnet 47808 is fine, SNMP 161).
+# Simulated devices often use privileged ports (Modbus 502, BACnet 47808 is fine, SNMP 161, DNP3 20000...).
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 NoNewPrivileges=true

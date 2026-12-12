@@ -139,6 +139,7 @@
   <a href="#modbus-rtu">Modbus RTU</a>
   <a href="#opcua">OPC UA</a>
   <a href="#mqtt">MQTT</a>
+  <a href="#dnp3">DNP3</a>
   <a href="#bacnet">BACnet/IP</a>
   <a href="#snmp">SNMP agent</a>
   <a href="#mtconnect">MTConnect</a>
@@ -167,7 +168,7 @@
   <h2>Overview</h2>
   <p>ProtoSim runs one or more <strong>simulated devices</strong> (servers, slaves, outstations or brokers) on your PC. Each device speaks one protocol, listens on its own port and exposes <strong>tags</strong>: named, typed values mapped onto protocol addresses. Tags can hold fixed values or be driven by a <strong>simulation</strong> such as a sine wave or a counter.</p>
   <div class="grid2">
-    <div><h3>Mix protocols</h3><p>Modbus TCP and RTU, OPC UA, MQTT, Sparkplug B, BACnet/IP, SNMP, MTConnect, REST API and scripted devices can run side by side in one project.</p></div>
+    <div><h3>Mix protocols</h3><p>Modbus TCP and RTU, OPC UA, MQTT, Sparkplug B, DNP3, BACnet/IP, SNMP, MTConnect, REST API and scripted devices can run side by side in one project.</p></div>
     <div><h3>See the traffic</h3><p>Every request and response is logged with a decoded summary, plus statistics and connected clients.</p></div>
     <div><h3>Break things on purpose</h3><p>Fault injection adds delays, timeouts, error replies and dropped connections.</p></div>
   </div>
@@ -199,7 +200,7 @@
 </section>
 
 <section id="data">
-  <h2>Data tab <span class="badge">Modbus</span></h2>
+  <h2>Data tab <span class="badge">Modbus · DNP3</span></h2>
   <p>Shows the raw memory of register- and point-based protocols, one area at a time (for example Holding Registers). Node- and topic-based protocols (OPC UA, MQTT) have no Data tab.</p>
   <ul>
     <li>Choose the area, the <strong>Start</strong> offset and the number of <strong>Rows</strong>; page with the arrow buttons.</li>
@@ -386,6 +387,18 @@ offset_s,tag,value
   <p>A built-in MQTT broker, default port <code>1883</code>. Each tag is a topic, for example <code>sensors/temperature</code> or <code>plant/pump/running</code>. Simulated values are published to the topic; external clients can publish and subscribe as with any broker. Anonymous access can be turned off and a user name and password required.</p>
 </section>
 
+<section id="dnp3">
+  <h2>DNP3</h2>
+  <p>A DNP3 TCP outstation, default port <code>20000</code>, outstation address 10 and master address 1.</p>
+  <table>
+    <tr><th>Address</th><th>Point type</th></tr>
+    <tr><td><code>BI:&lt;index&gt;</code></td><td>Binary input</td></tr>
+    <tr><td><code>AI:&lt;index&gt;</code></td><td>Analog input</td></tr>
+    <tr><td><code>C:&lt;index&gt;</code></td><td>Counter</td></tr>
+  </table>
+  <p>Settings include the outstation and master addresses, unsolicited responses, whether writes are allowed, and the maximum number of points.</p>
+</section>
+
 <section id="bacnet">
   <h2>BACnet/IP</h2>
   <p>A BACnet/IP device on UDP port <code>47808</code> (0xBAC0), device instance 1001 by default. Leave <em>Local IP address</em> empty to choose the network interface automatically. On a PC with several interfaces (VPN, Hyper-V, WSL…) the start error lists them, so enter the one your BACnet network uses. Use <code>127.0.0.1</code> to test with a client on the same PC.</p>
@@ -559,6 +572,7 @@ offset_s,tag,value
     <tr><td>Sparkplug B</td><td>A host application: watches births, data and deaths for a group (or all groups), resolves aliases, shows every metric with its online state, sends NCMD/DCMD writes and Rebirth requests, and can publish STATE as the primary host.</td></tr>
     <tr><td>REST API</td><td>Any method and path with an optional body. Basic, bearer token or OAuth 2.0 client credentials (renewed automatically). JSON responses become one row per value (path such as data.items[0].value), or only the paths you list.</td></tr>
     <tr><td>MTConnect</td><td>Probe, Current, Sample (continues from the last nextSequence) and Assets against any agent, with an optional XPath filter. One row per data item, keyed by its ID.</td></tr>
+    <tr><td>DNP3</td><td>A TCP master: integrity and event polls, range reads per point type, CROB (latch, pulse, trip/close) and analog output commands, select-before-operate or direct. Polled values are kept, so events update the rows.</td></tr>
     <tr><td>BACnet/IP</td><td>Who-Is discovery, the device's object list with names and present values, ReadProperty of any property, and WriteProperty with a priority ('null' relinquishes).</td></tr>
     <tr><td>SNMP</td><td>A v1/v2c manager: Get, Walk (subtree, with a limit) and Set with an explicit SNMP type.</td></tr>
     <tr><td>Scripted device</td><td>A line-oriented terminal for ASCII instruments over TCP, UDP or serial: sends each command and waits for its reply (newline, custom terminator or silence), with an optional regex to pull the value out. Listen shows unsolicited messages such as a streaming scale.</td></tr>
@@ -579,7 +593,7 @@ offset_s,tag,value
         <li><em>Another computer</em>: the wizard searches the local network and lists every ProtoSim instance that shares its devices, with their devices and tags. Computers on another subnet don't hear the search; type their names or IP addresses in <em>Also ask</em>.</li>
         <li><em>Any server</em>: pick the protocol, fill in the connection settings, and type the addresses on the next page.</li>
       </ul></li>
-    <li><strong>Values</strong> — tick the tags to bring over. <em>Read</em> copies the source value into the tag here. <em>Read + write</em> also sends changes made here (by a client, logic, a scenario or simulation) back to the source; the source tag must be <strong>Writeable</strong>, and inputs (BACnet inputs, Modbus input registers and discrete inputs, MTConnect) can only be read.</li>
+    <li><strong>Values</strong> — tick the tags to bring over. <em>Read</em> copies the source value into the tag here. <em>Read + write</em> also sends changes made here (by a client, logic, a scenario or simulation) back to the source; the source tag must be <strong>Writeable</strong>, and inputs (DNP3, BACnet inputs, Modbus input registers and discrete inputs, MTConnect) can only be read.</li>
     <li><strong>Target</strong> — pick the device that receives the values. <em>Create new tags</em> adds a tag per value with a free address the wizard suggests (you can change it), named after the source tag; or copy into tags that already exist. Each target is checked before you continue.</li>
     <li><strong>Finish</strong> — name the link, set the poll interval, and start it (and the source device, if it is stopped).</li>
   </ol>
@@ -598,6 +612,7 @@ offset_s,tag,value
     <tr><td>REST API</td><td>The tag path (<code>sensors/temperature</code>). For other APIs, <code>path#json.path</code> picks a value out of the response (read-only).</td></tr>
     <tr><td>SNMP</td><td>The OID, with an optional <code>:syntax</code> for writes (<code>1.3.6.1.4.1.99999.1.1.0:gauge32</code>).</td></tr>
     <tr><td>BACnet/IP</td><td>The object, such as <code>AV:3</code>; reads and writes its present value (priority 16).</td></tr>
+    <tr><td>DNP3</td><td><code>AI:0</code>, <code>BI:3</code>, <code>C:1</code>; <code>BO:0</code> and <code>AO:2</code> are written with direct-operate commands.</td></tr>
     <tr><td>MTConnect</td><td>The data item ID (read-only).</td></tr>
   </table>
 
@@ -682,6 +697,7 @@ offset_s,tag,value
     <li>ProtoSim instances find each other on the local network (<strong>Network › Share devices on the network</strong>).</li>
     <li>The MQTT broker publishes tag values as retained messages, so clients that subscribe later get the current value at once.</li>
     <li>Hide the Clients and Network links lists from the <strong>View</strong> menu, and hide the left panel with the button on its divider (<kbd>Ctrl</kbd>+<kbd>B</kbd>); both are remembered.</li>
+    <li>DNP3 outstations now send updated values to masters while running (before, masters only saw the values from when the device started), and floating-point analog inputs are no longer rounded.</li>
   </ul>
 </section>
 

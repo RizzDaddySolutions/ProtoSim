@@ -1,6 +1,14 @@
 # Third-Party Notices
 
-This file covers dependencies resolved for the ProtoSim desktop, runtime, and server distributions. DNP3 and `dnp3/1.8.0` are excluded; they are not referenced or included by this repository.
+This file covers dependencies resolved for the ProtoSim desktop, runtime, and server distributions.
+
+## DNP3 / Step Function I/O
+
+- Package: `dnp3/1.8.0`
+- License: Step Function I/O proprietary license agreement (non-commercial and non-production use only)
+- Full package license: `THIRD-PARTY-DNP3-LICENSE.txt`
+
+The package may not be used in a commercial or production application or redistributed without a separate written agreement from Step Function I/O. DNP3 support makes MIT licensing unavailable for ProtoSim distributions that include this package.
 
 ## MIT-licensed packages
 
