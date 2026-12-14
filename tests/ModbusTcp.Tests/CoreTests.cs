@@ -148,12 +148,16 @@ public class SimulationTests
         };
         tag.Binding = model.Bind(tag.Address, tag.DataType, tag.WordOrder);
 
+        // The first value is picked by the tag's seed; after that it counts 0 -> 1 -> 2 -> 0.
         SimulationEngine.Step(tag, 0.0);
+        ushort start = model.HoldingRegisters.Read(0);
+        Assert.InRange(start, (ushort)0, (ushort)2);
         SimulationEngine.Step(tag, 0.05); // within interval: ignored
-        Assert.Equal((ushort)1, model.HoldingRegisters.Read(0));
+        Assert.Equal(start, model.HoldingRegisters.Read(0));
         SimulationEngine.Step(tag, 0.2);
+        Assert.Equal((ushort)((start + 1) % 3), model.HoldingRegisters.Read(0));
         SimulationEngine.Step(tag, 0.4);
-        Assert.Equal((ushort)0, model.HoldingRegisters.Read(0)); // 1 -> 2 -> wraps to 0
+        Assert.Equal((ushort)((start + 2) % 3), model.HoldingRegisters.Read(0));
     }
 
     [Fact]

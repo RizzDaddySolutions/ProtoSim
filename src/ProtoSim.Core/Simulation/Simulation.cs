@@ -66,12 +66,16 @@ public sealed class SimulationSettings : ObservableObject
     };
 
     /// <summary>Computes the next value. <paramref name="t"/> is seconds since the engine started.</summary>
-    public double Evaluate(double t, double current, Random rng)
+    /// <param name="phaseOffset">
+    /// Fraction of a period (0..1) added to the wave shapes, so tags with the same settings don't move in lockstep.
+    /// </param>
+    public double Evaluate(double t, double current, Random rng, double phaseOffset = 0)
     {
         double lo = Math.Min(Min, Max), hi = Math.Max(Min, Max);
         double span = hi - lo;
         double period = PeriodSeconds > 0.001 ? PeriodSeconds : 0.001;
-        double phase = t / period - Math.Floor(t / period);
+        double cycles = t / period + phaseOffset;
+        double phase = cycles - Math.Floor(cycles);
 
         return Kind switch
         {
@@ -100,8 +104,17 @@ public sealed class SimTag : ObservableObject
     private bool _writable;
     private volatile ITagBinding? _binding;
 
-    public string Name { get => _name; set => SetProperty(ref _name, value); }
-    public string Address { get => _address; set => SetProperty(ref _address, value?.Trim() ?? string.Empty); }
+    public string Name
+    {
+        get => _name;
+        set { if (SetProperty(ref _name, value)) ResetSeed(); }
+    }
+
+    public string Address
+    {
+        get => _address;
+        set { if (SetProperty(ref _address, value?.Trim() ?? string.Empty)) ResetSeed(); }
+    }
     public TagDataType DataType { get => _dataType; set => SetProperty(ref _dataType, value); }
     public WordOrder WordOrder { get => _wordOrder; set => SetProperty(ref _wordOrder, value); }
     public string Description { get => _description; set => SetProperty(ref _description, value); }
@@ -139,6 +152,54 @@ public sealed class SimTag : ObservableObject
     }
 
     internal double LastSimTime = double.NegativeInfinity;
+
+    private int _seedSalt;
+    private int? _seed;
+    private Random? _rng;
+
+    /// <summary>
+    /// This tag's simulation seed. It comes from the tag's name and address (plus a salt the engine bumps when two
+    /// tags would otherwise collide), so it is the same every time the project is loaded. It sets the tag's phase on
+    /// the wave shapes, its random sequence, and where a Counter, Toggle or RandomWalk starts.
+    /// </summary>
+    [JsonIgnore]
+    public int Seed => _seed ??= StableSeed(_name, _address, _seedSalt);
+
+    /// <summary>The seed as a fraction in [0, 1).</summary>
+    internal double SeedFraction => (uint)Seed / 4294967296.0;
+
+    /// <summary>This tag's own random source for the Random and RandomWalk kinds. Only the engine thread uses it.</summary>
+    internal Random Rng => _rng ??= new Random(Seed);
+
+    /// <summary>Bumped by the engine when this tag's seed would match another tag's.</summary>
+    [JsonIgnore]
+    public int SeedSalt
+    {
+        get => _seedSalt;
+        internal set { if (_seedSalt != value) { _seedSalt = value; ResetSeed(); } }
+    }
+
+    private void ResetSeed()
+    {
+        _seed = null;
+        _rng = null;
+    }
+
+    /// <summary>FNV-1a over the text, then a final mix. Unlike string.GetHashCode it is stable across runs.</summary>
+    public static int StableSeed(string name, string address, int salt)
+    {
+        uint h = 2166136261;
+        void Mix(char c) { h ^= c; h *= 16777619; }
+        foreach (char c in name) Mix(c);
+        Mix('\u001F');
+        foreach (char c in address) Mix(c);
+        Mix('\u001F');
+        h ^= (uint)salt;
+        h *= 16777619;
+        // murmur3 finalizer so near-identical names ("Tag1", "Tag2") land far apart.
+        h ^= h >> 16; h *= 0x85EBCA6B; h ^= h >> 13; h *= 0xC2B2AE35; h ^= h >> 16;
+        return unchecked((int)h);
+    }
 
     private int _holds;
 
@@ -178,7 +239,14 @@ public sealed class SimulationEngine : IDisposable
 
     public void Add(SimTag tag)
     {
-        lock (_gate) _tags = [.. _tags, tag];
+        lock (_gate)
+        {
+            // Two tags with the same name and address (e.g. on two copies of a device) would get the same seed and
+            // move in lockstep; salt the newcomer until it is unique. Load order is stable, so the salt is too.
+            var seeds = _tags.Select(t => t.Seed).ToHashSet();
+            while (seeds.Contains(tag.Seed)) tag.SeedSalt++;
+            _tags = [.. _tags, tag];
+        }
     }
 
     public void Remove(SimTag tag)
@@ -222,16 +290,47 @@ public sealed class SimulationEngine : IDisposable
 
         double interval = Math.Max(sim.IntervalMs, 10) / 1000.0;
         if (t - tag.LastSimTime < interval) return;
+        bool first = double.IsNegativeInfinity(tag.LastSimTime);
         tag.LastSimTime = t;
 
         double current = ValueConverter.ToDouble(binding.Read());
-        double next = sim.Evaluate(t, current, Random.Shared);
+        if (first) current = SeededStart(sim, current, tag.SeedFraction);
+        double next = sim.Evaluate(t, current, tag.Rng, tag.SeedFraction);
 
         // For booleans, analog shapes become "above midpoint" so e.g. Square toggles nicely.
         if (binding.DataType == TagDataType.Bool && sim.Kind != SimulationKind.Toggle)
             next = next >= (sim.Min + sim.Max) / 2 ? 1 : 0;
 
         binding.Write(ValueConverter.FromDouble(next, binding.DataType));
+    }
+
+    /// <summary>
+    /// Counter, Toggle and RandomWalk step from the current value, so tags that start equal stay equal (or bunched).
+    /// On a tag's first step, start them from a point picked by the tag's seed instead.
+    /// </summary>
+    private static double SeededStart(SimulationSettings sim, double current, double seedFraction)
+    {
+        switch (sim.Kind)
+        {
+            case SimulationKind.Counter when sim.Step > 0:
+            {
+                double lo = Math.Min(sim.Min, sim.Max), hi = Math.Max(sim.Min, sim.Max);
+                // Counter values are lo, lo + step, ...; pick one of them (Evaluate then advances it by one step).
+                long slots = (long)Math.Floor((hi - lo) / sim.Step) + 1;
+                return lo + Math.Floor(seedFraction * slots) * sim.Step - sim.Step;
+            }
+            case SimulationKind.Toggle:
+                return seedFraction < 0.5 ? 0 : 1;
+            case SimulationKind.RandomWalk:
+            {
+                // A walk that starts on (or outside) the range edge piles up against it alongside every other tag.
+                // Keep a value somebody set inside the range; otherwise start from the seed's spot in the range.
+                double lo = Math.Min(sim.Min, sim.Max), hi = Math.Max(sim.Min, sim.Max);
+                return current > lo && current < hi ? current : lo + (hi - lo) * seedFraction;
+            }
+            default:
+                return current;
+        }
     }
 
     public void Dispose()
