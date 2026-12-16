@@ -37,9 +37,9 @@ public sealed class TagValueCacheTests : IDisposable
         var loaded = TagValueCache.Load(_project, CacheDir);
 
         Assert.NotNull(loaded);
-        var used = new HashSet<TagValueEntry>();
-        Assert.Equal("42", loaded.Find("PLC", "Setpoint", "40001", TagDataType.UInt16, used));
-        Assert.Equal("12.5", loaded.Find("PLC", "Speed", "40010", TagDataType.Float32, used));
+        var lookup = loaded.CreateLookup();
+        Assert.Equal("42", lookup.Find("PLC", "Setpoint", "40001", TagDataType.UInt16));
+        Assert.Equal("12.5", lookup.Find("PLC", "Speed", "40010", TagDataType.Float32));
     }
 
     [Fact]
@@ -59,11 +59,11 @@ public sealed class TagValueCacheTests : IDisposable
     public void ChangedAddressOrType_IsNotRestored()
     {
         TagValueCache.Save(Snapshot(Entry("Setpoint", "42")), CacheDir);
-        var loaded = TagValueCache.Load(_project, CacheDir)!;
+        var lookup = TagValueCache.Load(_project, CacheDir)!.CreateLookup();
 
-        Assert.Null(loaded.Find("PLC", "Setpoint", "40002", TagDataType.UInt16, []));
-        Assert.Null(loaded.Find("PLC", "Setpoint", "40001", TagDataType.Int32, []));
-        Assert.Null(loaded.Find("Other device", "Setpoint", "40001", TagDataType.UInt16, []));
+        Assert.Null(lookup.Find("PLC", "Setpoint", "40002", TagDataType.UInt16));
+        Assert.Null(lookup.Find("PLC", "Setpoint", "40001", TagDataType.Int32));
+        Assert.Null(lookup.Find("Other device", "Setpoint", "40001", TagDataType.UInt16));
     }
 
     [Fact]
@@ -71,11 +71,11 @@ public sealed class TagValueCacheTests : IDisposable
     {
         TagValueCache.Save(Snapshot(Entry("Tag", "1", "x"), Entry("Tag", "2", "x")), CacheDir);
         var loaded = TagValueCache.Load(_project, CacheDir)!;
-        var used = new HashSet<TagValueEntry>();
+        var lookup = loaded.CreateLookup();
 
-        Assert.Equal("1", loaded.Find("PLC", "Tag", "x", TagDataType.UInt16, used));
-        Assert.Equal("2", loaded.Find("PLC", "Tag", "x", TagDataType.UInt16, used));
-        Assert.Null(loaded.Find("PLC", "Tag", "x", TagDataType.UInt16, used));
+        Assert.Equal("1", lookup.Find("PLC", "Tag", "X", TagDataType.UInt16));
+        Assert.Equal("2", lookup.Find("PLC", "Tag", "x", TagDataType.UInt16));
+        Assert.Null(lookup.Find("PLC", "Tag", "x", TagDataType.UInt16));
     }
 
     [Fact]

@@ -13,13 +13,6 @@ public sealed class TagValueEntry
     public string Address { get; set; } = string.Empty;
     public TagDataType DataType { get; set; }
     public string Value { get; set; } = string.Empty;
-
-    /// <summary>True when this entry was saved for the given tag (same device, name, address and data type).</summary>
-    public bool Matches(string device, string tag, string address, TagDataType type) =>
-        DataType == type
-        && string.Equals(Device, device, StringComparison.Ordinal)
-        && string.Equals(Tag, tag, StringComparison.Ordinal)
-        && string.Equals(Address, address, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>Values of a project's tags at the moment the app closed (or last flushed them).</summary>
@@ -33,21 +26,65 @@ public sealed class TagValueSnapshot
 
     public List<TagValueEntry> Tags { get; set; } = [];
 
-    /// <summary>
-    /// Finds the saved value for a tag. <paramref name="used"/> tracks entries already handed out, so two tags with the
-    /// same name and address each get their own value.
-    /// </summary>
-    public string? Find(string device, string tag, string address, TagDataType type, HashSet<TagValueEntry> used)
+    /// <summary>Creates a keyed lookup for restoring values without rescanning the full snapshot for each tag.</summary>
+    public TagValueLookup CreateLookup() => new(Tags);
+}
+
+/// <summary>Indexed, sequential lookup of held tag values for one project load.</summary>
+public sealed class TagValueLookup
+{
+    private readonly Dictionary<Key, ValueBucket> _values = new(new KeyComparer());
+
+    internal TagValueLookup(IEnumerable<TagValueEntry> entries)
     {
-        foreach (var e in Tags)
+        foreach (var entry in entries)
         {
-            if (!used.Contains(e) && e.Matches(device, tag, address, type))
-            {
-                used.Add(e);
-                return e.Value;
-            }
+            var key = new Key(entry.Device, entry.Tag, entry.Address, entry.DataType);
+            if (_values.TryGetValue(key, out var bucket)) bucket.Add(entry.Value);
+            else _values.Add(key, new ValueBucket(entry.Value));
         }
-        return null;
+    }
+
+    public string? Find(string device, string tag, string address, TagDataType type) =>
+        _values.TryGetValue(new Key(device, tag, address, type), out var bucket) ? bucket.TakeNext() : null;
+
+    private sealed class ValueBucket(string? firstValue)
+    {
+        private string? _additionalValue;
+        private List<string>? _remainingValues;
+        private int _additionalCount;
+        private int _nextIndex;
+
+        public void Add(string value)
+        {
+            if (_additionalCount++ == 0) _additionalValue = value;
+            else (_remainingValues ??= []).Add(value);
+        }
+
+        public string? TakeNext()
+        {
+            int index = _nextIndex++;
+            if (index == 0) return firstValue;
+            if (index == 1) return _additionalValue;
+            return _remainingValues != null && index - 2 < _remainingValues.Count ? _remainingValues[index - 2] : null;
+        }
+    }
+
+    private readonly record struct Key(string Device, string Tag, string Address, TagDataType Type);
+
+    private sealed class KeyComparer : IEqualityComparer<Key>
+    {
+        public bool Equals(Key x, Key y) =>
+            x.Type == y.Type
+            && StringComparer.Ordinal.Equals(x.Device, y.Device)
+            && StringComparer.Ordinal.Equals(x.Tag, y.Tag)
+            && StringComparer.OrdinalIgnoreCase.Equals(x.Address, y.Address);
+
+        public int GetHashCode(Key key) => HashCode.Combine(
+            StringComparer.Ordinal.GetHashCode(key.Device),
+            StringComparer.Ordinal.GetHashCode(key.Tag),
+            StringComparer.OrdinalIgnoreCase.GetHashCode(key.Address),
+            key.Type);
     }
 }
 
@@ -103,7 +140,8 @@ public static class TagValueCache
         {
             var file = FileFor(projectPath, directory);
             if (!File.Exists(file)) return null;
-            var snapshot = JsonSerializer.Deserialize<TagValueSnapshot>(File.ReadAllText(file), Options);
+            using var stream = File.OpenRead(file);
+            var snapshot = JsonSerializer.Deserialize<TagValueSnapshot>(stream, Options);
             if (snapshot == null) return null;
             if (!string.Equals(Path.GetFullPath(snapshot.ProjectPath), Path.GetFullPath(projectPath),
                     OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))

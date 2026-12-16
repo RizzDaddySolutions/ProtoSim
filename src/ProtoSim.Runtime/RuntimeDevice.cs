@@ -155,7 +155,7 @@ public sealed class RuntimeDevice : IAsyncDisposable
     public SimTag AddTag(SimTag tag)
     {
         Bind(tag);
-        lock (_tagsGate) _tags = [.. _tags, tag];
+        lock (_tagsGate) _tags.Add(tag);
         _engine.Add(tag);
         return tag;
     }

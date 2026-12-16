@@ -51,7 +51,7 @@ public sealed record LinkRead(object Request, IReadOnlyList<int> Points)
 
 public static class LinkPoints
 {
-    /// <summary>True when the plugin can write this point back to its source (e.g. not a DNP3 or BACnet input).</summary>
+    /// <summary>True when the plugin can write this point back to its source (e.g. not a BACnet input).</summary>
     public static bool CanWrite(IProtocolPlugin plugin, LinkPoint point)
     {
         if (!plugin.SupportsLinkWrites) return false;
