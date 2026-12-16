@@ -45,6 +45,18 @@ public partial class DeviceView : UserControl
 
     private void OnRemoveSelectedTags(object? sender, RoutedEventArgs e) => RemoveSelectedTags();
 
+    private void OnToggleVisibleWritable(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is DeviceViewModel device) device.SetVisibleWritable(device.AllVisibleWritable != true);
+        e.Handled = true;
+    }
+
+    private void OnToggleVisibleSimulated(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is DeviceViewModel device) device.SetVisibleSimulated(device.AllVisibleSimulated != true);
+        e.Handled = true;
+    }
+
     private void OnTagGridKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key != Key.Delete || e.KeyModifiers != KeyModifiers.None) return;

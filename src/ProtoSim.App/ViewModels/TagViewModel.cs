@@ -44,7 +44,10 @@ public sealed class TagViewModel : ObservableObject, IEditableRow
     private void OnSimulationChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(SimulationSettings.Kind) or null) RaiseSimulationShape();
+        if (e.PropertyName is nameof(SimulationSettings.Enabled) or null) GridMetadataChanged?.Invoke(this, EventArgs.Empty);
     }
+
+    public event EventHandler? GridMetadataChanged;
 
     private void RaiseSimulationShape()
     {
@@ -96,6 +99,9 @@ public sealed class TagViewModel : ObservableObject, IEditableRow
             _simulation.PropertyChanged += OnSimulationChanged;
             RaiseSimulationShape();
         }
+        if (e.PropertyName is nameof(SimTag.Name) or nameof(SimTag.Address) or nameof(SimTag.Description)
+            or nameof(SimTag.Writable) or nameof(SimTag.Simulation) or null)
+            GridMetadataChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public void Rebind()

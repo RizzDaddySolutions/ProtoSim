@@ -3,7 +3,7 @@ using ProtoSim.Core.Simulation;
 
 namespace ProtoSim.Runtime;
 
-/// <summary>Every project tag as "Device/Tag" and "Device/Address", for logic, client mappings and links.</summary>
+/// <summary>Every project tag as "Device/Tag" and "Device/Address", for logic and network links.</summary>
 public sealed class RuntimeTagDirectory : ITagDirectory
 {
     private volatile Dictionary<string, SimTag> _map = new(StringComparer.OrdinalIgnoreCase);

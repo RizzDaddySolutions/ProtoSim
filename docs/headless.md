@@ -2,8 +2,8 @@
 
 ProtoSim can run without a screen on a server, as a background service, and be configured from another computer:
 
-- **`protosim-server`** (`src/ProtoSim.Server`) runs a ProtoSim project (devices, clients, network links and logic) and serves a configuration API over HTTPS. It runs as a systemd service on Linux, as a Windows service, or in a terminal.
-- **The ProtoSim desktop app** connects to the server with **File > Connect to server…**. The window stays exactly the same, but now shows the server's project: values, traffic, connections and statistics update live, and every edit (devices, tags, settings, faults, scenarios, clients, network links, logic) is sent to the server within a second. Start, Stop, Simulation, value writes and Run go to the server too. Nothing runs on the Mac while connected.
+- **`protosim-server`** (`src/ProtoSim.Server`) runs a ProtoSim project (devices, network links and logic) and serves a configuration API over HTTPS. Legacy client-session definitions in project files are preserved but not executed. It runs as a systemd service on Linux, as a Windows service, or in a terminal.
+- **The ProtoSim desktop app** connects to the server with **File > Connect to server…**. The window stays exactly the same, but now shows the server's project: values, traffic, connections and statistics update live, and every supported edit (devices, tags, settings, faults, scenarios, network links, logic) is sent to the server within a second. Start, Stop, Simulation, value writes and Run go to the server too. Nothing runs on the Mac while connected.
 
 While connected, **File > Open** uploads a project file to the server, **File > New** clears the server's project, and **File > Save As** keeps a copy on the Mac. **File > Disconnect from server** returns to local mode; the app reconnects to the last server when it starts. The server writes every change back to its project file within a couple of seconds, so a restart picks up where it left off, including the values of tags that aren't simulated.
 
@@ -130,9 +130,10 @@ JSON over HTTPS, camelCase, enums as strings. Every path below is under `/api` a
 | `GET/POST /devices/{name}/tags` | List tags with live values, or add one |
 | `PUT/DELETE /devices/{name}/tags/{tag}` | Change a tag's definition, or remove it |
 | `PUT /devices/{name}/tags/{tag}/value` `{value}` | Write a value |
-| `GET /clients`, `POST /clients/{name}/start`, `/stop` | Client sessions and their polling |
 | `GET /links`, `POST /links/{name}/start`, `/stop` | Network links |
 | `POST /logic/run`, `/logic/stop` | Logic programs |
+
+Legacy client-session definitions in existing project files are preserved on load/save for compatibility, but the server does not poll, execute, or expose them through an API.
 
 Example:
 

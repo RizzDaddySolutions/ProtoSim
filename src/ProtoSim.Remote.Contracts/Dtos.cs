@@ -27,8 +27,6 @@ public sealed class ServerInfoDto
     public int LogicPrograms { get; set; }
     public int Devices { get; set; }
     public int DevicesRunning { get; set; }
-    public int Clients { get; set; }
-    public int ClientsPolling { get; set; }
     public int Links { get; set; }
     public int LinksRunning { get; set; }
     public DateTime StartedUtc { get; set; }
@@ -137,21 +135,6 @@ public sealed class SimulationSwitchDto
     public bool Enabled { get; set; }
 }
 
-public sealed class ClientDto
-{
-    public string Name { get; set; } = string.Empty;
-    public string Protocol { get; set; } = string.Empty;
-    public string Endpoint { get; set; } = string.Empty;
-    public bool Polling { get; set; }
-    public bool AutoPoll { get; set; }
-    public int PollIntervalMs { get; set; }
-    public long Successes { get; set; }
-    public long Failures { get; set; }
-    public bool LastSuccess { get; set; } = true;
-    public string LastMessage { get; set; } = string.Empty;
-    public int Mappings { get; set; }
-}
-
 public sealed class LinkDto
 {
     public string Name { get; set; } = string.Empty;
@@ -228,27 +211,6 @@ public sealed class DeviceStateDto
     public List<ConnectionDto>? Connections { get; set; }
 }
 
-public sealed class ResultRowDto
-{
-    public string Address { get; set; } = string.Empty;
-    public string Value { get; set; } = string.Empty;
-    public string Raw { get; set; } = string.Empty;
-}
-
-public sealed class ClientStateDto
-{
-    public string Name { get; set; } = string.Empty;
-    public bool Polling { get; set; }
-    public long Successes { get; set; }
-    public long Failures { get; set; }
-    public bool LastSuccess { get; set; } = true;
-    public string LastMessage { get; set; } = string.Empty;
-    public string LastElapsed { get; set; } = string.Empty;
-    /// <summary>Rows of the last successful result; only for the client asked about with ?client=.</summary>
-    public List<ResultRowDto>? Rows { get; set; }
-    public List<LogEntryDto>? Log { get; set; }
-}
-
 public sealed class LinkPointStateDto
 {
     public string Value { get; set; } = string.Empty;
@@ -291,7 +253,6 @@ public sealed class RuntimeStateDto
     /// <summary>Changes whenever the project's configuration changes on the server.</summary>
     public long Revision { get; set; }
     public List<DeviceStateDto> Devices { get; set; } = [];
-    public List<ClientStateDto> Clients { get; set; } = [];
     public List<LinkStateDto> Links { get; set; } = [];
     /// <summary>Live values of every enabled logic program while logic runs, by program id.</summary>
     public Dictionary<string, ProgramStateDto> Logic { get; set; } = [];
@@ -302,12 +263,4 @@ public sealed class AreaValuesDto
 {
     public int Start { get; set; }
     public ushort[] Values { get; set; } = [];
-}
-
-public sealed class ClientResultDto
-{
-    public bool Success { get; set; }
-    public string Message { get; set; } = string.Empty;
-    public double ElapsedMs { get; set; }
-    public List<ResultRowDto> Rows { get; set; } = [];
 }

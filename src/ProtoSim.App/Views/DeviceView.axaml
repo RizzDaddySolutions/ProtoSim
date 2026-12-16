@@ -167,8 +167,10 @@
                     <TextBlock DockPanel.Dock="Top" Classes="caption" TextWrapping="Wrap" Margin="0,0,0,8">
                         <Run Text="Address formats: " /><Run Text="{Binding AddressHelp, Mode=OneWay}" />
                     </TextBlock>
+                    <TextBox DockPanel.Dock="Top" Text="{Binding TagFilter, UpdateSourceTrigger=PropertyChanged}"
+                             PlaceholderText="Filter tags by name, address or description" Margin="0,0,0,8" />
 
-                     <DataGrid x:Name="TagGrid" ItemsSource="{Binding Tags}" SelectedItem="{Binding SelectedTag}"
+                     <DataGrid x:Name="TagGrid" ItemsSource="{Binding FilteredTags}" SelectedItem="{Binding SelectedTag}"
                                SelectionMode="Extended"
                                SelectionChanged="OnTagSelectionChanged"
                                PreparingCellForEdit="OnPreparingCellForEdit" CellEditEnding="OnCellEditEnding" FrozenColumnCount="1">
@@ -191,12 +193,24 @@
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
                             <DataGridTextColumn Header="Value" Binding="{Binding ValueText}" CellStyleClasses="mono" Width="Auto" />
-                                <DataGridTemplateColumn Header="Writeable" Width="Auto">
+                                <DataGridTemplateColumn Width="Auto">
+                                    <DataGridTemplateColumn.Header>
+                                        <CheckBox Content="Writeable" IsThreeState="True" Click="OnToggleVisibleWritable"
+                                                  IsChecked="{Binding DataContext.AllVisibleWritable, RelativeSource={RelativeSource AncestorType=DataGrid}, Mode=OneWay}"
+                                                  IsEnabled="{Binding DataContext.HasVisibleTags, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                  ToolTip.Tip="Toggle writeable for the filtered tags" />
+                                    </DataGridTemplateColumn.Header>
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate><CheckBox Classes="gridCheck" IsChecked="{Binding Tag.Writable, Mode=TwoWay}" /></DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTemplateColumn Header="Simulate" Width="Auto">
+                                <DataGridTemplateColumn Width="Auto">
+                                    <DataGridTemplateColumn.Header>
+                                        <CheckBox Content="Simulate" IsThreeState="True" Click="OnToggleVisibleSimulated"
+                                                  IsChecked="{Binding DataContext.AllVisibleSimulated, RelativeSource={RelativeSource AncestorType=DataGrid}, Mode=OneWay}"
+                                                  IsEnabled="{Binding DataContext.HasVisibleTags, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                  ToolTip.Tip="Toggle simulation for the filtered tags" />
+                                    </DataGridTemplateColumn.Header>
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate><CheckBox Classes="gridCheck" IsChecked="{Binding Tag.Simulation.Enabled, Mode=TwoWay}" /></DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>

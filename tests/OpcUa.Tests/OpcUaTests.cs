@@ -202,6 +202,24 @@ public sealed class LoopbackTests(ServerFixture fx) : IClassFixture<ServerFixtur
         Assert.Equal(55.5, fx.Setpoint.Read());
     }
 
+    [Theory]
+    [InlineData("55.5", 55.5f)]
+    [InlineData("110.96160125732422", 110.96160125732422f)]
+    public async Task Write_Float32_UpdatesModel(string input, float expected)
+    {
+        using var tag = fx.Model.Bind("Plant/Setpoints/Float32", TagDataType.Float32, WordOrder.ABCD);
+        await using var client = fx.NewClient();
+        var r = await client.ExecuteAsync(Req(OpcUaOperation.Write, "ns=2;s=Plant/Setpoints/Float32", input), TestContext.Current.CancellationToken);
+        Assert.True(r.Success, r.Message);
+        Assert.Equal(expected, Assert.IsType<float>(tag.Read()));
+
+        var read = await client.ExecuteAsync(Req(OpcUaOperation.Read, "ns=2;s=Plant/Setpoints/Float32"), TestContext.Current.CancellationToken);
+        Assert.True(read.Success, read.Message);
+        var row = Assert.Single(read.Rows);
+        Assert.StartsWith("Good · Float", row.Raw);
+        Assert.Equal(expected, Assert.IsType<float>(row.Typed));
+    }
+
     [Fact]
     public async Task DottedAddress_BrowsesAsTreeUnderObjects()
     {

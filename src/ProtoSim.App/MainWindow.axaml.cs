@@ -57,7 +57,7 @@ public partial class MainWindow : Window
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(MainViewModel.ShowClientsPanel) or nameof(MainViewModel.ShowLinksPanel) or nameof(MainViewModel.LeftPanelCollapsed))
+        if (e.PropertyName is nameof(MainViewModel.ShowLinksPanel) or nameof(MainViewModel.LeftPanelCollapsed))
             ApplyPanels();
     }
 
@@ -65,8 +65,7 @@ public partial class MainWindow : Window
     private void ApplyPanels()
     {
         if (_vm is not { } vm) return;
-        NavGrid.RowDefinitions[3].Height = vm.ShowClientsPanel ? new GridLength(2, GridUnitType.Star) : new GridLength(0);
-        NavGrid.RowDefinitions[5].Height = vm.ShowLinksPanel ? new GridLength(2, GridUnitType.Star) : new GridLength(0);
+        NavGrid.RowDefinitions[3].Height = vm.ShowLinksPanel ? new GridLength(2, GridUnitType.Star) : new GridLength(0);
         if (vm.LeftPanelCollapsed)
         {
             if (NavColumn.Width.IsAbsolute && NavColumn.ActualWidth > 0) RememberNavWidth(NavColumn.ActualWidth);

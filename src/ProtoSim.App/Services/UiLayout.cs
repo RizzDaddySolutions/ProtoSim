@@ -57,9 +57,6 @@ public sealed class UiLayout
     /// <summary>Whether tag simulation is enabled.</summary>
     public bool SimulationEnabled { get; set; }
 
-    /// <summary>Whether the Clients list is shown in the left panel.</summary>
-    public bool ShowClientsPanel { get; set; } = true;
-
     /// <summary>Whether the Network links list is shown in the left panel.</summary>
     public bool ShowLinksPanel { get; set; } = true;
 

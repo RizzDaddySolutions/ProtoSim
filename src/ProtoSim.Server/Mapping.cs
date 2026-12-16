@@ -109,21 +109,6 @@ internal static class Mapping
             ? v
             : throw new ArgumentException($"'{text}' is not a valid {what}. Use one of: {string.Join(", ", Enum.GetNames<T>())}.");
 
-    public static ClientDto ToDto(this RuntimeClient c) => new()
-    {
-        Name = c.Name,
-        Protocol = c.Plugin.DisplayName,
-        Endpoint = c.Endpoint,
-        Polling = c.IsPolling,
-        AutoPoll = c.AutoPoll,
-        PollIntervalMs = c.PollIntervalMs,
-        Successes = c.Successes,
-        Failures = c.Failures,
-        LastSuccess = c.LastSuccess,
-        LastMessage = c.LastMessage,
-        Mappings = c.Mappings.Count,
-    };
-
     public static LinkDto ToDto(this NetworkLink l) => new()
     {
         Name = l.Name,

@@ -2,7 +2,7 @@ using ProtoSim.Core.Diagnostics;
 
 namespace ProtoSim.Runtime;
 
-/// <summary>The latest traffic log entries of a device, client or link, numbered so a remote viewer can ask for what's new.</summary>
+/// <summary>The latest traffic log entries of a device or link, numbered so a remote viewer can ask for what's new.</summary>
 public sealed class LogBuffer(int capacity = 2000)
 {
     private readonly object _gate = new();

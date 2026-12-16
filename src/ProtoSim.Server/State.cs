@@ -7,7 +7,7 @@ namespace ProtoSim.Server;
 /// <summary>Everything that changes while the project runs, in one response the desktop app polls about once a second.</summary>
 internal static class State
 {
-    public static RuntimeStateDto Build(SimulatorRuntime rt, string? device, long after, string? client, long clientAfter)
+    public static RuntimeStateDto Build(SimulatorRuntime rt, string? device, long after)
     {
         var state = new RuntimeStateDto
         {
@@ -46,25 +46,6 @@ internal static class State
                 }).ToList();
             }
             state.Devices.Add(ds);
-        }
-        foreach (var c in rt.Clients)
-        {
-            var cs = new ClientStateDto
-            {
-                Name = c.Name,
-                Polling = c.IsPolling,
-                Successes = c.Successes,
-                Failures = c.Failures,
-                LastSuccess = c.LastSuccess,
-                LastMessage = c.LastMessage,
-                LastElapsed = c.LastElapsed == TimeSpan.Zero ? string.Empty : $"{c.LastElapsed.TotalMilliseconds:F1} ms",
-            };
-            if (string.Equals(c.Name, client, StringComparison.OrdinalIgnoreCase))
-            {
-                cs.Rows = c.LastRows.Select(r => new ResultRowDto { Address = r.Address, Raw = r.Raw, Value = r.Value }).ToList();
-                cs.Log = Log(c.Log, clientAfter);
-            }
-            state.Clients.Add(cs);
         }
         foreach (var l in rt.Links)
         {

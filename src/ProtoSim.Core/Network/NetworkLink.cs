@@ -93,7 +93,7 @@ public enum LinkState
 /// <summary>
 /// A connection between two simulators: a protocol client that polls points on a source server (another ProtoSim device,
 /// on this computer or another, or any real device) and copies them into project tags, optionally writing local changes back.
-/// Runs on the thread that starts it; in the app that is the UI thread, like client polling.
+/// Runs on the thread that starts it; in the app that is the UI thread.
 /// </summary>
 public sealed class NetworkLink : ObservableObject
 {

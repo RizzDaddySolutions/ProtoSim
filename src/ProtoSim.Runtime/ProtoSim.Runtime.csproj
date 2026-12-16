@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The simulator without a user interface: loads a project, runs its devices, clients, links and logic.
-       Used by the headless server (ProtoSim.Server). -->
+  <!-- The simulator without a user interface: loads a project, runs its devices, links and logic.
+       Legacy client definitions are preserved but not executed. Used by the headless server (ProtoSim.Server). -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>ProtoSim.Runtime</RootNamespace>

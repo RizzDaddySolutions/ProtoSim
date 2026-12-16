@@ -62,8 +62,6 @@ internal static class Api
             LogicPrograms = rt.LogicPrograms.Count,
             Devices = rt.Devices.Count,
             DevicesRunning = rt.Devices.Count(d => d.IsRunning),
-            Clients = rt.Clients.Count,
-            ClientsPolling = rt.Clients.Count(c => c.IsPolling),
             Links = rt.Links.Count,
             LinksRunning = rt.Links.Count(l => l.IsRunning),
             StartedUtc = started,
@@ -110,8 +108,8 @@ internal static class Api
             return Ok(new { revision = rt.Revision });
         });
 
-        api.MapGet("/state", (string? device, long? after, string? client, long? clientAfter) =>
-            Ok(State.Build(rt, device, after ?? 0, client, clientAfter ?? 0)));
+        api.MapGet("/state", (string? device, long? after) =>
+            Ok(State.Build(rt, device, after ?? 0)));
 
         api.MapPost("/project/save", async () =>
         {
@@ -300,38 +298,7 @@ internal static class Api
             return RuntimeDevice.TryWrite(t, body.Value, out var error) ? Ok(t.ToDto(d)) : Problem(error!);
         });
 
-        // ---- Clients and links ----
-
-        api.MapGet("/clients", () => Ok(rt.Clients.Select(c => c.ToDto()).ToList()));
-
-        api.MapPost("/clients/{name}/start", (string name) => Change(rt, () =>
-        {
-            if (rt.FindClient(name) is not { } c) return Task.FromResult(NotFound($"client '{name}'"));
-            rt.Tags.Refresh(rt.Devices);
-            c.StartPolling();
-            return Task.FromResult(Ok(c.ToDto()));
-        }));
-
-        api.MapPost("/clients/{name}/stop", (string name) => Change(rt, async () =>
-        {
-            if (rt.FindClient(name) is not { } c) return NotFound($"client '{name}'");
-            await c.StopPollingAsync();
-            return Ok(c.ToDto());
-        }));
-
-        api.MapPost("/clients/{name}/execute", (string name) => Change(rt, async () =>
-        {
-            if (rt.FindClient(name) is not { } c) return NotFound($"client '{name}'");
-            rt.Tags.Refresh(rt.Devices);
-            var r = await c.ExecuteOnceAsync();
-            return Ok(new ClientResultDto
-            {
-                Success = r.Success,
-                Message = r.Message,
-                ElapsedMs = r.Elapsed.TotalMilliseconds,
-                Rows = r.Rows.Select(x => new ResultRowDto { Address = x.Address, Raw = x.Raw, Value = x.Value }).ToList(),
-            });
-        }));
+        // ---- Network links ----
 
         api.MapGet("/links", () => Ok(rt.Links.Select(l => l.ToDto()).ToList()));
 

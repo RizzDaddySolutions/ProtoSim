@@ -22,7 +22,6 @@
     <Window.DataTemplates>
         <DataTemplate DataType="{x:Type vm:DeviceViewModel}"><views:DeviceView /></DataTemplate>
         <DataTemplate DataType="{x:Type vm:LogicViewModel}"><views:LogicView /></DataTemplate>
-        <DataTemplate DataType="{x:Type vm:ClientViewModel}"><views:ClientView /></DataTemplate>
         <DataTemplate DataType="{x:Type vm:LinkViewModel}"><views:LinkView /></DataTemplate>
         <DataTemplate DataType="{x:Type vm:LogViewModel}"><views:LogView /></DataTemplate>
     </Window.DataTemplates>
@@ -52,8 +51,6 @@
             </MenuItem>
             <MenuItem Header="_Simulation">
                 <MenuItem Header="Add _device" ItemsSource="{Binding AddDeviceActions}" Classes="plugins" />
-                <MenuItem Header="Add _client" ItemsSource="{Binding AddClientActions}" Classes="plugins"
-                          ToolTip.Tip="Connect to an external server or device and pull its data into project tags" />
                 <MenuItem Header="D_uplicate device" Command="{Binding DuplicateSelectedCommand}" />
                 <MenuItem Header="_Remove selected" Command="{Binding RemoveSelectedCommand}" />
                 <Separator />
@@ -80,8 +77,6 @@
             <MenuItem Header="_View">
                 <MenuItem Header="_Log viewer" Command="{Binding OpenLogViewerCommand}" />
                 <Separator />
-                <MenuItem Header="_Clients panel" ToggleType="CheckBox" IsChecked="{Binding ShowClientsPanel, Mode=TwoWay}"
-                          ToolTip.Tip="Show the Clients list in the left panel" />
                 <MenuItem Header="_Network links panel" ToggleType="CheckBox" IsChecked="{Binding ShowLinksPanel, Mode=TwoWay}"
                           ToolTip.Tip="Show the Network links list in the left panel" />
                 <Separator />
@@ -135,8 +130,6 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="2*" />
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="2*" />
-                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
                 <DockPanel Margin="4,0,0,6">
@@ -176,45 +169,7 @@
                     </ListBox.ItemTemplate>
                 </ListBox>
 
-                <DockPanel Grid.Row="2" Margin="4,14,0,6" IsVisible="{Binding ShowClientsPanel}">
-                    <Menu DockPanel.Dock="Right" Background="Transparent">
-                        <MenuItem ToolTip.Tip="Add a client that connects to an external server or device" ItemsSource="{Binding AddClientActions}" Classes="plugins">
-                            <MenuItem.Header>
-                                <StackPanel Orientation="Horizontal">
-                                    <PathIcon Data="{StaticResource IconAdd}" Margin="0,0,6,0" />
-                                    <TextBlock Text="Add" />
-                                </StackPanel>
-                            </MenuItem.Header>
-                        </MenuItem>
-                    </Menu>
-                    <TextBlock Text="CLIENTS" Classes="sectionHeader" VerticalAlignment="Center" />
-                </DockPanel>
-
-                <ListBox Grid.Row="3" ItemsSource="{Binding Clients}" SelectedItem="{Binding SelectedClient}"
-                         IsVisible="{Binding ShowClientsPanel}"
-                         Classes="nav"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate DataType="{x:Type vm:ClientViewModel}">
-                            <Grid Margin="2,4">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <Ellipse Classes="statusDot" Fill="{Binding State, Converter={StaticResource StateToBrush}}"
-                                         Margin="0,0,10,0" ToolTip.Tip="{Binding LastMessage}" />
-                                <StackPanel Grid.Column="1">
-                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Classes="caption" TextTrimming="CharacterEllipsis">
-                                        <Run Text="{Binding ProtocolName, Mode=OneWay}" /><Run Text=" → " /><Run Text="{Binding Endpoint, Mode=OneWay}" />
-                                    </TextBlock>
-                                </StackPanel>
-                            </Grid>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-
-                <DockPanel Grid.Row="4" Margin="4,14,0,6" IsVisible="{Binding ShowLinksPanel}">
+                <DockPanel Grid.Row="2" Margin="4,14,0,6" IsVisible="{Binding ShowLinksPanel}">
                     <Button DockPanel.Dock="Right" Command="{Binding NetworkWizardCommand}" Classes="toolbar"
                             ToolTip.Tip="Connect a simulator here or on another computer (Ctrl+Shift+W)">
                         <StackPanel Orientation="Horizontal">
@@ -225,7 +180,7 @@
                     <TextBlock Text="NETWORK LINKS" Classes="sectionHeader" VerticalAlignment="Center" />
                 </DockPanel>
 
-                <ListBox Grid.Row="5" ItemsSource="{Binding Links}" SelectedItem="{Binding SelectedLink}"
+                <ListBox Grid.Row="3" ItemsSource="{Binding Links}" SelectedItem="{Binding SelectedLink}"
                          IsVisible="{Binding ShowLinksPanel}"
                          Classes="nav"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -249,7 +204,7 @@
                     </ListBox.ItemTemplate>
                 </ListBox>
 
-                <StackPanel Grid.Row="6" Margin="0,12,0,0">
+                <StackPanel Grid.Row="4" Margin="0,12,0,0">
                     <StackPanel Orientation="Horizontal">
                         <Button Command="{Binding StartAllCommand}" Classes="toolbar" ToolTip.Tip="Start all devices (F5)">
                             <StackPanel Orientation="Horizontal">
@@ -263,7 +218,7 @@
                                 <TextBlock Text="Stop all" />
                             </StackPanel>
                         </Button>
-                        <Button Command="{Binding RemoveSelectedCommand}" Classes="toolbar" ToolTip.Tip="Remove the selected device, client or network link">
+                        <Button Command="{Binding RemoveSelectedCommand}" Classes="toolbar" ToolTip.Tip="Remove the selected device or network link">
                             <PathIcon Data="{StaticResource IconDelete}" />
                         </Button>
                     </StackPanel>

@@ -27,11 +27,10 @@ public sealed class MainViewModel : ObservableObject
     private readonly DispatcherTimer _timer;
     private object? _selected;
     private DeviceViewModel? _selectedDevice;
-    private ClientViewModel? _selectedClient;
     private LinkViewModel? _selectedLink;
     private readonly DiscoveryService _discovery;
     private bool _shareOnNetwork;
-    private bool _showClientsPanel = UiLayout.Current.ShowClientsPanel;
+    private List<ClientDocument> _legacyClients = [];
     private bool _showLinksPanel = UiLayout.Current.ShowLinksPanel;
     private bool _leftPanelCollapsed = UiLayout.Current.LeftPanelCollapsed;
     private string? _filePath;
@@ -52,13 +51,10 @@ public sealed class MainViewModel : ObservableObject
 
         AddDeviceActions = catalog.Plugins
             .Select(p => new PluginActionViewModel(p.DisplayName, p.Description, new RelayCommand(() => AddDevice(p)))).ToList();
-        AddClientActions = catalog.Plugins.Where(p => p.SupportsClient)
-            .Select(p => new PluginActionViewModel(p.DisplayName, $"Connect to an external {p.DisplayName} server or device", new RelayCommand(() => AddClient(p)))).ToList();
         Logic = new LogicViewModel(TagDirectory);
         Logging = new LoggingService();
         GlobalLog = new LogViewModel(Logging.ViewerLog, Logging);
         Devices.CollectionChanged += OnLogSourcesChanged;
-        Clients.CollectionChanged += OnLogSourcesChanged;
         Links.CollectionChanged += OnLogSourcesChanged;
 
         NewCommand = new AsyncRelayCommand(NewProjectAsync);
@@ -99,7 +95,7 @@ public sealed class MainViewModel : ObservableObject
     public IReadOnlyList<string> PluginErrors { get; }
     public SimulationEngine Engine { get; } = new();
 
-    /// <summary>Every project tag by "Device/Tag"; shared by the logic designer and client tag mappings.</summary>
+    /// <summary>Every project tag by "Device/Tag"; shared by logic and network links.</summary>
     public ProjectTagDirectory TagDirectory { get; } = new();
 
     /// <summary>Function block programs across devices (the Logic page).</summary>
@@ -115,24 +111,11 @@ public sealed class MainViewModel : ObservableObject
 
     public bool IsLogicSelected => ReferenceEquals(_selected, Logic);
     public ObservableCollection<DeviceViewModel> Devices { get; } = [];
-    public ObservableCollection<ClientViewModel> Clients { get; } = [];
 
     /// <summary>Network links that feed tags here from other simulators (this computer or others).</summary>
     public ObservableCollection<LinkViewModel> Links { get; } = [];
     public ICommand NetworkWizardCommand { get; }
     public ICommand ToggleLeftPanelCommand { get; }
-
-    /// <summary>Show the Clients list in the left panel (remembered between runs).</summary>
-    public bool ShowClientsPanel
-    {
-        get => _showClientsPanel;
-        set
-        {
-            if (!SetProperty(ref _showClientsPanel, value)) return;
-            UiLayout.Current.ShowClientsPanel = value;
-            UiLayout.Save();
-        }
-    }
 
     /// <summary>Show the Network links list in the left panel (remembered between runs).</summary>
     public bool ShowLinksPanel
@@ -163,7 +146,6 @@ public sealed class MainViewModel : ObservableObject
     public ICommand StartAllLinksCommand { get; }
     public ICommand StopAllLinksCommand { get; }
     public IReadOnlyList<PluginActionViewModel> AddDeviceActions { get; }
-    public IReadOnlyList<PluginActionViewModel> AddClientActions { get; }
 
     public ICommand NewCommand { get; }
     public ICommand OpenCommand { get; }
@@ -192,19 +174,6 @@ public sealed class MainViewModel : ObservableObject
         set
         {
             if (!SetProperty(ref _selectedDevice, value) || value == null) return;
-            if (_selectedClient != null) { _selectedClient = null; OnPropertyChanged(nameof(SelectedClient)); }
-            if (_selectedLink != null) { _selectedLink = null; OnPropertyChanged(nameof(SelectedLink)); }
-            Selected = value;
-        }
-    }
-
-    public ClientViewModel? SelectedClient
-    {
-        get => _selectedClient;
-        set
-        {
-            if (!SetProperty(ref _selectedClient, value) || value == null) return;
-            if (_selectedDevice != null) { _selectedDevice = null; OnPropertyChanged(nameof(SelectedDevice)); }
             if (_selectedLink != null) { _selectedLink = null; OnPropertyChanged(nameof(SelectedLink)); }
             Selected = value;
         }
@@ -217,7 +186,6 @@ public sealed class MainViewModel : ObservableObject
         {
             if (!SetProperty(ref _selectedLink, value) || value == null) return;
             if (_selectedDevice != null) { _selectedDevice = null; OnPropertyChanged(nameof(SelectedDevice)); }
-            if (_selectedClient != null) { _selectedClient = null; OnPropertyChanged(nameof(SelectedClient)); }
             Selected = value;
         }
     }
@@ -280,7 +248,6 @@ public sealed class MainViewModel : ObservableObject
         }
         foreach (var d in Devices) d.Refresh(ReferenceEquals(d, _selected));
         Logic.Refresh(Devices, IsLogicSelected || _logicWindow != null);
-        foreach (var c in Clients) c.Refresh();
         if (Links.Count > 0) TagDirectory.Refresh(Devices);
         foreach (var l in Links) l.Refresh();
         GlobalLog.Drain();
@@ -290,11 +257,9 @@ public sealed class MainViewModel : ObservableObject
         int running = Devices.Count(d => d.IsRunning);
         long connections = Devices.Sum(d => d.Stats.ActiveConnections);
         double rate = Devices.Sum(d => d.Stats.RequestsPerSecond);
-        int polling = Clients.Count(c => c.IsPolling);
         int linked = Links.Count(l => l.Link.IsRunning);
         StatusText = (_remote is { } remote ? $"Connected to {remote.ServerName} · " + (remote.LastError is { } err ? $"⚠ {err} · " : "") : "") +
                      $"{running}/{Devices.Count} devices running · {connections} connections · {rate:F1} req/s · " +
-                     (Clients.Count > 0 ? $"{polling}/{Clients.Count} clients polling · " : "") +
                      (Links.Count > 0 ? $"{linked}/{Links.Count} links running · " : "") +
                      $"simulation {(SimulationEnabled ? "enabled" : "disabled")}";
     }
@@ -355,7 +320,6 @@ public sealed class MainViewModel : ObservableObject
     {
         var desired = new List<(TrafficLog Log, Func<string> Name)>();
         desired.AddRange(Devices.Select(device => (device.TrafficLog, (Func<string>)(() => $"Device/{device.Name}"))));
-        desired.AddRange(Clients.Select(client => (client.TrafficLog, (Func<string>)(() => $"Client/{client.Name}"))));
         desired.AddRange(Links.Select(link => (link.Link.TrafficLog, (Func<string>)(() => $"Link/{link.Name}"))));
         var desiredLogs = desired.Select(source => source.Log).ToHashSet();
 
@@ -376,21 +340,6 @@ public sealed class MainViewModel : ObservableObject
         foreach (var tag in plugin.CreateSampleTags()) device.AddTag(tag);
         SelectedDevice = device;
         return device;
-    }
-
-    public ClientViewModel AddClient(IProtocolPlugin plugin, object? settings = null)
-    {
-        var client = CreateClient(plugin, UniqueName($"{plugin.DisplayName} client", Clients.Select(c => c.Name)),
-            settings ?? plugin.CreateClientSettings(), plugin.CreateClientRequest());
-        SelectedClient = client;
-        return client;
-    }
-
-    private ClientViewModel CreateClient(IProtocolPlugin plugin, string name, object settings, object request)
-    {
-        var client = new ClientViewModel(plugin, name, settings, request, TagDirectory);
-        Clients.Add(client);
-        return client;
     }
 
     private static string UniqueName(string baseName, IEnumerable<string> existing)
@@ -442,11 +391,6 @@ public sealed class MainViewModel : ObservableObject
                 d.RemoveAllTags();
                 Devices.Remove(d);
                 break;
-            case ClientViewModel c:
-                if (!Confirm($"Remove client '{c.Name}'?")) return;
-                await c.DisconnectAsync();
-                Clients.Remove(c);
-                break;
             case LinkViewModel l:
                 if (!Confirm($"Remove network link '{l.Name}'? Tags it created stay in their device.")) return;
                 await l.Link.StopAsync();
@@ -456,10 +400,8 @@ public sealed class MainViewModel : ObservableObject
                 return;
         }
         _selectedDevice = null;
-        _selectedClient = null;
         _selectedLink = null;
         OnPropertyChanged(nameof(SelectedDevice));
-        OnPropertyChanged(nameof(SelectedClient));
         OnPropertyChanged(nameof(SelectedLink));
         Selected = null;
     }
@@ -495,7 +437,6 @@ public sealed class MainViewModel : ObservableObject
         await Logic.ShutdownAsync();
         _discovery.Stop();
         await StopAllLinksAsync();
-        foreach (var c in Clients) await c.DisconnectAsync();
         await StopAllAsync();
         foreach (var registration in _logRegistrations.Values) registration.Dispose();
         _logRegistrations.Clear();
@@ -512,10 +453,8 @@ public sealed class MainViewModel : ObservableObject
     private void ShowLogViewer()
     {
         _selectedDevice = null;
-        _selectedClient = null;
         _selectedLink = null;
         OnPropertyChanged(nameof(SelectedDevice));
-        OnPropertyChanged(nameof(SelectedClient));
         OnPropertyChanged(nameof(SelectedLink));
         Selected = GlobalLog;
     }
@@ -528,10 +467,8 @@ public sealed class MainViewModel : ObservableObject
             return;
         }
         _selectedDevice = null;
-        _selectedClient = null;
         _selectedLink = null;
         OnPropertyChanged(nameof(SelectedDevice));
-        OnPropertyChanged(nameof(SelectedClient));
         OnPropertyChanged(nameof(SelectedLink));
         Selected = Logic;
     }
@@ -610,7 +547,7 @@ public sealed class MainViewModel : ObservableObject
             });
             return;
         }
-        if ((Devices.Count > 0 || Clients.Count > 0 || Links.Count > 0 || Logic.Programs.Count > 0) && !Confirm("Close the current project? Unsaved changes will be lost.")) return;
+        if ((Devices.Count > 0 || _legacyClients.Count > 0 || Links.Count > 0 || Logic.Programs.Count > 0) && !Confirm("Close the current project? Unsaved changes will be lost.")) return;
         await ClearAsync();
         _filePath = null;
         _savedConfiguration = null;
@@ -621,16 +558,15 @@ public sealed class MainViewModel : ObservableObject
     {
         SaveTagValues(); // the outgoing project's tags are all still here, even when called from LoadAsync
         _lastSavedTagValues = null;
+        _legacyClients = [];
         if (_remote != null)
         {
             // Only the local copy of a server's project goes away; everything keeps running on the server.
             Logic.Clear();
             Links.Clear();
-            Clients.Clear();
             foreach (var d in Devices) d.RemoveAllTags();
             Devices.Clear();
             _selectedLink = null;
-            _selectedClient = null;
             _selectedDevice = null;
             Selected = null;
             return;
@@ -640,9 +576,6 @@ public sealed class MainViewModel : ObservableObject
         await StopAllLinksAsync();
         Links.Clear();
         _selectedLink = null;
-        foreach (var c in Clients.ToList()) await c.DisconnectAsync();
-        Clients.Clear();
-        _selectedClient = null;
         foreach (var d in Devices.ToList())
         {
             await d.StopRecordAndReplayAsync();
@@ -696,7 +629,9 @@ public sealed class MainViewModel : ObservableObject
     private async Task LoadDocumentAsync(ProjectDocument doc, string? path)
     {
         {
+            var previousLegacy = _remote == null ? null : JsonSerializer.Serialize(_legacyClients, ProjectSerializer.Options);
             await ClearAsync();
+            _legacyClients = doc.Clients.ToList();
             // Values held when the project was last closed, unless the file was saved after that.
             var heldValues = path == null ? null : TagValueCache.Load(path);
             var usedHeldValues = new HashSet<TagValueEntry>();
@@ -742,18 +677,6 @@ public sealed class MainViewModel : ObservableObject
                 }
             }
 
-            foreach (var cd in doc.Clients)
-            {
-                var plugin = Catalog.Find(cd.PluginId);
-                if (plugin == null || !plugin.SupportsClient) { missing.Add(cd.PluginId); continue; }
-                var settings = ProjectSerializer.FromElement(cd.Settings, plugin.ClientSettingsType!) ?? plugin.CreateClientSettings();
-                var request = ProjectSerializer.FromElement(cd.Request, plugin.ClientRequestType!) ?? plugin.CreateClientRequest();
-                var client = CreateClient(plugin, cd.Name, settings, request);
-                client.PollIntervalMs = cd.PollIntervalMs;
-                client.AutoPoll = cd.AutoPoll;
-                foreach (var m in cd.Mappings) client.Mappings.Add(new ClientMappingViewModel(m.Source, m.Target));
-            }
-
             foreach (var ld in doc.Links)
             {
                 var plugin = Catalog.Find(ld.PluginId);
@@ -770,7 +693,10 @@ public sealed class MainViewModel : ObservableObject
             _savedConfiguration = path == null ? null : ConfigurationText();
             OnPropertyChanged(nameof(Title));
             if (Devices.Count > 0) SelectedDevice = Devices[0];
-            else if (Clients.Count > 0) SelectedClient = Clients[0];
+            else if (Links.Count > 0) SelectedLink = Links[0];
+            if (_legacyClients.Count > 0 && (previousLegacy == null || previousLegacy != JsonSerializer.Serialize(_legacyClients, ProjectSerializer.Options)))
+                Views.MessageDialog.Show($"This project contains {_legacyClients.Count} legacy client session(s). They are preserved in the project but will not run.",
+                    "Client sessions removed", MessageBoxButton.OK, MessageBoxImage.Warning);
             if (path == null)
             {
                 TagDirectory.Refresh(Devices);
@@ -781,11 +707,6 @@ public sealed class MainViewModel : ObservableObject
             }
 
             foreach (var d in Devices.Where(d => d.AutoStart)) await d.StartAsync();
-            if (Clients.Any(c => c.AutoPoll))
-            {
-                TagDirectory.Refresh(Devices);
-                foreach (var c in Clients.Where(c => c.AutoPoll)) c.StartPolling();
-            }
             if (Links.Any(l => l.Link.AutoStart))
             {
                 TagDirectory.Refresh(Devices);
@@ -891,10 +812,10 @@ public sealed class MainViewModel : ObservableObject
         return true;
     }
 
-    /// <summary>The project as it is saved: every device, client, link and logic program.</summary>
+    /// <summary>The project as it is saved: devices, links, logic and inactive legacy client data.</summary>
     private ProjectDocument BuildDocument()
     {
-        var doc = new ProjectDocument();
+        var doc = new ProjectDocument { Clients = _legacyClients.ToList() };
         foreach (var d in Devices)
         {
             var dd = new DeviceDocument
@@ -918,19 +839,6 @@ public sealed class MainViewModel : ObservableObject
                 if (values.Count > 0) dd.Data[area.ShortName] = values;
             }
             doc.Devices.Add(dd);
-        }
-        foreach (var c in Clients)
-        {
-            doc.Clients.Add(new ClientDocument
-            {
-                PluginId = c.Plugin.Id,
-                Name = c.Name,
-                Settings = ProjectSerializer.ToElement(c.Settings),
-                Request = ProjectSerializer.ToElement(c.Request),
-                PollIntervalMs = c.PollIntervalMs,
-                AutoPoll = c.AutoPoll,
-                Mappings = c.Mappings.Select(m => m.ToModel()).ToList(),
-            });
         }
         doc.Links = Links.Select(l => l.Link.ToDocument()).ToList();
         doc.Logic = Logic.ToModels();
@@ -982,7 +890,7 @@ public sealed class MainViewModel : ObservableObject
     private async Task ConnectServerAsync(RemoteClient client, ServerInfoDto info)
     {
         if (_remote != null) await DisconnectServerAsync(quiet: true);
-        else if ((Devices.Count > 0 || Clients.Count > 0 || Links.Count > 0 || Logic.Programs.Count > 0) && _filePath == null &&
+        else if ((Devices.Count > 0 || _legacyClients.Count > 0 || Links.Count > 0 || Logic.Programs.Count > 0) && _filePath == null &&
                  !Confirm("Close the current project to show the server's? Unsaved changes will be lost."))
         {
             client.Dispose();
@@ -1019,7 +927,7 @@ public sealed class MainViewModel : ObservableObject
         var selectedDevice = _selectedDevice?.Name;
         var bytes = await remote.Client.DownloadProjectAsync();
         var doc = JsonSerializer.Deserialize<ProjectDocument>(bytes, ProjectSerializer.Options) ?? new ProjectDocument();
-        var state = await remote.Client.GetStateAsync(null, long.MaxValue, null, long.MaxValue);
+        var state = await remote.Client.GetStateAsync(null, long.MaxValue);
         remote.Info = await remote.Client.GetInfoAsync();
         IsLoadingProject = true;
         try { await LoadDocumentAsync(doc, null); }
@@ -1045,7 +953,6 @@ public sealed class MainViewModel : ObservableObject
         RemoteSession.Current = null;
         remote.Dispose();
         foreach (var d in Devices) d.ClearRemote();
-        foreach (var c in Clients) c.ClearRemote();
         Logic.ClearRemote();
         // Keep showing the server's project as an unsaved local copy; nothing of it runs until started here.
         _savedConfiguration = null;
@@ -1081,8 +988,7 @@ public sealed class MainViewModel : ObservableObject
         {
             await remote.PushChangesAsync();
             var device = _selectedDevice;
-            var client = _selectedClient;
-            var state = await remote.Client.GetStateAsync(device?.Name, device?.RemoteLogSeq ?? 0, client?.Name, client?.RemoteLogSeq ?? 0);
+            var state = await remote.Client.GetStateAsync(device?.Name, device?.RemoteLogSeq ?? 0);
             if (!ReferenceEquals(remote, _remote)) return;
             if (DateTime.UtcNow - remote.LastErrorAt > TimeSpan.FromSeconds(10)) remote.LastError = null; // keep a problem readable for a while
             if (state.Revision != remote.KnownRevision && !remote.HasPendingChanges)
@@ -1123,8 +1029,6 @@ public sealed class MainViewModel : ObservableObject
         }
         var devices = state.Devices.ToDictionary(d => d.Name, StringComparer.OrdinalIgnoreCase);
         foreach (var d in Devices) if (devices.TryGetValue(d.Name, out var ds)) d.ApplyRemote(ds);
-        var clients = state.Clients.ToDictionary(c => c.Name, StringComparer.OrdinalIgnoreCase);
-        foreach (var c in Clients) if (clients.TryGetValue(c.Name, out var cs)) c.ApplyRemote(cs);
         var links = state.Links.ToDictionary(l => l.Name, StringComparer.OrdinalIgnoreCase);
         foreach (var l in Links) if (links.TryGetValue(l.Name, out var ls)) l.ApplyRemote(ls);
         Logic.ApplyRemote(state.LogicRunning, state.Logic);

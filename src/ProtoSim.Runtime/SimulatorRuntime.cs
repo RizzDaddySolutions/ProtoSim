@@ -8,7 +8,8 @@ using ProtoSim.Core.Simulation;
 namespace ProtoSim.Runtime;
 
 /// <summary>
-/// A whole ProtoSim project running without a user interface: devices, clients, network links and logic.
+/// A whole ProtoSim project running without a user interface: devices, network links and logic.
+/// Legacy client definitions are preserved in the project file but are not executed.
 /// Every structural change goes through one lock, so the configuration API can be called from any thread.
 /// Changes are written back to the project file shortly after they're made, so a restart picks them up.
 /// </summary>
@@ -19,8 +20,8 @@ public sealed class SimulatorRuntime : IAsyncDisposable
     private readonly CancellationTokenSource _tickCts = new();
     private readonly Task _tickLoop;
     private volatile RuntimeDevice[] _devices = [];
-    private volatile RuntimeClient[] _clients = [];
     private volatile NetworkLink[] _links = [];
+    private List<ClientDocument> _legacyClients = [];
     private List<LogicProgram> _programs = [];
     private string? _lastSavedTagValues;
     private DateTime _dirtySinceUtc = DateTime.MaxValue;
@@ -54,7 +55,6 @@ public sealed class SimulatorRuntime : IAsyncDisposable
     public string TagValueDirectory => Path.Combine(DataDirectory, "tag-values");
 
     public IReadOnlyList<RuntimeDevice> Devices => _devices;
-    public IReadOnlyList<RuntimeClient> Clients => _clients;
     public IReadOnlyList<NetworkLink> Links => _links;
     public IReadOnlyList<LogicProgram> LogicPrograms { get { lock (_programs) return _programs.ToList(); } }
     public bool LogicAutoRun { get; set; }
@@ -93,7 +93,6 @@ public sealed class SimulatorRuntime : IAsyncDisposable
     }
 
     public RuntimeDevice? FindDevice(string name) => _devices.FirstOrDefault(d => string.Equals(d.Name, name, StringComparison.OrdinalIgnoreCase));
-    public RuntimeClient? FindClient(string name) => _clients.FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));
     public NetworkLink? FindLink(string name) => _links.FirstOrDefault(l => string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase));
 
     // ---- Project ----
@@ -115,8 +114,9 @@ public sealed class SimulatorRuntime : IAsyncDisposable
 
     /// <summary>
     /// Brings the running project in line with <paramref name="doc"/> without disturbing what didn't change: devices
-    /// whose protocol settings are the same keep running and keep their values, and only changed clients and links
-    /// restart. Used by the desktop app, which sends its whole project after each edit while connected.
+    /// whose protocol settings are the same keep running and keep their values, and only changed links restart.
+    /// Legacy client definitions are retained but not executed. Used by the desktop app, which sends its whole project
+    /// after each edit while connected.
     /// </summary>
     public Task ApplyAsync(ProjectDocument doc) => LockedAsync(async () =>
     {
@@ -171,29 +171,9 @@ public sealed class SimulatorRuntime : IAsyncDisposable
         _devices = [.. devices];
         Tags.Refresh(_devices);
 
-        // Clients and links: keep the ones whose saved form didn't change, recreate the others.
-        var clients = new List<RuntimeClient>();
-        var oldClients = _clients.ToList();
-        foreach (var cd in doc.Clients)
-        {
-            var plugin = Catalog.Find(cd.PluginId);
-            if (plugin is not { SupportsClient: true }) { missing.Add(cd.PluginId); continue; }
-            var json = ProjectSerializer.ToElement(cd).GetRawText();
-            var same = oldClients.FirstOrDefault(c => ProjectSerializer.ToElement(ClientToDocument(c)).GetRawText() == json);
-            if (same != null) { oldClients.Remove(same); clients.Add(same); continue; }
-            var previous = oldClients.FirstOrDefault(c => string.Equals(c.Name, cd.Name, StringComparison.OrdinalIgnoreCase));
-            bool wasPolling = previous?.IsPolling == true;
-            if (previous != null) { oldClients.Remove(previous); await previous.DisposeAsync(); }
-            var settings = ProjectSerializer.FromElement(cd.Settings, plugin.ClientSettingsType!) ?? plugin.CreateClientSettings();
-            var request = ProjectSerializer.FromElement(cd.Request, plugin.ClientRequestType!) ?? plugin.CreateClientRequest();
-            var client = new RuntimeClient(plugin, cd.Name, settings, request, Tags) { PollIntervalMs = cd.PollIntervalMs, AutoPoll = cd.AutoPoll };
-            client.Mappings.AddRange(cd.Mappings);
-            if (wasPolling) client.StartPolling();
-            clients.Add(client);
-        }
-        foreach (var gone in oldClients) await gone.DisposeAsync();
-        _clients = [.. clients];
+        _legacyClients = doc.Clients.Select(CloneClientDocument).ToList();
 
+        // Network links use protocol client machinery to exchange data with remote endpoints.
         var links = new List<NetworkLink>();
         var oldLinks = _links.ToList();
         foreach (var ld in doc.Links)
@@ -218,20 +198,22 @@ public sealed class SimulatorRuntime : IAsyncDisposable
         lock (_programs) _programs = doc.Logic.Select(p => p.Clone()).ToList();
         LogicAutoRun = doc.LogicAutoRun;
         if (_logic.IsRunning) _logic.Load(LogicPrograms.Select(p => p.Clone()));
-        Warnings = missing.Count > 0 ? [$"These protocols are not installed and were skipped: {string.Join(", ", missing.Distinct())}"] : [];
+        UpdateWarnings(missing);
         MarkChanged();
     });
 
-    private static ClientDocument ClientToDocument(RuntimeClient c) => new()
+    private static ClientDocument CloneClientDocument(ClientDocument client) =>
+        (ClientDocument)ProjectSerializer.FromElement(ProjectSerializer.ToElement(client), typeof(ClientDocument))!;
+
+    private void UpdateWarnings(List<string> missing)
     {
-        PluginId = c.Plugin.Id,
-        Name = c.Name,
-        Settings = ProjectSerializer.ToElement(c.Settings),
-        Request = ProjectSerializer.ToElement(c.Request),
-        PollIntervalMs = c.PollIntervalMs,
-        AutoPoll = c.AutoPoll,
-        Mappings = c.Mappings.ToList(),
-    };
+        var warnings = new List<string>();
+        if (missing.Count > 0)
+            warnings.Add($"These protocols are not installed and were skipped: {string.Join(", ", missing.Distinct())}");
+        if (_legacyClients.Count > 0)
+            warnings.Add($"This project contains {_legacyClients.Count} legacy client session(s). They are preserved but will not run.");
+        Warnings = warnings;
+    }
 
     /// <summary>Writes the running project to the project file now.</summary>
     public Task SaveAsync() => LockedAsync(SaveCoreAsync);
@@ -275,19 +257,7 @@ public sealed class SimulatorRuntime : IAsyncDisposable
         }
         _devices = [.. devices];
         Tags.Refresh(_devices);
-
-        var clients = new List<RuntimeClient>();
-        foreach (var cd in doc.Clients)
-        {
-            var plugin = Catalog.Find(cd.PluginId);
-            if (plugin is not { SupportsClient: true }) { missing.Add(cd.PluginId); continue; }
-            var settings = ProjectSerializer.FromElement(cd.Settings, plugin.ClientSettingsType!) ?? plugin.CreateClientSettings();
-            var request = ProjectSerializer.FromElement(cd.Request, plugin.ClientRequestType!) ?? plugin.CreateClientRequest();
-            var client = new RuntimeClient(plugin, cd.Name, settings, request, Tags) { PollIntervalMs = cd.PollIntervalMs, AutoPoll = cd.AutoPoll };
-            client.Mappings.AddRange(cd.Mappings);
-            clients.Add(client);
-        }
-        _clients = [.. clients];
+        _legacyClients = doc.Clients.Select(CloneClientDocument).ToList();
 
         var links = new List<NetworkLink>();
         foreach (var ld in doc.Links)
@@ -303,10 +273,9 @@ public sealed class SimulatorRuntime : IAsyncDisposable
 
         lock (_programs) _programs = doc.Logic.Select(p => p.Clone()).ToList();
         LogicAutoRun = doc.LogicAutoRun;
-        Warnings = missing.Count > 0 ? [$"These protocols are not installed and were skipped: {string.Join(", ", missing.Distinct())}"] : [];
+        UpdateWarnings(missing);
 
         foreach (var d in _devices.Where(d => d.AutoStart)) await d.StartAsync();
-        foreach (var c in _clients.Where(c => c.AutoPoll)) c.StartPolling();
         foreach (var l in _links.Where(l => l.AutoStart)) l.Start();
         if (LogicAutoRun && _programs.Count > 0) RunLogicCore();
         _dirtySinceUtc = DateTime.MaxValue;
@@ -319,10 +288,8 @@ public sealed class SimulatorRuntime : IAsyncDisposable
         _lastSavedTagValues = null;
         await _logic.StopAsync();
         foreach (var l in _links) await l.StopAsync();
-        foreach (var c in _clients) await c.DisposeAsync();
         foreach (var d in _devices) await d.DisposeAsync();
         _links = [];
-        _clients = [];
         _devices = [];
         lock (_programs) _programs = [];
         Tags.Refresh(_devices);
@@ -355,7 +322,7 @@ public sealed class SimulatorRuntime : IAsyncDisposable
             }
             doc.Devices.Add(dd);
         }
-        foreach (var c in _clients) doc.Clients.Add(ClientToDocument(c));
+        doc.Clients = _legacyClients.Select(CloneClientDocument).ToList();
         doc.Links = _links.Select(l => l.ToDocument()).ToList();
         doc.Logic = LogicPrograms.Select(p => p.Clone()).ToList();
         doc.LogicAutoRun = LogicAutoRun;
@@ -447,7 +414,6 @@ public sealed class SimulatorRuntime : IAsyncDisposable
             while (await timer.WaitForNextTickAsync(ct))
             {
                 foreach (var d in _devices) d.Tick();
-                foreach (var c in _clients) c.Tick();
                 if (!await _gate.WaitAsync(0, ct)) continue; // a configuration change is in progress; try next tick
                 try
                 {
@@ -482,7 +448,6 @@ public sealed class SimulatorRuntime : IAsyncDisposable
             await _logic.StopAsync();
             _logic.Dispose();
             foreach (var l in _links) await l.StopAsync();
-            foreach (var c in _clients) await c.DisposeAsync();
             foreach (var d in _devices) await d.DisposeAsync();
             Engine.Dispose();
         }

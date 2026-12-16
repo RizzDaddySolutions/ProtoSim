@@ -145,8 +145,8 @@ public sealed class RemoteClient : IDisposable
         return doc.RootElement.TryGetProperty("revision", out var r) ? r.GetInt64() : 0;
     }
 
-    public Task<RuntimeStateDto> GetStateAsync(string? device, long after, string? client, long clientAfter, CancellationToken ct = default) =>
-        GetAsync<RuntimeStateDto>($"api/state?device={E(device ?? "")}&after={after}&client={E(client ?? "")}&clientAfter={clientAfter}", ct);
+    public Task<RuntimeStateDto> GetStateAsync(string? device, long after, CancellationToken ct = default) =>
+        GetAsync<RuntimeStateDto>($"api/state?device={E(device ?? "")}&after={after}", ct);
 
     public Task DropConnectionAsync(string device, long id) => SendAsync(HttpMethod.Post, $"api/devices/{E(device)}/connections/{id}/drop");
     public Task ResetStatisticsAsync(string device) => SendAsync(HttpMethod.Post, $"api/devices/{E(device)}/statistics/reset");
@@ -154,8 +154,6 @@ public sealed class RemoteClient : IDisposable
         GetAsync<AreaValuesDto>($"api/devices/{E(device)}/areas/{E(area)}?start={start}&count={count}", ct);
     public Task WriteAreaAsync(string device, string area, int start, ushort[] values) =>
         SendAsync(HttpMethod.Put, $"api/devices/{E(device)}/areas/{E(area)}", new AreaValuesDto { Start = start, Values = values });
-    public async Task<ClientResultDto> ExecuteClientAsync(string name) => (await SendJsonAsync<ClientResultDto>(HttpMethod.Post, $"api/clients/{E(name)}/execute", null))!;
-
     public Task SaveProjectAsync() => SendAsync(HttpMethod.Post, "api/project/save");
 
     public Task<List<DeviceDto>> GetDevicesAsync(CancellationToken ct = default) => GetAsync<List<DeviceDto>>("api/devices", ct);
@@ -178,9 +176,6 @@ public sealed class RemoteClient : IDisposable
     public async Task<TagDto> WriteValueAsync(string device, string tag, string value) =>
         (await SendJsonAsync<TagDto>(HttpMethod.Put, $"api/devices/{E(device)}/tags/{E(tag)}/value", new TagValueDto { Value = value }))!;
 
-    public Task<List<ClientDto>> GetClientsAsync(CancellationToken ct = default) => GetAsync<List<ClientDto>>("api/clients", ct);
-    public Task StartClientAsync(string name) => SendAsync(HttpMethod.Post, $"api/clients/{E(name)}/start");
-    public Task StopClientAsync(string name) => SendAsync(HttpMethod.Post, $"api/clients/{E(name)}/stop");
     public Task<List<LinkDto>> GetLinksAsync(CancellationToken ct = default) => GetAsync<List<LinkDto>>("api/links", ct);
     public Task StartLinkAsync(string name) => SendAsync(HttpMethod.Post, $"api/links/{E(name)}/start");
     public Task StopLinkAsync(string name) => SendAsync(HttpMethod.Post, $"api/links/{E(name)}/stop");

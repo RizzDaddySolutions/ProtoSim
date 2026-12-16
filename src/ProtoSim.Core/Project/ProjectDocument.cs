@@ -12,7 +12,7 @@ public sealed class ProjectDocument
     public int Version { get; set; } = 1;
     public List<DeviceDocument> Devices { get; set; } = [];
 
-    /// <summary>Client sessions that talk to external servers and devices.</summary>
+    /// <summary>Legacy client sessions retained for project compatibility; they are not executed.</summary>
     public List<ClientDocument> Clients { get; set; } = [];
 
     /// <summary>Network links that feed project tags from other simulators, here or on other computers.</summary>

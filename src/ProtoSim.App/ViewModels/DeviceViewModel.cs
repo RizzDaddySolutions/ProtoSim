@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
+using Avalonia.Collections;
 using Avalonia.Threading;
 using ProtoSim.App.Platform;
 using ProtoSim.App.Mvvm;
@@ -136,7 +137,12 @@ public sealed class DeviceViewModel : ObservableObject
             if (RemoteSession.Current is { } remote) remote.Fire(r => r.ResetStatisticsAsync(Name));
             else Statistics.Reset();
         });
-        Tags.CollectionChanged += (_, _) => _tagSnapshot = Tags.Select(t => t.Tag).ToArray();
+        FilteredTags = new DataGridCollectionView(Tags) { Filter = item => item is TagViewModel tag && MatchesTagFilter(tag) };
+        Tags.CollectionChanged += (_, _) =>
+        {
+            _tagSnapshot = Tags.Select(t => t.Tag).ToArray();
+            NotifyTagSelectionState();
+        };
         StartRecordingCommand = new RelayCommand(StartRecording, () => _recorder == null && Tags.Count > 0);
         StopRecordingCommand = new AsyncRelayCommand(StopRecordingAsync, () => _recorder != null);
         // Replaying writes values here, not on a server, so it's only offered for local projects.
@@ -487,7 +493,65 @@ public sealed class DeviceViewModel : ObservableObject
     public int SelectedTabIndex { get => _selectedTabIndex; set => SetProperty(ref _selectedTabIndex, value); }
     private int _selectedTabIndex;
     public ObservableCollection<TagViewModel> Tags { get; } = [];
+    public DataGridCollectionView FilteredTags { get; }
     public ObservableCollection<ConnectionViewModel> Connections { get; } = [];
+
+    private string _tagFilter = string.Empty;
+    private bool _changingTags;
+
+    public string TagFilter
+    {
+        get => _tagFilter;
+        set
+        {
+            if (!SetProperty(ref _tagFilter, value ?? string.Empty)) return;
+            FilteredTags.Refresh();
+            NotifyTagSelectionState();
+        }
+    }
+
+    private bool MatchesTagFilter(TagViewModel row)
+    {
+        var filter = _tagFilter.Trim();
+        return filter.Length == 0 || row.Tag.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)
+            || row.Tag.Address.Contains(filter, StringComparison.OrdinalIgnoreCase)
+            || row.Tag.Description.Contains(filter, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private IEnumerable<TagViewModel> VisibleTags => Tags.Where(MatchesTagFilter);
+    public bool HasVisibleTags => VisibleTags.Any();
+    public bool? AllVisibleWritable => AggregateVisible(t => t.Tag.Writable);
+    public bool? AllVisibleSimulated => AggregateVisible(t => t.Tag.Simulation.Enabled);
+
+    private bool? AggregateVisible(Func<TagViewModel, bool> select)
+    {
+        var values = VisibleTags.Select(select).Distinct().Take(2).ToArray();
+        return values.Length == 1 ? values[0] : null;
+    }
+
+    public void SetVisibleWritable(bool value) => SetVisibleTags(t => t.Tag.Writable = value);
+    public void SetVisibleSimulated(bool value) => SetVisibleTags(t => t.Tag.Simulation.Enabled = value);
+
+    private void SetVisibleTags(Action<TagViewModel> update)
+    {
+        _changingTags = true;
+        try { foreach (var tag in VisibleTags.ToArray()) update(tag); }
+        finally { _changingTags = false; NotifyTagSelectionState(); }
+    }
+
+    private void TagGridMetadataChanged(object? sender, EventArgs e)
+    {
+        if (_changingTags) return;
+        if (_tagFilter.Trim().Length != 0) FilteredTags.Refresh();
+        NotifyTagSelectionState();
+    }
+
+    private void NotifyTagSelectionState()
+    {
+        OnPropertyChanged(nameof(HasVisibleTags));
+        OnPropertyChanged(nameof(AllVisibleWritable));
+        OnPropertyChanged(nameof(AllVisibleSimulated));
+    }
 
     public ICommand StartCommand { get; }
     public ICommand StopCommand { get; }
@@ -722,6 +786,7 @@ public sealed class DeviceViewModel : ObservableObject
     {
         var vm = new TagViewModel(tag, DataModel);
         vm.RemoteWrite = value => RemoteSession.Current?.Fire(c => c.WriteValueAsync(Name, tag.Name, value));
+        vm.GridMetadataChanged += TagGridMetadataChanged;
         Tags.Add(vm);
         _engine.Add(tag);
         return vm;
@@ -755,6 +820,7 @@ public sealed class DeviceViewModel : ObservableObject
     {
         if (vm == null) return;
         _engine.Remove(vm.Tag);
+        vm.GridMetadataChanged -= TagGridMetadataChanged;
         vm.Detach();
         Tags.Remove(vm);
         if (ReferenceEquals(SelectedTag, vm)) SelectedTag = null;
