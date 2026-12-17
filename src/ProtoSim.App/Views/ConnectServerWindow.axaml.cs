@@ -24,10 +24,15 @@ public partial class ConnectServerWindow : Window
     /// <summary>Set when a saved server has no usable token (missing or refused), so the token box is shown for it.</summary>
     private bool _askToken;
 
-    public ConnectServerWindow()
+    public ConnectServerWindow() : this(null) { }
+
+    /// <param name="selectAddress">Saved server to select (default: the most recent one).</param>
+    /// <param name="message">Shown under the list when the window opens, e.g. why a quick connect failed.</param>
+    public ConnectServerWindow(string? selectAddress, string? message = null)
     {
         InitializeComponent();
-        LoadServers(selectAddress: _store.MostRecent?.Address);
+        LoadServers(selectAddress: selectAddress ?? _store.MostRecent?.Address);
+        if (!string.IsNullOrEmpty(message)) Show(message);
         ServerCombo.SelectionChanged += (_, _) =>
         {
             _askToken = false;
