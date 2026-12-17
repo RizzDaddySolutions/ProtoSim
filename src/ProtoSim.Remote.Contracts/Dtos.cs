@@ -25,6 +25,8 @@ public sealed class ServerInfoDto
     public bool LogicRunning { get; set; }
     public bool LogicAutoRun { get; set; }
     public int LogicPrograms { get; set; }
+    public int LogicInstances { get; set; }
+    public int LogicScanMs { get; set; }
     public int Devices { get; set; }
     public int DevicesRunning { get; set; }
     public int Links { get; set; }
@@ -262,9 +264,36 @@ public sealed class RuntimeStateDto
     public long Revision { get; set; }
     public List<DeviceStateDto> Devices { get; set; } = [];
     public List<LinkStateDto> Links { get; set; } = [];
-    /// <summary>Live values of every enabled logic program while logic runs, by program id.</summary>
+    /// <summary>Live values of every enabled logic program instance while logic runs, by instance id.</summary>
     public Dictionary<string, ProgramStateDto> Logic { get; set; } = [];
+    /// <summary>The logic engine's scan cycle; null from servers that predate the fixed scan rate.</summary>
+    public LogicStatsDto? LogicStats { get; set; }
     public IReadOnlyList<string> Warnings { get; set; } = [];
+}
+
+/// <summary>How the logic engine's fixed-rate scan cycle is keeping up.</summary>
+public sealed class LogicStatsDto
+{
+    public bool Running { get; set; }
+    public int ScanMs { get; set; }
+    public long Cycles { get; set; }
+    public long Overruns { get; set; }
+    public double LastCycleMs { get; set; }
+    public double MaxCycleMs { get; set; }
+}
+
+public sealed class LogicScanRateDto
+{
+    public int ScanMs { get; set; }
+}
+
+public sealed class LogicImportResultDto
+{
+    public int ProgramsAdded { get; set; }
+    public int ProgramsReplaced { get; set; }
+    public int InstancesAdded { get; set; }
+    public int InstancesUpdated { get; set; }
+    public List<string> Warnings { get; set; } = [];
 }
 
 public sealed class AreaValuesDto

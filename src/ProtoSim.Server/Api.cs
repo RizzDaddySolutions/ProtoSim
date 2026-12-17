@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
+using ProtoSim.Core.Logic;
 using ProtoSim.Core.Project;
 using ProtoSim.Core.Simulation;
 using ProtoSim.Remote.Contracts;
@@ -61,6 +62,8 @@ internal static class Api
             LogicRunning = rt.LogicRunning,
             LogicAutoRun = rt.LogicAutoRun,
             LogicPrograms = rt.LogicPrograms.Count,
+            LogicInstances = rt.LogicInstances.Count,
+            LogicScanMs = rt.LogicScanMs,
             Devices = rt.Devices.Count,
             DevicesRunning = rt.Devices.Count(d => d.IsRunning),
             Links = rt.Links.Count,
@@ -338,5 +341,61 @@ internal static class Api
 
         api.MapPost("/logic/run", async () => { await rt.RunLogicAsync(); return Results.NoContent(); });
         api.MapPost("/logic/stop", async () => { await rt.StopLogicAsync(); return Results.NoContent(); });
+
+        api.MapGet("/logic/stats", () =>
+        {
+            var s = rt.LogicStatistics;
+            return Ok(new LogicStatsDto { Running = rt.LogicRunning, ScanMs = s.ScanMs, Cycles = s.Cycles, Overruns = s.Overruns, LastCycleMs = s.LastCycleMs, MaxCycleMs = s.MaxCycleMs });
+        });
+
+        api.MapPut("/logic/scan-rate", (LogicScanRateDto body) => Change(rt, async () =>
+        {
+            if (body.ScanMs < LogicSetup.MinScanMs || body.ScanMs > LogicSetup.MaxScanMs)
+                return Problem($"scanMs must be between {LogicSetup.MinScanMs} and {LogicSetup.MaxScanMs}.");
+            await rt.SetLogicScanMsAsync(body.ScanMs);
+            return Results.NoContent();
+        }));
+
+        // Programs and instances as files: ?format=json (default, programs and instances),
+        // csv (programs) or instances-csv (instances). ?program=name limits the export to one program.
+        api.MapGet("/logic/export", (string? format, string? program) =>
+        {
+            var programs = rt.LogicPrograms.Where(p => program == null || string.Equals(p.Name, program, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (program != null && programs.Count == 0) return NotFound($"logic program '{program}'");
+            var instances = rt.LogicInstances;
+            var bytes = (format ?? "json").ToLowerInvariant() switch
+            {
+                "json" => System.Text.Encoding.UTF8.GetBytes(LogicExchange.ToJson(LogicExchange.Package(programs, instances))),
+                "csv" => System.Text.Encoding.UTF8.GetBytes(LogicExchange.ToProgramCsv(programs)),
+                "instances-csv" => System.Text.Encoding.UTF8.GetBytes(LogicExchange.ToInstanceCsv(programs, instances)),
+                _ => null,
+            };
+            if (bytes == null) return Problem("format must be json, csv or instances-csv.");
+            bool json = (format ?? "json").Equals("json", StringComparison.OrdinalIgnoreCase);
+            return Results.File(bytes, json ? "application/json" : "text/csv", json ? "logic.json" : format!.ToLowerInvariant() == "csv" ? "logic-programs.csv" : "logic-instances.csv");
+        });
+
+        // The body is a logic JSON file or either CSV layout, told apart by its content.
+        api.MapPost("/logic/import", async (HttpRequest request) =>
+        {
+            using var reader = new StreamReader(request.Body);
+            var text = await reader.ReadToEndAsync();
+            LogicPackage package;
+            try
+            {
+                var trimmed = text.TrimStart('\uFEFF', ' ', '\t', '\r', '\n');
+                package = trimmed.StartsWith('{') || trimmed.StartsWith('[') ? LogicExchange.FromJson(text) : LogicExchange.FromCsv(text);
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidDataException or FormatException)
+            {
+                return Problem($"That isn't a logic file: {ex.Message}");
+            }
+            var result = await rt.ImportLogicAsync(package);
+            return Ok(new LogicImportResultDto
+            {
+                ProgramsAdded = result.ProgramsAdded, ProgramsReplaced = result.ProgramsReplaced,
+                InstancesAdded = result.InstancesAdded, InstancesUpdated = result.InstancesUpdated, Warnings = result.Warnings.ToList(),
+            });
+        });
     }
 }

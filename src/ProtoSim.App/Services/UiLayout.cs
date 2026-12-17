@@ -83,6 +83,9 @@ public sealed class UiLayout
     /// <summary>Width of the logic designer's panel column.</summary>
     public double LogicPanelWidth { get; set; } = 250;
 
+    /// <summary>Height of the logic designer's Instances/Parameters panel under the canvas.</summary>
+    public double LogicBottomPanelHeight { get; set; } = 220;
+
     /// <summary>True when the designer opens in its own window instead of inside the main window.</summary>
     public bool LogicUndocked { get; set; }
 

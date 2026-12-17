@@ -7,7 +7,7 @@ using ProtoSim.Core.Simulation;
 namespace ProtoSim.Core.Project;
 
 /// <summary>On-disk project format (.psim, JSON).</summary>
-public sealed class ProjectDocument
+public sealed class ProjectDocument : IJsonOnDeserialized
 {
     public int Version { get; set; } = 1;
     public List<DeviceDocument> Devices { get; set; } = [];
@@ -18,11 +18,36 @@ public sealed class ProjectDocument
     /// <summary>Network links that feed project tags from other simulators, here or on other computers.</summary>
     public List<Network.LinkDocument> Links { get; set; } = [];
 
-    /// <summary>Function block programs that wire tags across devices.</summary>
+    /// <summary>Function block programs that wire tags across devices. They run through <see cref="LogicInstances"/>.</summary>
     public List<Logic.LogicProgram> Logic { get; set; } = [];
+
+    private List<Logic.LogicInstance>? _logicInstances;
+    private int? _logicScanMs;
+
+    /// <summary>The running copies of <see cref="Logic"/> programs, each with its own parameter values (tags).</summary>
+    public List<Logic.LogicInstance> LogicInstances
+    {
+        get => _logicInstances ??= [];
+        set => _logicInstances = value;
+    }
+
+    /// <summary>The logic engine's fixed scan interval in milliseconds.</summary>
+    public int LogicScanMs
+    {
+        get => _logicScanMs ?? ProtoSim.Core.Logic.LogicSetup.DefaultScanMs;
+        set => _logicScanMs = value;
+    }
 
     /// <summary>Start the logic engine when the project opens.</summary>
     public bool LogicAutoRun { get; set; }
+
+    /// <summary>Files from before program instances: every program gets one instance, and the engine its fastest scan rate.</summary>
+    void IJsonOnDeserialized.OnDeserialized()
+    {
+        var (instances, scanMs) = ProtoSim.Core.Logic.LogicSetup.Migrate(Logic, _logicInstances, _logicScanMs);
+        _logicInstances = instances;
+        _logicScanMs = scanMs;
+    }
 }
 
 public sealed class DeviceDocument

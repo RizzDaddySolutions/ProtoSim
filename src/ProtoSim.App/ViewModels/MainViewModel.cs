@@ -110,7 +110,7 @@ public sealed partial class MainViewModel : ObservableObject
     public ICommand ToggleLogicDockCommand { get; }
 
     public string LogicSummary =>
-        $"{Logic.Programs.Count} program{(Logic.Programs.Count == 1 ? "" : "s")} · {(Logic.IsRunning ? "running" : "stopped")}";
+        $"{Logic.Programs.Count} program{(Logic.Programs.Count == 1 ? "" : "s")} · {Logic.InstanceCount} instance{(Logic.InstanceCount == 1 ? "" : "s")} · {(Logic.IsRunning ? "running" : "stopped")}";
 
     public bool IsLogicSelected => ReferenceEquals(_selected, Logic);
     public ObservableCollection<DeviceViewModel> Devices { get; } = [];
@@ -693,7 +693,7 @@ public sealed partial class MainViewModel : ObservableObject
                 Links.Add(new LinkViewModel(link, TagDirectory));
             }
 
-            Logic.Load(doc.Logic, doc.LogicAutoRun);
+            Logic.Load(doc.Logic, doc.LogicInstances, doc.LogicScanMs, doc.LogicAutoRun);
 
             _filePath = path;
             _savedConfiguration = path == null ? null : ConfigurationText();
@@ -718,7 +718,7 @@ public sealed partial class MainViewModel : ObservableObject
                 TagDirectory.Refresh(Devices);
                 foreach (var l in Links.Where(l => l.Link.AutoStart)) l.Start();
             }
-            if (Logic.AutoRun && Logic.Programs.Count > 0)
+            if (Logic.AutoRun && Logic.Programs.Any(p => p.Instances.Count > 0))
             {
                 Logic.Refresh(Devices, false);
                 Logic.Run();
@@ -849,6 +849,8 @@ public sealed partial class MainViewModel : ObservableObject
         }
         doc.Links = Links.Select(l => l.Link.ToDocument()).ToList();
         doc.Logic = Logic.ToModels();
+        doc.LogicInstances = Logic.InstanceModels();
+        doc.LogicScanMs = Logic.ScanMs;
         doc.LogicAutoRun = Logic.AutoRun;
         return doc;
     }
@@ -1043,7 +1045,7 @@ public sealed partial class MainViewModel : ObservableObject
         foreach (var d in Devices) if (devices.TryGetValue(d.Name, out var ds)) d.ApplyRemote(ds);
         var links = state.Links.ToDictionary(l => l.Name, StringComparer.OrdinalIgnoreCase);
         foreach (var l in Links) if (links.TryGetValue(l.Name, out var ls)) l.ApplyRemote(ls);
-        Logic.ApplyRemote(state.LogicRunning, state.Logic);
+        Logic.ApplyRemote(state.LogicRunning, state.Logic, state.LogicStats);
     }
 
     // ---- Network ----

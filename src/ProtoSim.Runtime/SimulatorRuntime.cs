@@ -23,6 +23,7 @@ public sealed class SimulatorRuntime : IAsyncDisposable
     private volatile NetworkLink[] _links = [];
     private List<ClientDocument> _legacyClients = [];
     private List<LogicProgram> _programs = [];
+    private List<LogicInstance> _instances = [];
     private string? _lastSavedTagValues;
     private DateTime _dirtySinceUtc = DateTime.MaxValue;
     private int _valueFlushTicks;
@@ -56,7 +57,19 @@ public sealed class SimulatorRuntime : IAsyncDisposable
 
     public IReadOnlyList<RuntimeDevice> Devices => _devices;
     public IReadOnlyList<NetworkLink> Links => _links;
-    public IReadOnlyList<LogicProgram> LogicPrograms { get { lock (_programs) return _programs.ToList(); } }
+    public IReadOnlyList<LogicProgram> LogicPrograms { get { lock (_gateLogic) return _programs.ToList(); } }
+
+    /// <summary>The running copies of the programs, each with its own tags.</summary>
+    public IReadOnlyList<LogicInstance> LogicInstances { get { lock (_gateLogic) return _instances.ToList(); } }
+
+    /// <summary>The logic engine's fixed scan interval in milliseconds.</summary>
+    public int LogicScanMs
+    {
+        get => _logic.ScanMs;
+        set => _logic.ScanMs = value;
+    }
+
+    private readonly object _gateLogic = new();
     public bool LogicAutoRun { get; set; }
     public bool LogicRunning => _logic.IsRunning;
 
@@ -197,9 +210,8 @@ public sealed class SimulatorRuntime : IAsyncDisposable
         foreach (var gone in oldLinks) await gone.StopAsync();
         _links = [.. links];
 
-        lock (_programs) _programs = doc.Logic.Select(p => p.Clone()).ToList();
-        LogicAutoRun = doc.LogicAutoRun;
-        if (_logic.IsRunning) _logic.Load(LogicPrograms.Select(p => p.Clone()));
+        SetLogic(doc);
+        if (_logic.IsRunning) LoadLogicEngine();
         UpdateWarnings(missing);
         MarkChanged();
     });
@@ -273,13 +285,12 @@ public sealed class SimulatorRuntime : IAsyncDisposable
         }
         _links = [.. links];
 
-        lock (_programs) _programs = doc.Logic.Select(p => p.Clone()).ToList();
-        LogicAutoRun = doc.LogicAutoRun;
+        SetLogic(doc);
         UpdateWarnings(missing);
 
         foreach (var d in _devices.Where(d => d.AutoStart)) await d.StartAsync();
         foreach (var l in _links.Where(l => l.AutoStart)) l.Start();
-        if (LogicAutoRun && _programs.Count > 0) RunLogicCore();
+        if (LogicAutoRun && LogicInstances.Count > 0) RunLogicCore();
         _dirtySinceUtc = DateTime.MaxValue;
         Interlocked.Increment(ref _revision);
     }
@@ -293,7 +304,11 @@ public sealed class SimulatorRuntime : IAsyncDisposable
         foreach (var d in _devices) await d.DisposeAsync();
         _links = [];
         _devices = [];
-        lock (_programs) _programs = [];
+        lock (_gateLogic)
+        {
+            _programs = [];
+            _instances = [];
+        }
         Tags.Refresh(_devices);
     }
 
@@ -328,6 +343,8 @@ public sealed class SimulatorRuntime : IAsyncDisposable
         doc.Clients = _legacyClients.Select(CloneClientDocument).ToList();
         doc.Links = _links.Select(l => l.ToDocument()).ToList();
         doc.Logic = LogicPrograms.Select(p => p.Clone()).ToList();
+        doc.LogicInstances = LogicInstances.Select(i => i.Clone()).ToList();
+        doc.LogicScanMs = LogicScanMs;
         doc.LogicAutoRun = LogicAutoRun;
         return doc;
     }
@@ -379,13 +396,49 @@ public sealed class SimulatorRuntime : IAsyncDisposable
     {
         if (_logic.IsRunning) return;
         Tags.Refresh(_devices);
-        _logic.Load(LogicPrograms.Select(p => p.Clone()));
+        LoadLogicEngine();
         _logic.Start();
     }
 
+    private void SetLogic(ProjectDocument doc)
+    {
+        lock (_gateLogic)
+        {
+            _programs = doc.Logic.Select(p => p.Clone()).ToList();
+            _instances = doc.LogicInstances.Select(i => i.Clone()).ToList();
+        }
+        LogicScanMs = doc.LogicScanMs;
+        LogicAutoRun = doc.LogicAutoRun;
+    }
+
+    private void LoadLogicEngine() =>
+        _logic.Load(LogicPrograms.Select(p => p.Clone()), LogicInstances.Select(i => i.Clone()));
+
+    /// <summary>Adds imported programs and instances (see <see cref="LogicExchange.Merge"/>); a running engine picks them up.</summary>
+    public Task<LogicImportResult> ImportLogicAsync(LogicPackage package) => Locked(() =>
+    {
+        LogicImportResult result;
+        lock (_gateLogic) result = LogicExchange.Merge(_programs, _instances, package);
+        if (_logic.IsRunning) LoadLogicEngine();
+        MarkChanged();
+        return result;
+    });
+
+    /// <summary>Changes the logic engine's fixed scan interval.</summary>
+    public Task SetLogicScanMsAsync(int scanMs) => Locked(() =>
+    {
+        LogicScanMs = scanMs;
+        MarkChanged();
+        return true;
+    });
+
+    /// <summary>How the logic scan cycle is keeping up.</summary>
+    public EngineStatistics LogicStatistics => _logic.Statistics;
+
     public Task StopLogicAsync() => LockedAsync(() => _logic.StopAsync());
 
-    public ProgramSnapshot? LogicSnapshot(string programId) => _logic.Snapshot(programId);
+    /// <summary>Live values of one program instance while logic runs.</summary>
+    public ProgramSnapshot? LogicSnapshot(string instanceId) => _logic.Snapshot(instanceId);
 
     // ---- Held values (see TagValueCache) ----
 

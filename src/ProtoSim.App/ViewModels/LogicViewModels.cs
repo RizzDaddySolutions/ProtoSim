@@ -69,7 +69,7 @@ public sealed class PaletteGroupViewModel(string name, IReadOnlyList<PaletteItem
     public IReadOnlyList<PaletteItemViewModel> Items { get; } = items;
 }
 
-/// <summary>The Logic page: programs, the palette, and the engine that runs them.</summary>
+/// <summary>The Logic page: programs (templates), their instances, the palette, and the engine that runs them.</summary>
 public sealed class LogicViewModel : ObservableObject
 {
     private readonly ProjectTagDirectory _directory;
@@ -80,11 +80,12 @@ public sealed class LogicViewModel : ObservableObject
     private bool _autoRun;
     private string _tagFilter = string.Empty;
     private IReadOnlyList<PaletteItemViewModel> _tagItems = [];
+    private int _scanMs = LogicSetup.DefaultScanMs;
 
     public LogicViewModel(ProjectTagDirectory directory)
     {
         _directory = directory;
-        _engine = new LogicEngine(directory);
+        _engine = new LogicEngine(directory) { ScanMs = _scanMs };
         _reload = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background, (_, _) => ReloadEngine());
 
         Palette = BlockLibrary.Categories
@@ -92,11 +93,20 @@ public sealed class LogicViewModel : ObservableObject
                 .Select(d => new PaletteItemViewModel(d.DisplayName, d.Description, d)).ToList()))
             .ToList();
 
-        AddProgramCommand = new RelayCommand(() => SelectedProgram = AddProgram(new LogicProgram { Name = UniqueName() }));
+        AddProgramCommand = new RelayCommand(AddNewProgram);
         RemoveProgramCommand = new RelayCommand(RemoveProgram, () => SelectedProgram != null);
+        DuplicateProgramCommand = new RelayCommand(DuplicateProgram, () => SelectedProgram != null);
         RunCommand = new RelayCommand(Run, () => !IsRunning);
         StopCommand = new AsyncRelayCommand(StopAsync, () => IsRunning);
         DeleteSelectionCommand = new RelayCommand(() => SelectedProgram?.DeleteSelection(), () => SelectedProgram?.Selected != null);
+        AddParameterCommand = new RelayCommand(() => SelectedProgram?.AddParameter(), () => SelectedProgram != null);
+        RemoveParameterCommand = new RelayCommand(p => SelectedProgram?.RemoveParameter(p as ParameterViewModel), p => p is ParameterViewModel);
+        AddInstanceCommand = new RelayCommand(() => SelectedProgram?.AddInstance(), () => SelectedProgram != null);
+        RemoveInstanceCommand = new RelayCommand(p => SelectedProgram?.RemoveInstance(p as InstanceViewModel), p => p is InstanceViewModel);
+        ImportCommand = new RelayCommand(Import);
+        ExportProgramCommand = new RelayCommand(p => ExportProgram(p as string), _ => SelectedProgram != null);
+        ExportAllCommand = new RelayCommand(ExportAll, () => Programs.Count > 0);
+        ExportInstancesCommand = new RelayCommand(p => ExportInstances(p as string == "all"), _ => Programs.Count > 0);
     }
 
     public ObservableCollection<ProgramViewModel> Programs { get; } = [];
@@ -104,9 +114,20 @@ public sealed class LogicViewModel : ObservableObject
 
     public ICommand AddProgramCommand { get; }
     public ICommand RemoveProgramCommand { get; }
+    public ICommand DuplicateProgramCommand { get; }
     public ICommand RunCommand { get; }
     public ICommand StopCommand { get; }
     public ICommand DeleteSelectionCommand { get; }
+    public ICommand AddParameterCommand { get; }
+    public ICommand RemoveParameterCommand { get; }
+    public ICommand AddInstanceCommand { get; }
+    public ICommand RemoveInstanceCommand { get; }
+    public ICommand ImportCommand { get; }
+    public ICommand ExportProgramCommand { get; }
+    public ICommand ExportAllCommand { get; }
+    public ICommand ExportInstancesCommand { get; }
+
+    public IReadOnlyList<LogicParameterKind> ParameterKinds { get; } = Enum.GetValues<LogicParameterKind>();
 
     private bool _isUndocked;
 
@@ -126,7 +147,7 @@ public sealed class LogicViewModel : ObservableObject
     }
 
     public string DockLabel => IsUndocked ? "Dock in main window" : "Undock";
-    public string DockIcon => IsUndocked ? "" : "";
+    public string DockIcon => IsUndocked ? "" : "";
 
     public ProgramViewModel? SelectedProgram
     {
@@ -137,20 +158,36 @@ public sealed class LogicViewModel : ObservableObject
         }
     }
 
+    public int InstanceCount => Programs.Sum(p => p.Instances.Count);
+
+    /// <summary>The engine's fixed scan interval in milliseconds; every instance runs once per scan.</summary>
+    public int ScanMs
+    {
+        get => _scanMs;
+        set
+        {
+            int v = LogicSetup.ClampScanMs(value);
+            if (!SetProperty(ref _scanMs, v)) return;
+            _engine.ScanMs = v;
+        }
+    }
+
     public bool IsRunning => RemoteSession.Current != null ? _remoteRunning : _engine.IsRunning;
 
     // While connected to a server, the programs run there; these mirror its state.
     private bool _remoteRunning;
     private Dictionary<string, ProgramSnapshot> _remoteSnapshots = [];
+    private LogicStatsDto? _remoteStats;
 
-    private ProgramSnapshot? Snapshot(string programId) =>
-        RemoteSession.Current != null ? _remoteSnapshots.GetValueOrDefault(programId) : _engine.Snapshot(programId);
+    private ProgramSnapshot? Snapshot(string instanceId) =>
+        RemoteSession.Current != null ? _remoteSnapshots.GetValueOrDefault(instanceId) : _engine.Snapshot(instanceId);
 
     /// <summary>Shows whether logic runs on the server, and its live values.</summary>
-    public void ApplyRemote(bool running, Dictionary<string, ProgramStateDto> programs)
+    public void ApplyRemote(bool running, Dictionary<string, ProgramStateDto> instances, LogicStatsDto? stats)
     {
-        _remoteSnapshots = programs.ToDictionary(p => p.Key, p => new ProgramSnapshot(p.Value.Scans, p.Value.LastScanMs,
+        _remoteSnapshots = instances.ToDictionary(p => p.Key, p => new ProgramSnapshot(p.Value.Scans, p.Value.LastScanMs,
             p.Value.Blocks.ToDictionary(b => b.Key, b => new BlockSnapshot(b.Value.Inputs, b.Value.Outputs, b.Value.Error)), p.Value.Problems));
+        _remoteStats = stats;
         if (running == _remoteRunning) return;
         _remoteRunning = running;
         OnPropertyChanged(nameof(IsRunning));
@@ -166,10 +203,12 @@ public sealed class LogicViewModel : ObservableObject
     public void ClearRemote()
     {
         _remoteSnapshots = [];
+        _remoteStats = null;
         _remoteRunning = false;
         OnPropertyChanged(nameof(IsRunning));
         Status = "Stopped";
     }
+
     public string Status { get => _status; private set => SetProperty(ref _status, value); }
 
     /// <summary>Start the logic automatically when the project opens.</summary>
@@ -195,36 +234,62 @@ public sealed class LogicViewModel : ObservableObject
             .ToList();
     }
 
-    private string UniqueName()
+    private string UniqueName(string baseName = "Program")
     {
         var used = Programs.Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        for (int i = 1; ; i++) if (!used.Contains($"Program {i}")) return $"Program {i}";
+        for (int i = 1; ; i++) if (!used.Contains($"{baseName} {i}")) return $"{baseName} {i}";
     }
 
-    public ProgramViewModel AddProgram(LogicProgram model)
+    private void AddNewProgram()
     {
-        var p = new ProgramViewModel(model, this);
-        p.Changed += () => { if (IsRunning) { _reload.Stop(); _reload.Start(); } };
+        var program = new LogicProgram { Name = UniqueName() };
+        // A new program runs straight away through one instance; add parameters and more instances to reuse it.
+        SelectedProgram = AddProgram(program, [new LogicInstance { Name = program.Name, ProgramId = program.Id }]);
+    }
+
+    private void DuplicateProgram()
+    {
+        if (SelectedProgram is not { } source) return;
+        var copy = source.ToModel().Clone();
+        copy.Id = LogicBlock.NewId();
+        copy.Name = UniqueName(source.Name);
+        SelectedProgram = AddProgram(copy, []);
+    }
+
+    public ProgramViewModel AddProgram(LogicProgram model, IEnumerable<LogicInstance> instances)
+    {
+        var p = new ProgramViewModel(model, instances, this);
+        p.Changed += OnProgramChanged;
         Programs.Add(p);
         SelectedProgram ??= p;
-        if (IsRunning) ReloadEngine();
+        OnProgramChanged();
         return p;
+    }
+
+    private void OnProgramChanged()
+    {
+        OnPropertyChanged(nameof(InstanceCount));
+        if (!IsRunning) return;
+        _reload.Stop();
+        _reload.Start();
     }
 
     private void RemoveProgram()
     {
         if (SelectedProgram is not { } p) return;
-        if (p.Blocks.Count > 0 && !Views.MessageDialog.Confirm($"Delete program '{p.Name}' and its {p.Blocks.Count} blocks?")) return;
+        if ((p.Blocks.Count > 0 || p.Instances.Count > 1) &&
+            !Views.MessageDialog.Confirm($"Delete program '{p.Name}', its {p.Blocks.Count} blocks and its {p.Instances.Count} instance(s)?")) return;
+        p.Changed -= OnProgramChanged;
         Programs.Remove(p);
         SelectedProgram = Programs.FirstOrDefault();
-        if (IsRunning) ReloadEngine();
+        OnProgramChanged();
     }
 
     private void ReloadEngine()
     {
         _reload.Stop();
         if (RemoteSession.Current != null) return; // the server reloads its own engine when the project is sent
-        _engine.Load(Programs.Select(p => p.ToModel().Clone()));
+        _engine.Load(ToModels(), InstanceModels());
     }
 
     public void Run()
@@ -264,34 +329,141 @@ public sealed class LogicViewModel : ObservableObject
         {
             OnPropertyChanged(nameof(TagReferences));
             RebuildTagItems();
+            foreach (var p in Programs) p.OnTagReferencesChanged();
         }
         if (!IsRunning) return;
 
-        int enabled = Programs.Count(p => p.Enabled);
-        var snaps = Programs.Where(p => p.Enabled).Select(p => Snapshot(p.Id)).OfType<ProgramSnapshot>().ToList();
+        var running = Programs.Where(p => p.Enabled).SelectMany(p => p.Instances).Where(i => i.Enabled).ToList();
+        var snaps = running.Select(i => Snapshot(i.Id)).OfType<ProgramSnapshot>().ToList();
         int errors = snaps.Sum(s => s.Blocks.Values.Count(b => b.Error != null) + s.Problems.Count);
-        Status = $"Running · {enabled} program{(enabled == 1 ? "" : "s")} · {snaps.Sum(s => s.Scans):N0} scans · {snaps.Select(s => s.LastScanMs).DefaultIfEmpty().Max():0.00} ms/scan" +
+        long cycles;
+        long overruns;
+        double cycleMs;
+        if (RemoteSession.Current != null)
+        {
+            cycles = _remoteStats?.Cycles ?? snaps.Select(s => s.Scans).DefaultIfEmpty().Max();
+            overruns = _remoteStats?.Overruns ?? 0;
+            cycleMs = _remoteStats?.LastCycleMs ?? snaps.Sum(s => s.LastScanMs);
+        }
+        else
+        {
+            var stats = _engine.Statistics;
+            (cycles, overruns, cycleMs) = (stats.Cycles, stats.Overruns, stats.LastCycleMs);
+        }
+        Status = $"Running · {running.Count} instance{(running.Count == 1 ? "" : "s")} every {ScanMs} ms · {cycles:N0} scans · {cycleMs:0.00} ms/scan" +
+                 (overruns > 0 ? $" · {overruns:N0} overrun{(overruns == 1 ? "" : "s")}" : "") +
                  (errors > 0 ? $" · {errors} problem{(errors == 1 ? "" : "s")}" : "");
-        if (isSelected && SelectedProgram is { } sel) sel.ApplyLive(Snapshot(sel.Id));
+        if (isSelected && SelectedProgram is { } sel) sel.ApplyLive(sel.LiveInstance is { } li ? Snapshot(li.Id) : null);
+    }
+
+    // ---- Import and export ----
+
+    private const string LogicFilter = "Logic files (*.json, *.csv)|*.json;*.csv|JSON (*.json)|*.json|CSV (*.csv)|*.csv|All files (*.*)|*.*";
+
+    private static string FileSafe(string name) => string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+
+    /// <summary>Imports programs (JSON or program CSV) and/or instances (JSON or instance CSV).</summary>
+    private void Import()
+    {
+        var dlg = new OpenFileDialog { Title = "Import logic programs or instances", Filter = LogicFilter };
+        if (dlg.ShowDialog() != true) return;
+        try
+        {
+            var package = LogicExchange.Read(dlg.FileName);
+            if (package.Programs.Count == 0 && package.Instances.Count == 0)
+            {
+                Views.MessageDialog.Show("The file contains no programs or instances.", "Import logic", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            var programs = ToModels();
+            var instances = InstanceModels();
+            var result = LogicExchange.Merge(programs, instances, package);
+            var selected = SelectedProgram?.Id;
+            Rebuild(programs, instances);
+            SelectedProgram = Programs.FirstOrDefault(p => p.Id == selected) ?? Programs.FirstOrDefault();
+            var firstImported = package.Programs.FirstOrDefault()?.Name;
+            if (firstImported != null) SelectedProgram = Programs.FirstOrDefault(p => string.Equals(p.Name, firstImported, StringComparison.OrdinalIgnoreCase)) ?? SelectedProgram;
+            Views.MessageDialog.Show(result.Summary(), "Import logic", MessageBoxButton.OK,
+                result.Warnings.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            Views.MessageDialog.Show(ex.Message, "Import logic", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    /// <summary>Exports the selected program as "json" (with its instances) or "csv".</summary>
+    private void ExportProgram(string? format)
+    {
+        if (SelectedProgram is not { } p) return;
+        bool csv = format == "csv";
+        var dlg = csv
+            ? new SaveFileDialog { Title = "Export program as CSV", Filter = "CSV (*.csv)|*.csv", FileName = $"{FileSafe(p.Name)}.csv" }
+            : new SaveFileDialog { Title = "Export program as JSON", Filter = "JSON (*.json)|*.json", FileName = $"{FileSafe(p.Name)}.json" };
+        if (dlg.ShowDialog() != true) return;
+        var model = p.ToModel().Clone();
+        Write(dlg.FileName, csv ? LogicExchange.ToProgramCsv([model]) : LogicExchange.ToJson(LogicExchange.Package([model], p.ToInstanceModels())), "Export program");
+    }
+
+    private void ExportAll()
+    {
+        var dlg = new SaveFileDialog { Title = "Export all logic as JSON", Filter = "JSON (*.json)|*.json|CSV, programs only (*.csv)|*.csv", FileName = "logic.json" };
+        if (dlg.ShowDialog() != true) return;
+        bool csv = string.Equals(Path.GetExtension(dlg.FileName), ".csv", StringComparison.OrdinalIgnoreCase);
+        Write(dlg.FileName, csv ? LogicExchange.ToProgramCsv(ToModels()) : LogicExchange.ToJson(LogicExchange.Package(ToModels(), InstanceModels())), "Export logic");
+    }
+
+    /// <summary>Instances as CSV, one column per parameter: of the selected program, or of every program.</summary>
+    private void ExportInstances(bool all)
+    {
+        if (!all && SelectedProgram == null) return;
+        var name = all ? "logic-instances.csv" : $"{FileSafe(SelectedProgram!.Name)}-instances.csv";
+        var dlg = new SaveFileDialog { Title = "Export instances as CSV", Filter = "CSV (*.csv)|*.csv", FileName = name };
+        if (dlg.ShowDialog() != true) return;
+        var programs = all ? ToModels() : [SelectedProgram!.ToModel().Clone()];
+        var instances = all ? InstanceModels() : SelectedProgram!.ToInstanceModels();
+        Write(dlg.FileName, LogicExchange.ToInstanceCsv(programs, instances), "Export instances");
+    }
+
+    private static void Write(string path, string text, string title)
+    {
+        try { File.WriteAllText(path, text, new System.Text.UTF8Encoding(false)); }
+        catch (Exception ex) { Views.MessageDialog.Show(ex.Message, title, MessageBoxButton.OK, MessageBoxImage.Error); }
     }
 
     // ---- Project persistence ----
 
     public List<LogicProgram> ToModels() => Programs.Select(p => p.ToModel().Clone()).ToList();
 
-    public void Load(IEnumerable<LogicProgram> programs, bool autoRun)
+    public List<LogicInstance> InstanceModels() => Programs.SelectMany(p => p.ToInstanceModels()).ToList();
+
+    public void Load(IEnumerable<LogicProgram> programs, IEnumerable<LogicInstance> instances, int scanMs, bool autoRun)
     {
-        Clear();
-        foreach (var p in programs) AddProgram(p);
+        Rebuild(programs, instances);
         SelectedProgram = Programs.FirstOrDefault();
+        ScanMs = scanMs;
         AutoRun = autoRun;
+    }
+
+    private void Rebuild(IEnumerable<LogicProgram> programs, IEnumerable<LogicInstance> instances)
+    {
+        foreach (var p in Programs) p.Changed -= OnProgramChanged;
+        Programs.Clear();
+        SelectedProgram = null;
+        var byProgram = instances.ToLookup(i => i.ProgramId, StringComparer.Ordinal);
+        foreach (var p in programs) AddProgram(p, byProgram[p.Id].Select(i => i.Clone()));
+        OnPropertyChanged(nameof(InstanceCount));
+        if (IsRunning) ReloadEngine();
     }
 
     public void Clear()
     {
+        foreach (var p in Programs) p.Changed -= OnProgramChanged;
         Programs.Clear();
         SelectedProgram = null;
         AutoRun = false;
+        ScanMs = LogicSetup.DefaultScanMs;
+        OnPropertyChanged(nameof(InstanceCount));
     }
 
     public async Task ShutdownAsync()
@@ -301,13 +473,14 @@ public sealed class LogicViewModel : ObservableObject
     }
 }
 
-/// <summary>One program on the canvas.</summary>
+/// <summary>One program on the canvas, with its parameters and instances.</summary>
 public sealed class ProgramViewModel : ObservableObject
 {
     private readonly LogicProgram _model;
     private object? _selected;
+    private InstanceViewModel? _liveInstance;
 
-    public ProgramViewModel(LogicProgram model, LogicViewModel owner)
+    public ProgramViewModel(LogicProgram model, IEnumerable<LogicInstance> instances, LogicViewModel owner)
     {
         _model = model;
         Owner = owner;
@@ -322,12 +495,17 @@ public sealed class ProgramViewModel : ObservableObject
             var to = FindPort(w.ToBlock, w.ToPort, input: true);
             if (from != null && to != null) Wires.Add(new WireViewModel(from, to, this));
         }
+        foreach (var p in model.Parameters) Parameters.Add(new ParameterViewModel(p, this));
+        foreach (var i in instances) Instances.Add(new InstanceViewModel(i, this));
+        _liveInstance = Instances.FirstOrDefault();
     }
 
     public LogicViewModel Owner { get; }
     public string Id => _model.Id;
     public ObservableCollection<BlockViewModel> Blocks { get; } = [];
     public ObservableCollection<WireViewModel> Wires { get; } = [];
+    public ObservableCollection<ParameterViewModel> Parameters { get; } = [];
+    public ObservableCollection<InstanceViewModel> Instances { get; } = [];
 
     /// <summary>Raised when anything the engine cares about changes.</summary>
     public event Action? Changed;
@@ -337,7 +515,14 @@ public sealed class ProgramViewModel : ObservableObject
     public string Name
     {
         get => _model.Name;
-        set { if (_model.Name != value) { _model.Name = string.IsNullOrWhiteSpace(value) ? "Program" : value.Trim(); OnPropertyChanged(); OnChanged(); } }
+        set
+        {
+            var name = string.IsNullOrWhiteSpace(value) ? "Program" : value.Trim();
+            if (_model.Name == name) return;
+            _model.Name = name;
+            OnPropertyChanged();
+            OnChanged();
+        }
     }
 
     public bool Enabled
@@ -346,16 +531,30 @@ public sealed class ProgramViewModel : ObservableObject
         set { if (_model.Enabled != value) { _model.Enabled = value; OnPropertyChanged(); OnChanged(); } }
     }
 
-    public int ScanMs
-    {
-        get => _model.ScanMs;
-        set { int v = Math.Clamp(value, 5, 60_000); if (_model.ScanMs != v) { _model.ScanMs = v; OnPropertyChanged(); OnChanged(); } }
-    }
-
     public string Description
     {
         get => _model.Description;
         set { if (_model.Description != value) { _model.Description = value ?? string.Empty; OnPropertyChanged(); } }
+    }
+
+    /// <summary>The instance whose live values the canvas shows while running.</summary>
+    public InstanceViewModel? LiveInstance
+    {
+        get => _liveInstance;
+        set => SetProperty(ref _liveInstance, value);
+    }
+
+    public bool HasNoInstances => Instances.Count == 0;
+    public bool HasParameters => Parameters.Count > 0;
+
+    /// <summary>What a Tag setting can be: the program's Tag parameters, then every project tag.</summary>
+    public IReadOnlyList<string> TagChoices =>
+        [.. Parameters.Where(p => p.Kind == LogicParameterKind.Tag).Select(p => LogicBinding.Placeholder(p.Name)), .. Owner.TagReferences];
+
+    internal void OnTagReferencesChanged()
+    {
+        OnPropertyChanged(nameof(TagChoices));
+        foreach (var i in Instances) i.OnTagReferencesChanged();
     }
 
     /// <summary>The selected block or wire.</summary>
@@ -382,10 +581,81 @@ public sealed class ProgramViewModel : ObservableObject
 
     public LogicProgram ToModel()
     {
+        _model.Parameters = Parameters.Select(p => p.Model).ToList();
         _model.Blocks = Blocks.Select(b => b.Model).ToList();
         _model.Wires = Wires.Select(w => new LogicWire { FromBlock = w.From.Block.Model.Id, FromPort = w.From.Name, ToBlock = w.To.Block.Model.Id, ToPort = w.To.Name }).ToList();
         return _model;
     }
+
+    public List<LogicInstance> ToInstanceModels() => Instances.Select(i => i.ToModel(_model.Id)).ToList();
+
+    // ---- Parameters ----
+
+    public void AddParameter()
+    {
+        var used = Parameters.Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        int n = 1;
+        while (used.Contains($"Tag{n}")) n++;
+        var p = new ParameterViewModel(new LogicParameter { Name = $"Tag{n}" }, this);
+        Parameters.Add(p);
+        OnParametersChanged();
+    }
+
+    public void RemoveParameter(ParameterViewModel? p)
+    {
+        if (p == null) return;
+        int uses = Blocks.Count(b => b.Model.Params.Values.Any(v => LogicBinding.References(v).Any(r => string.Equals(r, p.Name, StringComparison.OrdinalIgnoreCase))));
+        if (uses > 0 && !Views.MessageDialog.Confirm($"{uses} block(s) use {{{p.Name}}}. Delete the parameter anyway?")) return;
+        Parameters.Remove(p);
+        OnParametersChanged();
+    }
+
+    /// <summary>Renames a parameter in block settings and instance values too. Returns false when the name is taken.</summary>
+    internal bool RenameParameter(ParameterViewModel p, string newName)
+    {
+        if (newName.Length == 0 || Parameters.Any(o => !ReferenceEquals(o, p) && string.Equals(o.Name, newName, StringComparison.OrdinalIgnoreCase))) return false;
+        var oldName = p.Name;
+        var model = ToModel();
+        LogicBinding.RenameReferences(model, oldName, newName);
+        foreach (var b in Blocks) b.OnParamsReplaced();
+        foreach (var i in Instances) i.RenameArgument(oldName, newName);
+        p.Model.Name = newName;
+        OnParametersChanged();
+        return true;
+    }
+
+    internal void OnParametersChanged()
+    {
+        foreach (var i in Instances) i.SyncArguments();
+        OnPropertyChanged(nameof(HasParameters));
+        OnPropertyChanged(nameof(TagChoices));
+        OnChanged();
+    }
+
+    // ---- Instances ----
+
+    public void AddInstance()
+    {
+        var used = Instances.Select(i => i.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        int n = Instances.Count + 1;
+        while (used.Contains($"{Name} {n}")) n++;
+        var vm = new InstanceViewModel(new LogicInstance { Name = $"{Name} {n}", ProgramId = Id }, this);
+        Instances.Add(vm);
+        LiveInstance ??= vm;
+        OnPropertyChanged(nameof(HasNoInstances));
+        OnChanged();
+    }
+
+    public void RemoveInstance(InstanceViewModel? i)
+    {
+        if (i == null) return;
+        Instances.Remove(i);
+        if (ReferenceEquals(LiveInstance, i)) LiveInstance = Instances.FirstOrDefault();
+        OnPropertyChanged(nameof(HasNoInstances));
+        OnChanged();
+    }
+
+    // ---- Canvas ----
 
     private PortViewModel? FindPort(string blockId, string port, bool input) =>
         Blocks.FirstOrDefault(b => b.Model.Id == blockId) is { } b
@@ -453,6 +723,193 @@ public sealed class ProgramViewModel : ObservableObject
 
     private string? _problems;
     public string? Problems { get => _problems; private set => SetProperty(ref _problems, value); }
+}
+
+/// <summary>A parameter of a program: a row in the Parameters table.</summary>
+public sealed class ParameterViewModel : ObservableObject
+{
+    private readonly ProgramViewModel _program;
+    private string? _error;
+
+    public ParameterViewModel(LogicParameter model, ProgramViewModel program)
+    {
+        Model = model;
+        _program = program;
+    }
+
+    public LogicParameter Model { get; }
+
+    public string Name
+    {
+        get => Model.Name;
+        set
+        {
+            var name = LogicBinding.CleanName(value ?? string.Empty);
+            if (name == Model.Name) { Error = null; return; }
+            if (!_program.RenameParameter(this, name))
+            {
+                Error = name.Length == 0 ? "A parameter needs a name" : $"'{name}' is already a parameter";
+                OnPropertyChanged();
+                return;
+            }
+            Error = null;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(Placeholder));
+        }
+    }
+
+    /// <summary>How block settings refer to the parameter.</summary>
+    public string Placeholder => LogicBinding.Placeholder(Model.Name);
+
+    public LogicParameterKind Kind
+    {
+        get => Model.Kind;
+        set
+        {
+            if (Model.Kind == value) return;
+            Model.Kind = value;
+            OnPropertyChanged();
+            _program.OnParametersChanged();
+        }
+    }
+
+    public string Default
+    {
+        get => Model.Default;
+        set
+        {
+            value = (value ?? string.Empty).Trim();
+            if (Model.Default == value) return;
+            Model.Default = value;
+            OnPropertyChanged();
+            _program.OnParametersChanged();
+        }
+    }
+
+    public string Description
+    {
+        get => Model.Description;
+        set { if (Model.Description != value) { Model.Description = value ?? string.Empty; OnPropertyChanged(); } }
+    }
+
+    public string? Error { get => _error; private set => SetProperty(ref _error, value); }
+}
+
+/// <summary>One instance of a program: a row in the Instances table.</summary>
+public sealed class InstanceViewModel : ObservableObject
+{
+    private readonly LogicInstance _model;
+
+    public InstanceViewModel(LogicInstance model, ProgramViewModel program)
+    {
+        _model = model;
+        Program = program;
+        SyncArguments();
+    }
+
+    public ProgramViewModel Program { get; }
+    public string Id => _model.Id;
+
+    /// <summary>One cell per program parameter, in parameter order.</summary>
+    public ObservableCollection<ArgumentViewModel> Arguments { get; } = [];
+
+    public string Name
+    {
+        get => _model.Name;
+        set
+        {
+            var name = string.IsNullOrWhiteSpace(value) ? "Instance" : value.Trim();
+            if (_model.Name == name) return;
+            _model.Name = name;
+            OnPropertyChanged();
+            Program.OnChanged();
+        }
+    }
+
+    public bool Enabled
+    {
+        get => _model.Enabled;
+        set { if (_model.Enabled != value) { _model.Enabled = value; OnPropertyChanged(); Program.OnChanged(); } }
+    }
+
+    internal string Argument(string name) => _model.Argument(name);
+
+    internal void SetArgument(string name, string value)
+    {
+        if (value.Length == 0) _model.Arguments.Remove(name);
+        else _model.Arguments[name] = value;
+        Program.OnChanged();
+    }
+
+    internal void RenameArgument(string oldName, string newName)
+    {
+        if (_model.Arguments.Remove(oldName, out var v)) _model.Arguments[newName] = v;
+    }
+
+    /// <summary>Matches the cells to the program's parameters after they were added, removed, renamed or changed.</summary>
+    internal void SyncArguments()
+    {
+        Arguments.Clear();
+        foreach (var p in Program.Parameters) Arguments.Add(new ArgumentViewModel(this, p.Model));
+    }
+
+    internal void OnTagReferencesChanged()
+    {
+        foreach (var a in Arguments) a.OnTagReferencesChanged();
+    }
+
+    public LogicInstance ToModel(string programId)
+    {
+        var copy = _model.Clone();
+        copy.ProgramId = programId;
+        // Values of parameters that no longer exist aren't kept.
+        foreach (var key in copy.Arguments.Keys.Where(k => Program.Parameters.All(p => !string.Equals(p.Name, k, StringComparison.OrdinalIgnoreCase))).ToList())
+            copy.Arguments.Remove(key);
+        return copy;
+    }
+}
+
+/// <summary>An instance's value for one parameter.</summary>
+public sealed class ArgumentViewModel : ObservableObject
+{
+    private readonly InstanceViewModel _instance;
+    private string? _error;
+
+    public ArgumentViewModel(InstanceViewModel instance, LogicParameter parameter)
+    {
+        _instance = instance;
+        Parameter = parameter;
+    }
+
+    public LogicParameter Parameter { get; }
+    public string Name => Parameter.Name;
+    public bool IsTag => Parameter.Kind == LogicParameterKind.Tag;
+    public bool IsText => !IsTag;
+    public string Placeholder => Parameter.Default.Length > 0 ? Parameter.Default : Parameter.Kind.ToString();
+    public string ToolTip => $"{Parameter.Name} ({Parameter.Kind}){(Parameter.Default.Length > 0 ? $" · default {Parameter.Default}" : "")}" +
+                             (Parameter.Description.Length > 0 ? $"\n{Parameter.Description}" : "");
+    public IReadOnlyList<string> TagReferences => _instance.Program.Owner.TagReferences;
+
+    public string Value
+    {
+        get => _instance.Argument(Parameter.Name);
+        set
+        {
+            value = (value ?? string.Empty).Trim();
+            Error = value.Length == 0 ? null
+                : Parameter.Kind == LogicParameterKind.Number && !double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out _) ? $"'{value}' is not a number"
+                : Parameter.Kind == LogicParameterKind.Bool && LogicBinding.ParseBool(value) == null ? $"'{value}' is not true or false"
+                : null;
+            if (Value == value) return;
+            _instance.SetArgument(Parameter.Name, value);
+            OnPropertyChanged();
+        }
+    }
+
+    public string? Error { get => _error; private set { if (SetProperty(ref _error, value)) OnPropertyChanged(nameof(HasError)); } }
+    public bool HasError => _error != null;
+
+    internal void OnTagReferencesChanged() => OnPropertyChanged(nameof(TagReferences));
 }
 
 /// <summary>A block on the canvas. Layout constants are shared with the XAML template.</summary>
@@ -530,6 +987,13 @@ public sealed class BlockViewModel : ObservableObject
 
     /// <summary>Value shown in the header of tag/constant blocks while running.</summary>
     public string LiveText { get => _liveText; private set => SetProperty(ref _liveText, value); }
+
+    /// <summary>Settings were changed from outside (a parameter was renamed).</summary>
+    internal void OnParamsReplaced()
+    {
+        foreach (var p in Params) p.OnReplaced();
+        OnPropertyChanged(nameof(Subtitle));
+    }
 
     internal void OnParamChanged()
     {
@@ -676,7 +1140,9 @@ public sealed class ParamViewModel : ObservableObject
     public bool IsChoice => Def.Kind == ParamKind.Choice;
     public bool IsTag => Def.Kind == ParamKind.Tag;
     public IReadOnlyList<string> Choices => Def.Choices ?? [];
-    public IReadOnlyList<string> TagReferences => _block.Program.Owner.TagReferences;
+    public IReadOnlyList<string> TagReferences => _block.Program.TagChoices;
+
+    internal void OnReplaced() => OnPropertyChanged(nameof(Value));
 
     public string Value
     {
@@ -684,7 +1150,8 @@ public sealed class ParamViewModel : ObservableObject
         set
         {
             value = (value ?? string.Empty).Trim();
-            if (IsNumber && !double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
+            // A number setting may also be a program parameter, e.g. {HighLimit}.
+            if (IsNumber && !value.Contains('{') && !double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
             {
                 Error = $"'{value}' is not a number";
                 return;

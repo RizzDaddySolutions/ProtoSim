@@ -70,12 +70,18 @@ internal static class State
                 Points = l.Points.Select(p => new LinkPointStateDto { Value = p.Value, Status = p.Status, HasError = p.HasError }).ToList(),
             });
         }
+        var stats = rt.LogicStatistics;
+        state.LogicStats = new LogicStatsDto
+        {
+            Running = rt.LogicRunning, ScanMs = stats.ScanMs, Cycles = stats.Cycles, Overruns = stats.Overruns,
+            LastCycleMs = stats.LastCycleMs, MaxCycleMs = stats.MaxCycleMs,
+        };
         if (rt.LogicRunning)
         {
-            foreach (var p in rt.LogicPrograms)
+            foreach (var i in rt.LogicInstances)
             {
-                if (rt.LogicSnapshot(p.Id) is not { } snap) continue;
-                state.Logic[p.Id] = new ProgramStateDto
+                if (rt.LogicSnapshot(i.Id) is not { } snap) continue;
+                state.Logic[i.Id] = new ProgramStateDto
                 {
                     Scans = snap.Scans,
                     LastScanMs = snap.LastScanMs,

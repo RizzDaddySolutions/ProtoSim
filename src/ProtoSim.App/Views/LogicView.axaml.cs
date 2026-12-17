@@ -46,6 +46,7 @@ public partial class LogicView : UserControl
         }
         var width = Math.Clamp(UiLayout.Current.LogicPanelWidth, 160, 600);
         Body.ColumnDefinitions[0].Width = new GridLength(width);
+        CanvasColumn.RowDefinitions[2].Height = new GridLength(Math.Clamp(UiLayout.Current.LogicBottomPanelHeight, 80, 800));
         DataContextChanged += (_, _) => OnViewModelChanged();
         DetachedFromVisualTree += (_, _) => SaveLayout();
         // Palette drags stay inside the app (pointer capture), so they behave the same on every OS.
@@ -152,15 +153,19 @@ public partial class LogicView : UserControl
         if (!_palettePanelsCreated) return;
         UiLayout.Current.LogicHiddenPanels = _panels.Where(p => !p.Value.IsVisible).Select(p => p.Key).ToList();
         UiLayout.Current.LogicPanelWidth = Body.ColumnDefinitions[0].ActualWidth > 0 ? Body.ColumnDefinitions[0].ActualWidth : UiLayout.Current.LogicPanelWidth;
+        UiLayout.Current.LogicBottomPanelHeight = CanvasColumn.RowDefinitions[2].ActualHeight > 0 ? CanvasColumn.RowDefinitions[2].ActualHeight : UiLayout.Current.LogicBottomPanelHeight;
         UiLayout.Save();
     }
 
     private void OnPanelSplitterDragCompleted(object? sender, Avalonia.Input.VectorEventArgs e) => SaveLayout();
 
+    private void OnBottomSplitterDragCompleted(object? sender, Avalonia.Input.VectorEventArgs e) => SaveLayout();
+
     private void OnResetLayout(object? sender, RoutedEventArgs e)
     {
         UiLayout.Current.LogicHiddenPanels = [];
         Body.ColumnDefinitions[0].Width = new GridLength(250);
+        CanvasColumn.RowDefinitions[2].Height = new GridLength(220);
         ApplyHiddenPanels();
         SaveLayout();
     }
