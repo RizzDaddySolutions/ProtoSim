@@ -66,15 +66,21 @@ public partial class DeviceView : UserControl
         {
             FontFamily = this.TryFindResource("MonoFont", out var f) && f is Avalonia.Media.FontFamily mono ? mono : Avalonia.Media.FontFamily.Default,
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            TextWrapping = Avalonia.Media.TextWrapping.NoWrap,
             [!SelectableTextBlock.TextProperty] = new Avalonia.Data.Binding(nameof(DeviceViewModel.ClientEndpoint)),
         };
-        var copy = new Button { Content = "Copy", Padding = new Avalonia.Thickness(10, 3), Margin = new Avalonia.Thickness(10, 0, 0, 0), Command = device.CopyClientEndpointCommand };
+        var icon = new PathIcon { Width = 14, Height = 14 };
+        if (this.TryFindResource("IconCopy", out var geometry) && geometry is Avalonia.Media.Geometry g) icon.Data = g;
+        var copy = new Button
+        {
+            Content = icon, Padding = new Avalonia.Thickness(7), Margin = new Avalonia.Thickness(8, 0, 0, 0),
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Command = device.CopyClientEndpointCommand,
+        };
         ToolTip.SetTip(copy, "Copy the endpoint address to paste into an external OPC UA client");
-        var panel = new DockPanel { DataContext = device, Margin = new Avalonia.Thickness(0, 0, 0, 6) };
-        DockPanel.SetDock(copy, Dock.Right);
-        panel.Children.Add(copy);
+        // The copy icon sits right after the address.
+        var panel = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, DataContext = device, Margin = new Avalonia.Thickness(0, 0, 0, 6) };
         panel.Children.Add(text);
+        panel.Children.Add(copy);
         return SettingsGrid.LabeledRow("Endpoint URL", panel);
     }
 

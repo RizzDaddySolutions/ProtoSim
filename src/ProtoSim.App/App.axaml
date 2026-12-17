@@ -51,6 +51,7 @@
             <StreamGeometry x:Key="IconPause">M4 2h3v12H4zM9 2h3v12H9z</StreamGeometry>
             <StreamGeometry x:Key="IconLeft">M10.6 2 12 3.4 7.4 8l4.6 4.6-1.4 1.4-6-6z</StreamGeometry>
             <StreamGeometry x:Key="IconEdit">M11.3 1.3a1 1 0 0 1 1.4 0l2 2a1 1 0 0 1 0 1.4L6 13.4 2 14l.6-4zM10 4.4 3.9 10.5l-.3 1.9 1.9-.3L11.6 6z</StreamGeometry>
+            <StreamGeometry x:Key="IconCopy">M5 1h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2zm0 1.5a.5.5 0 0 0-.5.5v8a.5.5 0 0 0 .5.5h8a.5.5 0 0 0 .5-.5V3a.5.5 0 0 0-.5-.5zM1 5h1.5v8a.5.5 0 0 0 .5.5h8V15H3a2 2 0 0 1-2-2z</StreamGeometry>
             <StreamGeometry x:Key="IconDown">M2 5.4 3.4 4 8 8.6 12.6 4 14 5.4l-6 6z</StreamGeometry>
             <StreamGeometry x:Key="IconRight">M5.4 2l6 6-6 6L4 12.6 8.6 8 4 3.4z</StreamGeometry>
             <StreamGeometry x:Key="IconSearch">M6.5 1a5.5 5.5 0 0 1 4.4 8.8l4 4-1.4 1.4-4-4A5.5 5.5 0 1 1 6.5 1zm0 2a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z</StreamGeometry>

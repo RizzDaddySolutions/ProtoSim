@@ -30,8 +30,11 @@ public sealed class PropertyGrid : UserControl
         UseCardsProperty.Changed.AddClassHandler<PropertyGrid>((g, _) => g.Rebuild());
     }
 
-    public PropertyGrid() =>
+    public PropertyGrid()
+    {
+        Grid.SetIsSharedSizeScope(_items, true);
         Content = new ScrollViewer { Content = _items, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+    }
 
     public object? SelectedObject { get => GetValue(SelectedObjectProperty); set => SetValue(SelectedObjectProperty, value); }
     public double LabelWidth { get => GetValue(LabelWidthProperty); set => SetValue(LabelWidthProperty, value); }
@@ -52,8 +55,8 @@ public sealed class PropertyGrid : UserControl
     /// <summary>A row laid out like the grid's own: a label in the label column and <paramref name="content"/> beside it.</summary>
     public Control LabeledRow(string label, Control content)
     {
-        var grid = new Grid { Margin = new Thickness(0, 3), ColumnDefinitions = new ColumnDefinitions(LabelWidth.ToString(CultureInfo.InvariantCulture) + ",*") };
-        grid.Children.Add(new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) });
+        var grid = new Grid { Margin = new Thickness(0, 3), ColumnDefinitions = LabelColumns() };
+        grid.Children.Add(new TextBlock { Text = label, TextWrapping = TextWrapping.NoWrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) });
         Grid.SetColumn(content, 1);
         grid.Children.Add(content);
         return grid;
@@ -91,21 +94,31 @@ public sealed class PropertyGrid : UserControl
         }
     }
 
+    /// <summary>
+    /// Label and editor columns. Every row shares the label column's width (the grid is a shared-size scope), so it is
+    /// as wide as the longest label and no label wraps; <see cref="LabelWidth"/> is the minimum.
+    /// </summary>
+    private ColumnDefinitions LabelColumns() =>
+    [
+        new ColumnDefinition(GridLength.Auto) { SharedSizeGroup = "PropertyLabel", MinWidth = LabelWidth },
+        new ColumnDefinition(1, GridUnitType.Star),
+    ];
+
     private Control Row(PropertyItem item)
     {
         var grid = new Grid
         {
             Margin = new Thickness(0, 3),
             DataContext = item,
-            ColumnDefinitions = new ColumnDefinitions(LabelWidth.ToString(CultureInfo.InvariantCulture) + ",*"),
+            ColumnDefinitions = LabelColumns(),
         };
         if (item.Description.Length > 0) ToolTip.SetTip(grid, item.Description);
         grid.Children.Add(new TextBlock
         {
             Text = item.DisplayName,
-            TextWrapping = TextWrapping.Wrap,
+            TextWrapping = TextWrapping.NoWrap,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 12, 0),
+            Margin = new Thickness(0, 0, 16, 0),
         });
 
         Control editor;
