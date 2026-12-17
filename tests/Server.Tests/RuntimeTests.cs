@@ -283,4 +283,63 @@ public sealed class RuntimeTests : IAsyncLifetime
         Assert.Throws<FormatException>(() => device.StartReplay(recording, "x.csv", 1, false));
         Assert.Null(device.Replayer);
     }
+
+    [Fact]
+    public async Task Imported_logic_instances_run_and_are_saved()
+    {
+        await using (var rt = NewRuntime())
+        {
+            var plugin = rt.Catalog.Find("modbus-tcp")!;
+            await rt.Locked(() =>
+            {
+                for (int n = 1; n <= 3; n++)
+                {
+                    var d = rt.AddDevice(plugin, $"Tank {n}", sampleTags: false);
+                    d.AddTag(new SimTag { Name = "Level", Address = $"HR:{n}", Simulation = new SimulationSettings { Kind = SimulationKind.None } });
+                }
+                rt.MarkChanged();
+                return true;
+            });
+
+            // A program written outside ProtoSim (CSV), then one instance per tank from a spreadsheet.
+            const string programCsv = """
+                Record,Program,Item,Type,Value,X,Y,Description
+                Parameter,Fill,Level,Tag,,,,
+                Parameter,Fill,Target,Number,42,,,
+                Block,Fill,k,CONST,,0,0
+                Setting,Fill,k,Value,{Target}
+                Block,Fill,out,TAG_OUT,,200,0
+                Setting,Fill,out,Tag,{Level}
+                Wire,Fill,k.Out,,out.In
+                """;
+            var r1 = await rt.ImportLogicAsync(ProtoSim.Core.Logic.LogicExchange.FromCsv(programCsv));
+            Assert.Equal(1, r1.ProgramsAdded);
+            var r2 = await rt.ImportLogicAsync(ProtoSim.Core.Logic.LogicExchange.FromCsv("""
+                Instance,Program,Enabled,Level,Target
+                Tank 1,Fill,true,Tank 1/Level,
+                Tank 2,Fill,true,Tank 2/Level,7
+                Tank 3,Fill,false,Tank 3/Level,9
+                """));
+            Assert.Equal(3, r2.InstancesAdded);
+            Assert.Empty(r2.Warnings);
+            await rt.SetLogicScanMsAsync(20);
+
+            await rt.RunLogicAsync();
+            await Task.Delay(300, TestContext.Current.CancellationToken);
+            await rt.StopLogicAsync();
+            Assert.True(rt.LogicStatistics.Cycles > 3);
+            Assert.Equal("42", RuntimeDevice.ReadText(rt.Devices[0].Tags[0]));
+            Assert.Equal("7", RuntimeDevice.ReadText(rt.Devices[1].Tags[0]));
+            Assert.Equal("0", RuntimeDevice.ReadText(rt.Devices[2].Tags[0])); // disabled instance
+            await rt.SaveAsync();
+        }
+
+        await using (var rt = NewRuntime())
+        {
+            await rt.OpenAsync();
+            Assert.Single(rt.LogicPrograms);
+            Assert.Equal(3, rt.LogicInstances.Count);
+            Assert.Equal(20, rt.LogicScanMs);
+        }
+    }
 }

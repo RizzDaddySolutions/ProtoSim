@@ -63,6 +63,22 @@
                 <MenuItem Header="_Undock designer" ToggleType="CheckBox" IsChecked="{Binding IsUndocked, Mode=OneWay}"
                           Command="{Binding ToggleDockCommand}" ToolTip.Tip="Move the designer to its own window" />
             </MenuItem>
+            <MenuItem Header="P_rograms">
+                <MenuItem Header="_Import programs or instances…" Command="{Binding ImportCommand}"
+                          ToolTip.Tip="A logic JSON file, a program CSV or an instance CSV. Programs with the same name are replaced; instances with the same name are updated." />
+                <Separator />
+                <MenuItem Header="Export program as _JSON…" Command="{Binding ExportProgramCommand}" CommandParameter="json"
+                          ToolTip.Tip="The selected program with its parameters and instances" />
+                <MenuItem Header="Export program as _CSV…" Command="{Binding ExportProgramCommand}" CommandParameter="csv"
+                          ToolTip.Tip="The selected program as one row per parameter, block, setting and wire" />
+                <MenuItem Header="Export program's i_nstances as CSV…" Command="{Binding ExportInstancesCommand}" CommandParameter="program"
+                          ToolTip.Tip="One row per instance and one column per parameter, for editing in a spreadsheet" />
+                <Separator />
+                <MenuItem Header="Export _all programs…" Command="{Binding ExportAllCommand}" />
+                <MenuItem Header="Export all instances as CS_V…" Command="{Binding ExportInstancesCommand}" CommandParameter="all" />
+                <Separator />
+                <MenuItem Header="_Duplicate program" Command="{Binding DuplicateProgramCommand}" />
+            </MenuItem>
             <MenuItem x:Name="PanelsMenu" Header="_Panels" />
         </Menu>
 
@@ -91,7 +107,15 @@
                     <TextBlock Text="Stop" />
                 </StackPanel>
             </Button>
-            <TextBlock Text="{Binding Status}" Classes="status" Classes.running="{Binding IsRunning}" Width="260"
+            <TextBlock Text="Scan" VerticalAlignment="Center" Margin="6,0,6,0" />
+            <TextBox Text="{Binding ScanMs, UpdateSourceTrigger=LostFocus}" Width="64" MinHeight="30" VerticalAlignment="Center"
+                     ToolTip.Tip="Fixed scan interval of the logic engine. Every instance of every enabled program runs once per scan, with this time step." />
+            <TextBlock Text="ms" VerticalAlignment="Center" Margin="6,0,12,0" />
+            <TextBlock Text="Live" VerticalAlignment="Center" Margin="0,0,6,0" IsVisible="{Binding SelectedProgram.HasNoInstances, Converter={StaticResource InverseBool}, FallbackValue=False}" />
+            <ComboBox ItemsSource="{Binding SelectedProgram.Instances}" SelectedItem="{Binding SelectedProgram.LiveInstance}" DisplayMemberBinding="{Binding Name}"
+                      MinWidth="140" Height="32" Margin="0,0,12,0" VerticalAlignment="Center" IsVisible="{Binding SelectedProgram.HasNoInstances, Converter={StaticResource InverseBool}, FallbackValue=False}"
+                      ToolTip.Tip="The instance whose live values the canvas shows while running" />
+            <TextBlock Text="{Binding Status}" Classes="status" Classes.running="{Binding IsRunning}" MinWidth="260"
                        VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,12,0" />
         </StackPanel>
 
@@ -112,7 +136,133 @@
             </ScrollViewer>
             <GridSplitter x:Name="PanelSplitter" Grid.Column="1" ResizeDirection="Columns" DragCompleted="OnPanelSplitterDragCompleted" />
 
-            <Grid Grid.Column="2">
+            <Grid Grid.Column="2" x:Name="CanvasColumn" RowDefinitions="*,5,220">
+                <GridSplitter Grid.Row="1" ResizeDirection="Rows" DragCompleted="OnBottomSplitterDragCompleted" />
+                <TabControl Grid.Row="2" Padding="8,0,8,4" IsEnabled="{Binding SelectedProgram, Converter={StaticResource HasValue}}">
+                    <TabItem Header="Instances" FontSize="14">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,4,0,6">
+                                <Button Command="{Binding AddInstanceCommand}" Classes="logic" ToolTip.Tip="Add an instance of this program">
+                                    <StackPanel Orientation="Horizontal">
+                                        <PathIcon Data="{StaticResource IconAdd}" Margin="0,0,6,0" />
+                                        <TextBlock Text="Instance" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Command="{Binding ImportCommand}" Classes="logic" ToolTip.Tip="Import instances (CSV: Instance, Program, Enabled, one column per parameter) or programs">
+                                    <StackPanel Orientation="Horizontal">
+                                        <PathIcon Data="{StaticResource IconImport}" Margin="0,0,6,0" />
+                                        <TextBlock Text="Import" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Command="{Binding ExportInstancesCommand}" CommandParameter="program" Classes="logic" ToolTip.Tip="Export this program's instances as CSV">
+                                    <StackPanel Orientation="Horizontal">
+                                        <PathIcon Data="{StaticResource IconExport}" Margin="0,0,6,0" />
+                                        <TextBlock Text="Export CSV" />
+                                    </StackPanel>
+                                </Button>
+                                <TextBlock Classes="caption" VerticalAlignment="Center" Margin="6,0,0,0" TextWrapping="Wrap"
+                                           Text="Each instance runs the program with its own values and its own state. Empty cells use the parameter's default." />
+                            </StackPanel>
+                            <TextBlock DockPanel.Dock="Top" Classes="error" Margin="2,0,0,6" IsVisible="{Binding SelectedProgram.HasNoInstances, FallbackValue=False}"
+                                       Text="This program has no instances, so it doesn't run. Add one, or import a CSV." />
+                            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                        <TextBlock Text="Run" Width="44" Classes="caption" />
+                                        <TextBlock Text="Instance" Width="186" Classes="caption" />
+                                        <ItemsControl ItemsSource="{Binding SelectedProgram.Parameters}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate DataType="{x:Type vm:ParameterViewModel}">
+                                                    <TextBlock Text="{Binding Placeholder}" Width="216" Classes="caption" ToolTip.Tip="{Binding Description}" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                    <ItemsControl ItemsSource="{Binding SelectedProgram.Instances}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type vm:InstanceViewModel}">
+                                                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                                    <CheckBox IsChecked="{Binding Enabled}" Width="44" ToolTip.Tip="Run this instance" />
+                                                    <TextBox Text="{Binding Name, UpdateSourceTrigger=LostFocus}" Width="180" MinHeight="30" Margin="0,0,6,0" />
+                                                    <ItemsControl ItemsSource="{Binding Arguments}">
+                                                        <ItemsControl.ItemsPanel>
+                                                            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                                        </ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate DataType="{x:Type vm:ArgumentViewModel}">
+                                                                <Panel Width="210" Margin="0,0,6,0" ToolTip.Tip="{Binding ToolTip}">
+                                                                    <AutoCompleteBox ItemsSource="{Binding TagReferences}" FilterMode="Contains" MinHeight="30"
+                                                                                     Text="{Binding Value}" Watermark="{Binding Placeholder}" IsVisible="{Binding IsTag}"
+                                                                                     />
+                                                                    <TextBox Text="{Binding Value, UpdateSourceTrigger=LostFocus}" MinHeight="30" PlaceholderText="{Binding Placeholder}"
+                                                                             IsVisible="{Binding IsText}" />
+                                                                    <Border BorderBrush="{DynamicResource ErrorBrush}" BorderThickness="1.5" CornerRadius="4" IsHitTestVisible="False"
+                                                                            IsVisible="{Binding HasError}" ToolTip.Tip="{Binding Error}" />
+                                                                </Panel>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                    <Button Padding="8,6" VerticalAlignment="Center" ToolTip.Tip="Delete this instance"
+                                                            Command="{Binding $parent[UserControl].DataContext.RemoveInstanceCommand}" CommandParameter="{Binding}">
+                                                        <PathIcon Data="{StaticResource IconDelete}" Width="12" Height="12" />
+                                                    </Button>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </TabItem>
+                    <TabItem Header="Parameters" FontSize="14">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,4,0,6">
+                                <Button Command="{Binding AddParameterCommand}" Classes="logic" ToolTip.Tip="Add a parameter to this program">
+                                    <StackPanel Orientation="Horizontal">
+                                        <PathIcon Data="{StaticResource IconAdd}" Margin="0,0,6,0" />
+                                        <TextBlock Text="Parameter" />
+                                    </StackPanel>
+                                </Button>
+                                <TextBlock Classes="caption" VerticalAlignment="Center" Margin="6,0,0,0" TextWrapping="Wrap"
+                                           Text="Use a parameter in any block setting as {Name}: a Tag in or Tag out block's tag, or a number such as a setpoint. Renaming updates the blocks." />
+                            </StackPanel>
+                            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                        <TextBlock Text="Name" Width="186" Classes="caption" />
+                                        <TextBlock Text="Type" Width="116" Classes="caption" />
+                                        <TextBlock Text="Default" Width="216" Classes="caption" />
+                                        <TextBlock Text="Description" Width="266" Classes="caption" />
+                                    </StackPanel>
+                                    <ItemsControl ItemsSource="{Binding SelectedProgram.Parameters}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type vm:ParameterViewModel}">
+                                                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                                    <TextBox Text="{Binding Name, UpdateSourceTrigger=LostFocus}" Width="180" MinHeight="30" Margin="0,0,6,0" ToolTip.Tip="{Binding Error}" />
+                                                    <ComboBox ItemsSource="{Binding $parent[UserControl].DataContext.ParameterKinds}" SelectedItem="{Binding Kind}"
+                                                              Width="110" MinHeight="30" Margin="0,0,6,0" />
+                                                    <TextBox Text="{Binding Default, UpdateSourceTrigger=LostFocus}" Width="210" MinHeight="30" Margin="0,0,6,0"
+                                                             PlaceholderText="(required)" />
+                                                    <TextBox Text="{Binding Description, UpdateSourceTrigger=LostFocus}" Width="260" MinHeight="30" Margin="0,0,6,0" />
+                                                    <Button Padding="8,6" VerticalAlignment="Center" ToolTip.Tip="Delete this parameter"
+                                                            Command="{Binding $parent[UserControl].DataContext.RemoveParameterCommand}" CommandParameter="{Binding}">
+                                                        <PathIcon Data="{StaticResource IconDelete}" Width="12" Height="12" />
+                                                    </Button>
+                                                    <TextBlock Text="{Binding Error}" Classes="error" VerticalAlignment="Center" Margin="8,0,0,0"
+                                                               IsVisible="{Binding Error, Converter={StaticResource HasValue}}" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </TabItem>
+                </TabControl>
+
                 <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
                     <LayoutTransformControl x:Name="ZoomHost">
                         <Grid x:Name="Surface" Width="4000" Height="3000" Focusable="True"
@@ -228,12 +378,9 @@
                                 <StackPanel IsVisible="{Binding SelectedProgram, Converter={StaticResource HasValue}}" Margin="0,0,0,14">
                                     <TextBlock Text="PROGRAM" Classes="sectionHeader" Margin="0,0,0,6" />
                                     <TextBox Text="{Binding SelectedProgram.Name, UpdateSourceTrigger=LostFocus}" MinHeight="30" ToolTip.Tip="Program name" />
-                                    <Grid Margin="0,6,0,0" ColumnDefinitions="*,Auto,70,Auto">
-                                        <CheckBox Content="Enabled" IsChecked="{Binding SelectedProgram.Enabled}" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="1" Text="Scan" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                        <TextBox Grid.Column="2" Text="{Binding SelectedProgram.ScanMs, UpdateSourceTrigger=LostFocus}" MinHeight="30" />
-                                        <TextBlock Grid.Column="3" Text="ms" VerticalAlignment="Center" Margin="6,0,0,0" />
-                                    </Grid>
+                                    <CheckBox Content="Enabled (all instances)" IsChecked="{Binding SelectedProgram.Enabled}" Margin="0,6,0,0" />
+                                    <TextBox Text="{Binding SelectedProgram.Description, UpdateSourceTrigger=LostFocus}" MinHeight="30" Margin="0,6,0,0"
+                                             PlaceholderText="Description" TextWrapping="Wrap" AcceptsReturn="True" />
                                     <TextBlock Text="{Binding SelectedProgram.Problems}" Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap" Margin="0,6,0,0"
                                                IsVisible="{Binding SelectedProgram.Problems, Converter={StaticResource HasValue}, FallbackValue=False}" />
                                 </StackPanel>
@@ -292,7 +439,7 @@
                                 <StackPanel IsVisible="{Binding SelectedProgram.Selected, Converter={StaticResource HasValue}, ConverterParameter=invert, FallbackValue=True}">
                                     <TextBlock Text="HOW IT WORKS" Classes="sectionHeader" Margin="0,0,0,6" />
                                     <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                               Text="Each program runs every scan: blocks are evaluated in wiring order, left to right through the data flow. Bool signals are 0/1 and wires carrying true turn green while running. Tag in reads any device's tag; Tag out writes one (its own simulation pauses while logic runs). Loops are allowed: a block fed by its own output sees the previous scan's value, so tanks, thermal models and control loops can be built from Integrator, Lag, PID and Hysteresis blocks. Edits apply immediately while running; timers and counters keep their state." />
+                                               Text="Programs are templates. Give a program parameters (Parameters tab) and use them in block settings as {Name}, e.g. a Tag in block reading {Level}, or {Unit}/Level. Each instance (Instances tab) runs the program with its own values and its own timers, counters and latches, so 20 identical pumps are one program and 20 instance rows. The engine runs every instance once per scan at the fixed scan rate: blocks are evaluated in wiring order, left to right through the data flow. Bool signals are 0/1 and wires carrying true turn green while running. Tag in reads any device's tag; Tag out writes one (its own simulation pauses while logic runs). Loops are allowed: a block fed by its own output sees the previous scan's value, so tanks, thermal models and control loops can be built from Integrator, Lag, PID and Hysteresis blocks. Edits apply immediately while running; timers and counters keep their state." />
                                 </StackPanel>
                             </StackPanel>
                         </ScrollViewer>

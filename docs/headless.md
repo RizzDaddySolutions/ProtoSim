@@ -131,7 +131,11 @@ JSON over HTTPS, camelCase, enums as strings. Every path below is under `/api` a
 | `PUT/DELETE /devices/{name}/tags/{tag}` | Change a tag's definition, or remove it |
 | `PUT /devices/{name}/tags/{tag}/value` `{value}` | Write a value |
 | `GET /links`, `POST /links/{name}/start`, `/stop` | Network links |
-| `POST /logic/run`, `/logic/stop` | Logic programs |
+| `POST /logic/run`, `/logic/stop` | Run or stop the logic engine |
+| `GET /logic/stats` | Scan rate, cycles, overruns and cycle time |
+| `PUT /logic/scan-rate` `{scanMs}` | Change the logic engine's fixed scan interval (1–60000 ms) |
+| `GET /logic/export?format=json\|csv\|instances-csv&program=name` | Logic programs and instances as a file (see [logic-programs.md](logic-programs.md)) |
+| `POST /logic/import` | Add programs and/or instances from a logic JSON, program CSV or instance CSV body |
 
 Legacy client-session definitions in existing project files are preserved on load/save for compatibility, but the server does not poll, execute, or expose them through an API.
 

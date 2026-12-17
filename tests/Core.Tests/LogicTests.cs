@@ -242,17 +242,24 @@ public sealed class LogicTests
         var c = b.Add("HYST", ("On", "80"), ("Off", "70"));
         b.Wire(a, "Value", c, "In");
         b.Program.Name = "Tank";
-        b.Program.ScanMs = 50;
+        b.Program.Parameters.Add(new LogicParameter { Name = "Level", Kind = LogicParameterKind.Tag, Description = "Tank level" });
         b.Program.Blocks[0].X = 120;
         b.Program.Blocks[1].Label = "High level";
 
-        var doc = new Project.ProjectDocument { Logic = [b.Program], LogicAutoRun = true };
+        var instance = new LogicInstance { Name = "Tank 1", ProgramId = b.Program.Id, Arguments = { ["Level"] = "Modbus 1/Level 1" } };
+        var doc = new Project.ProjectDocument { Logic = [b.Program], LogicInstances = [instance], LogicScanMs = 50, LogicAutoRun = true };
         var json = System.Text.Json.JsonSerializer.Serialize(doc, Project.ProjectSerializer.Options);
         var back = System.Text.Json.JsonSerializer.Deserialize<Project.ProjectDocument>(json, Project.ProjectSerializer.Options)!;
 
         var p = Assert.Single(back.Logic);
         Assert.True(back.LogicAutoRun);
-        Assert.Equal((b.Program.Id, "Tank", 50), (p.Id, p.Name, p.ScanMs));
+        Assert.Equal((b.Program.Id, "Tank"), (p.Id, p.Name));
+        Assert.Equal(50, back.LogicScanMs);
+        Assert.Equal(("Level", LogicParameterKind.Tag, "Tank level"), (p.Parameters[0].Name, p.Parameters[0].Kind, p.Parameters[0].Description));
+        var i = Assert.Single(back.LogicInstances);
+        Assert.Equal(("Tank 1", b.Program.Id, "Modbus 1/Level 1"), (i.Name, i.ProgramId, i.Argument("level")));
+        using var parsed = System.Text.Json.JsonDocument.Parse(json);
+        Assert.False(parsed.RootElement.GetProperty("logic")[0].TryGetProperty("scanMs", out _)); // no per-program scan rate any more
         Assert.Equal(120, p.Blocks[0].X);
         Assert.Equal("Modbus 1/Tank level", p.Blocks[0].Params["Tag"]);
         Assert.Equal("High level", p.Blocks[1].Label);
@@ -265,7 +272,7 @@ public sealed class LogicTests
     }
 
     [Fact]
-    public async Task EngineRunsProgramsOnTheirScanInterval()
+    public async Task EngineRunsInstancesAtTheFixedScanRate()
     {
         var (dir, tags, store) = Tags();
         var count = AddTag(tags, store, "Dev/Count", TagDataType.Int32, 0);
@@ -275,13 +282,13 @@ public sealed class LogicTests
         var output = b.Add("TAG_OUT", ("Tag", "Dev/Count"));
         b.Wire(pulse, "Q", ctu, "CU");
         b.Wire(ctu, "CV", output, "In");
-        b.Program.ScanMs = 10;
+        var instance = new LogicInstance { ProgramId = b.Program.Id };
 
-        using var engine = new LogicEngine(dir);
-        engine.Load([b.Program.Clone()]);
+        using var engine = new LogicEngine(dir) { ScanMs = 10 };
+        engine.Load([b.Program.Clone()], [instance]);
         engine.Start();
         await Task.Delay(650, TestContext.Current.CancellationToken);
-        var snap = engine.Snapshot(b.Program.Id)!;
+        var snap = engine.Snapshot(instance.Id)!;
         Assert.True(snap.Scans > 20);
         Assert.InRange((int)count.Binding!.Read(), 4, 8);
         Assert.True(count.IsReplaying);
