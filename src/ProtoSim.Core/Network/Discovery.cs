@@ -115,10 +115,16 @@ public sealed class DiscoveryService : IAsyncDisposable
             return false;
         }
 
-        _cts = new CancellationTokenSource();
+        // Hand the loops their own references: Stop() can clear the fields before the tasks get to run
+        // (connecting to a server stops sharing right after it starts), and the lambdas would then see null.
+        var cts = new CancellationTokenSource();
+        var udpClient = _udp;
+        var listener = _tcp;
+        var token = cts.Token;
+        _cts = cts;
         LastError = null;
-        _ = Task.Run(() => AnswerQueriesAsync(_udp, _cts.Token));
-        _ = Task.Run(() => ServeCatalogAsync(_tcp, _cts.Token));
+        _ = Task.Run(() => AnswerQueriesAsync(udpClient, token));
+        _ = Task.Run(() => ServeCatalogAsync(listener, token));
         return true;
     }
 
