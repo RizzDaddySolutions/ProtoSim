@@ -176,7 +176,6 @@
                         </Button>
                         <Button x:Name="RecordButton" Classes="toolbar" ToolTip.Tip="Record tag values, and replay recordings">
                             <StackPanel Orientation="Horizontal">
-                                <PathIcon Data="{StaticResource IconRecord}" Foreground="#D83B3B" Margin="0,0,6,0" />
                                 <TextBlock Text="Record" />
                                 <PathIcon Data="{StaticResource IconDown}" Width="9" Height="9" Margin="6,0,0,0" />
                             </StackPanel>
