@@ -23,6 +23,10 @@
 
     <UserControl.Styles>
         <Style Selector="Border.paletteItem"><Setter Property="Background" Value="Transparent" /></Style>
+        <Style Selector="Border.bindStatus"><Setter Property="Width" Value="12" /><Setter Property="Height" Value="12" /><Setter Property="CornerRadius" Value="6" /><Setter Property="Background" Value="#2EA043" /></Style>
+        <Style Selector="Border.bindStatus.bad"><Setter Property="Background" Value="#D83B3B" /></Style>
+        <Style Selector="Border.instanceRow"><Setter Property="Background" Value="Transparent" /></Style>
+        <Style Selector="Border.instanceRow:pointerover"><Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" /></Style>
         <Style Selector="Border.paletteItem:pointerover"><Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" /></Style>
         <Style Selector="Button.logic"><Setter Property="Height" Value="32" /><Setter Property="MinWidth" Value="34" /><Setter Property="Margin" Value="0,0,6,0" /><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="VerticalContentAlignment" Value="Center" /></Style>
         <Style Selector="Ellipse.port">
@@ -59,6 +63,7 @@
                 <MenuItem x:Name="EditSelectionMenuItem" Header="Edit _selection" ToggleType="CheckBox" Click="OnSelectionEditorToggled" />
                 <MenuItem Header="Run when the project _opens" ToggleType="CheckBox" IsChecked="{Binding AutoRun}" />
                 <Separator />
+                <MenuItem x:Name="SidePanelMenuItem" Header="Show _blocks and tags panel" ToggleType="CheckBox" Click="OnToggleSidePanel" />
                 <MenuItem Header="Restore _panels" Click="OnResetLayout" />
                 <MenuItem Header="_Undock designer" ToggleType="CheckBox" IsChecked="{Binding IsUndocked, Mode=OneWay}"
                           Command="{Binding ToggleDockCommand}" ToolTip.Tip="Move the designer to its own window" />
@@ -85,6 +90,9 @@
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="12,8,12,8" VerticalAlignment="Center">
             <ComboBox ItemsSource="{Binding Programs}" SelectedItem="{Binding SelectedProgram}" DisplayMemberBinding="{Binding Name}"
                       MinWidth="170" Height="32" Margin="0,0,6,0" VerticalAlignment="Center" />
+            <Button Command="{Binding RenameProgramCommand}" Classes="logic" ToolTip.Tip="Rename this program">
+                <PathIcon Data="{StaticResource IconEdit}" />
+            </Button>
             <Button Command="{Binding AddProgramCommand}" Classes="logic" ToolTip.Tip="Add a program">
                 <StackPanel Orientation="Horizontal">
                     <PathIcon Data="{StaticResource IconAdd}" Margin="0,0,6,0" />
@@ -161,55 +169,38 @@
                                     </StackPanel>
                                 </Button>
                                 <TextBlock Classes="caption" VerticalAlignment="Center" Margin="6,0,0,0" TextWrapping="Wrap"
-                                           Text="Each instance runs the program with its own values and its own state. Empty cells use the parameter's default." />
+                                           Text="Each instance runs the program with its own values and its own state. Green: every value and tag binds. Red: hover for what doesn't." />
                             </StackPanel>
                             <TextBlock DockPanel.Dock="Top" Classes="error" Margin="2,0,0,6" IsVisible="{Binding SelectedProgram.HasNoInstances, FallbackValue=False}"
                                        Text="This program has no instances, so it doesn't run. Add one, or import a CSV." />
-                            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                                 <StackPanel>
-                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                        <TextBlock Text="Run" Width="44" Classes="caption" />
-                                        <TextBlock Text="Instance" Width="186" Classes="caption" />
-                                        <ItemsControl ItemsSource="{Binding SelectedProgram.Parameters}">
-                                            <ItemsControl.ItemsPanel>
-                                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-                                            </ItemsControl.ItemsPanel>
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate DataType="{x:Type vm:ParameterViewModel}">
-                                                    <TextBlock Text="{Binding Placeholder}" Width="216" Classes="caption" ToolTip.Tip="{Binding Description}" />
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                    </StackPanel>
+                                    <Grid ColumnDefinitions="44,24,206,*,Auto" Margin="0,0,0,4">
+                                        <TextBlock Text="Run" Classes="caption" />
+                                        <TextBlock Grid.Column="2" Text="Instance" Classes="caption" />
+                                        <TextBlock Grid.Column="3" Text="Values (double-click a row or press Values… to edit them all)" Classes="caption" />
+                                    </Grid>
                                     <ItemsControl ItemsSource="{Binding SelectedProgram.Instances}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate DataType="{x:Type vm:InstanceViewModel}">
-                                                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                                    <CheckBox IsChecked="{Binding Enabled}" Width="44" ToolTip.Tip="Run this instance" />
-                                                    <TextBox Text="{Binding Name, UpdateSourceTrigger=LostFocus}" Width="180" MinHeight="30" Margin="0,0,6,0" />
-                                                    <ItemsControl ItemsSource="{Binding Arguments}">
-                                                        <ItemsControl.ItemsPanel>
-                                                            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-                                                        </ItemsControl.ItemsPanel>
-                                                        <ItemsControl.ItemTemplate>
-                                                            <DataTemplate DataType="{x:Type vm:ArgumentViewModel}">
-                                                                <Panel Width="210" Margin="0,0,6,0" ToolTip.Tip="{Binding ToolTip}">
-                                                                    <AutoCompleteBox ItemsSource="{Binding TagReferences}" FilterMode="Contains" MinHeight="30"
-                                                                                     Text="{Binding Value}" Watermark="{Binding Placeholder}" IsVisible="{Binding IsTag}"
-                                                                                     />
-                                                                    <TextBox Text="{Binding Value, UpdateSourceTrigger=LostFocus}" MinHeight="30" PlaceholderText="{Binding Placeholder}"
-                                                                             IsVisible="{Binding IsText}" />
-                                                                    <Border BorderBrush="{DynamicResource ErrorBrush}" BorderThickness="1.5" CornerRadius="4" IsHitTestVisible="False"
-                                                                            IsVisible="{Binding HasError}" ToolTip.Tip="{Binding Error}" />
-                                                                </Panel>
-                                                            </DataTemplate>
-                                                        </ItemsControl.ItemTemplate>
-                                                    </ItemsControl>
-                                                    <Button Padding="8,6" VerticalAlignment="Center" ToolTip.Tip="Delete this instance"
-                                                            Command="{Binding $parent[UserControl].DataContext.RemoveInstanceCommand}" CommandParameter="{Binding}">
-                                                        <PathIcon Data="{StaticResource IconDelete}" Width="12" Height="12" />
-                                                    </Button>
-                                                </StackPanel>
+                                                <Border Classes="instanceRow" Padding="0,2" DoubleTapped="OnInstanceDoubleTapped">
+                                                    <Grid ColumnDefinitions="44,24,206,*,Auto">
+                                                        <CheckBox IsChecked="{Binding Enabled}" ToolTip.Tip="Run this instance" />
+                                                        <Border Grid.Column="1" Classes="bindStatus" Classes.bad="{Binding HasProblems}" VerticalAlignment="Center"
+                                                                HorizontalAlignment="Left" ToolTip.Tip="{Binding StatusText}" />
+                                                        <TextBox Grid.Column="2" Text="{Binding Name, UpdateSourceTrigger=LostFocus}" MinHeight="30" Margin="0,0,6,0" />
+                                                        <TextBlock Grid.Column="3" Text="{Binding Summary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                                                   ToolTip.Tip="{Binding StatusText}" Margin="4,0,8,0" />
+                                                        <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6">
+                                                            <Button Content="Values…" Padding="10,5" VerticalAlignment="Center" ToolTip.Tip="Edit this instance's parameter values"
+                                                                    Command="{Binding $parent[UserControl].DataContext.EditInstanceCommand}" CommandParameter="{Binding}" />
+                                                            <Button Padding="8,6" VerticalAlignment="Center" ToolTip.Tip="Delete this instance"
+                                                                    Command="{Binding $parent[UserControl].DataContext.RemoveInstanceCommand}" CommandParameter="{Binding}">
+                                                                <PathIcon Data="{StaticResource IconDelete}" Width="12" Height="12" />
+                                                            </Button>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </Border>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
@@ -404,8 +395,13 @@
                                                                 <TextBox Text="{Binding Value, UpdateSourceTrigger=LostFocus}" MinHeight="30" IsVisible="{Binding IsText}" />
                                                                 <CheckBox IsChecked="{Binding BoolValue}" Content="{Binding Name}" IsVisible="{Binding IsBool}" />
                                                                 <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Value}" MinHeight="30" HorizontalAlignment="Stretch" IsVisible="{Binding IsChoice}" />
-                                                                <AutoCompleteBox ItemsSource="{Binding TagReferences}" FilterMode="Contains" MinHeight="30"
-                                                                                 Text="{Binding Value}" IsVisible="{Binding IsTag}" />
+                                                                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsTag}">
+                                                                    <AutoCompleteBox ItemsSource="{Binding TagReferences}" FilterMode="Contains" MinHeight="30" Text="{Binding Value}" />
+                                                                    <Button Grid.Column="1" Padding="7" Margin="4,0,0,0" VerticalAlignment="Center" Click="OnPickBlockTag"
+                                                                            ToolTip.Tip="Choose a project tag or one of the program's Tag parameters">
+                                                                        <PathIcon Data="{StaticResource IconSearch}" Width="12" Height="12" />
+                                                                    </Button>
+                                                                </Grid>
                                                                 <TextBlock Text="{Binding Help}" Classes="caption" TextWrapping="Wrap"
                                                                            IsVisible="{Binding Help, Converter={StaticResource HasValue}}" />
                                                                 <TextBlock Text="{Binding Error}" Classes="error" TextWrapping="Wrap"

@@ -135,3 +135,16 @@ public interface ITagDirectory
 {
     Simulation.SimTag? Find(string reference);
 }
+
+public static class TagNames
+{
+    /// <summary>
+    /// Adds each tag under its bare name (e.g. <c>TANK14.LEVEL</c>) when no other tag in the project has that name,
+    /// so a reference doesn't need the device when the name alone is unambiguous.
+    /// </summary>
+    public static void AddUnique(Dictionary<string, Simulation.SimTag> map, IEnumerable<Simulation.SimTag> tags)
+    {
+        foreach (var g in tags.GroupBy(t => t.Name, StringComparer.OrdinalIgnoreCase))
+            if (g.Count() == 1 && g.Key.Length > 0) map.TryAdd(g.Key, g.First());
+    }
+}

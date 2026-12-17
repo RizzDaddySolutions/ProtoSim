@@ -15,7 +15,7 @@ using ProtoSim.Remote.Contracts;
 namespace ProtoSim.App.ViewModels;
 
 /// <summary>
-/// Every tag in the project as "Device/Tag" (and "Device/Address"). Rebuilt on the UI thread; read from the scan thread.
+/// Every tag in the project as "Device/Tag" (and "Device/Address", and the bare tag name when only one device has it). Rebuilt on the UI thread; read from the scan thread.
 /// </summary>
 public sealed class ProjectTagDirectory : ITagDirectory
 {
@@ -48,6 +48,7 @@ public sealed class ProjectTagDirectory : ITagDirectory
             }
             foreach (var t in d.Tags.Select(t => t.Tag)) map.TryAdd($"{d.Name}/{t.Address}", t);
         }
+        TagNames.AddUnique(map, list.SelectMany(d => d.Tags.Select(t => t.Tag)));
         _map = map;
         References = refs;
         return true;
@@ -78,9 +79,9 @@ public sealed class LogicViewModel : ObservableObject
     private ProgramViewModel? _selectedProgram;
     private string _status = "Stopped";
     private bool _autoRun;
+    private int _scanMs = LogicSetup.DefaultScanMs;
     private string _tagFilter = string.Empty;
     private IReadOnlyList<PaletteItemViewModel> _tagItems = [];
-    private int _scanMs = LogicSetup.DefaultScanMs;
 
     public LogicViewModel(ProjectTagDirectory directory)
     {
@@ -95,6 +96,8 @@ public sealed class LogicViewModel : ObservableObject
 
         AddProgramCommand = new RelayCommand(AddNewProgram);
         RemoveProgramCommand = new RelayCommand(RemoveProgram, () => SelectedProgram != null);
+        RenameProgramCommand = new RelayCommand(RenameProgram, () => SelectedProgram != null);
+        EditInstanceCommand = new RelayCommand(p => (p as InstanceViewModel)?.EditValues(), p => p is InstanceViewModel);
         DuplicateProgramCommand = new RelayCommand(DuplicateProgram, () => SelectedProgram != null);
         RunCommand = new RelayCommand(Run, () => !IsRunning);
         StopCommand = new AsyncRelayCommand(StopAsync, () => IsRunning);
@@ -114,6 +117,8 @@ public sealed class LogicViewModel : ObservableObject
 
     public ICommand AddProgramCommand { get; }
     public ICommand RemoveProgramCommand { get; }
+    public ICommand RenameProgramCommand { get; }
+    public ICommand EditInstanceCommand { get; }
     public ICommand DuplicateProgramCommand { get; }
     public ICommand RunCommand { get; }
     public ICommand StopCommand { get; }
@@ -216,6 +221,9 @@ public sealed class LogicViewModel : ObservableObject
 
     public IReadOnlyList<string> TagReferences => _directory.References;
 
+    /// <summary>Finds tags for binding checks.</summary>
+    internal ITagDirectory Directory => _directory;
+
     /// <summary>Project tags in the palette, filtered by <see cref="TagFilter"/>.</summary>
     public IReadOnlyList<PaletteItemViewModel> TagItems { get => _tagItems; private set => SetProperty(ref _tagItems, value); }
 
@@ -240,9 +248,32 @@ public sealed class LogicViewModel : ObservableObject
         for (int i = 1; ; i++) if (!used.Contains($"{baseName} {i}")) return $"{baseName} {i}";
     }
 
+    /// <summary>A name for a program, asked for until it is unique; null when the user cancels.</summary>
+    private string? AskProgramName(string title, string initial, ProgramViewModel? renaming)
+    {
+        string message = "";
+        while (true)
+        {
+            var name = Views.TextPromptDialog.Ask(title, message, initial);
+            if (name == null) return null;
+            if (name.Length == 0) message = "A program needs a name.";
+            else if (Programs.Any(p => !ReferenceEquals(p, renaming) && string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)))
+                message = $"There is already a program named '{name}'.";
+            else return name;
+            initial = name;
+        }
+    }
+
+    private void RenameProgram()
+    {
+        if (SelectedProgram is not { } p) return;
+        if (AskProgramName("Rename program", p.Name, p) is { } name) p.Name = name;
+    }
+
     private void AddNewProgram()
     {
-        var program = new LogicProgram { Name = UniqueName() };
+        if (AskProgramName("New program", UniqueName(), null) is not { } name) return;
+        var program = new LogicProgram { Name = name };
         // A new program runs straight away through one instance; add parameters and more instances to reuse it.
         SelectedProgram = AddProgram(program, [new LogicInstance { Name = program.Name, ProgramId = program.Id }]);
     }
@@ -510,7 +541,11 @@ public sealed class ProgramViewModel : ObservableObject
     /// <summary>Raised when anything the engine cares about changes.</summary>
     public event Action? Changed;
 
-    internal void OnChanged() => Changed?.Invoke();
+    internal void OnChanged()
+    {
+        foreach (var i in Instances) i.Recheck();
+        Changed?.Invoke();
+    }
 
     public string Name
     {
@@ -554,7 +589,7 @@ public sealed class ProgramViewModel : ObservableObject
     internal void OnTagReferencesChanged()
     {
         OnPropertyChanged(nameof(TagChoices));
-        foreach (var i in Instances) i.OnTagReferencesChanged();
+        foreach (var i in Instances) i.Recheck();
     }
 
     /// <summary>The selected block or wire.</summary>
@@ -795,10 +830,11 @@ public sealed class ParameterViewModel : ObservableObject
     public string? Error { get => _error; private set => SetProperty(ref _error, value); }
 }
 
-/// <summary>One instance of a program: a row in the Instances table.</summary>
+/// <summary>One instance of a program: a row in the Instances table. Its values are edited in a popup table.</summary>
 public sealed class InstanceViewModel : ObservableObject
 {
     private readonly LogicInstance _model;
+    private InstanceCheck? _check;
 
     public InstanceViewModel(LogicInstance model, ProgramViewModel program)
     {
@@ -810,7 +846,7 @@ public sealed class InstanceViewModel : ObservableObject
     public ProgramViewModel Program { get; }
     public string Id => _model.Id;
 
-    /// <summary>One cell per program parameter, in parameter order.</summary>
+    /// <summary>One row per program parameter, in parameter order.</summary>
     public ObservableCollection<ArgumentViewModel> Arguments { get; } = [];
 
     public string Name
@@ -832,13 +868,35 @@ public sealed class InstanceViewModel : ObservableObject
         set { if (_model.Enabled != value) { _model.Enabled = value; OnPropertyChanged(); Program.OnChanged(); } }
     }
 
+    /// <summary>True when every value is valid and every tag it uses exists.</summary>
+    public bool IsOk => _check?.IsOk ?? true;
+    public bool HasProblems => !IsOk;
+
+    /// <summary>The problems, one per line, for the status tooltip.</summary>
+    public string StatusText => _check is { IsOk: false } c ? c.Describe() : "All values are valid and every tag is found";
+
+    /// <summary>A short summary of the values the instance sets itself.</summary>
+    public string Summary
+    {
+        get
+        {
+            int total = Arguments.Count;
+            if (total == 0) return "No parameters";
+            var set = Arguments.Where(a => a.Value.Length > 0).ToList();
+            var shown = string.Join(" · ", set.Take(3).Select(a => $"{a.Name} = {a.Value}"));
+            int problems = Arguments.Count(a => a.HasProblem);
+            var text = set.Count == 0 ? "All defaults" : shown + (set.Count > 3 ? $" · +{set.Count - 3} more" : "");
+            return $"{text}   ({set.Count} of {total} set{(problems > 0 ? $", {problems} problem{(problems == 1 ? "" : "s")}" : "")})";
+        }
+    }
+
     internal string Argument(string name) => _model.Argument(name);
 
     internal void SetArgument(string name, string value)
     {
         if (value.Length == 0) _model.Arguments.Remove(name);
         else _model.Arguments[name] = value;
-        Program.OnChanged();
+        Program.OnChanged(); // rechecks every instance, this one included
     }
 
     internal void RenameArgument(string oldName, string newName)
@@ -846,17 +904,32 @@ public sealed class InstanceViewModel : ObservableObject
         if (_model.Arguments.Remove(oldName, out var v)) _model.Arguments[newName] = v;
     }
 
-    /// <summary>Matches the cells to the program's parameters after they were added, removed, renamed or changed.</summary>
+    /// <summary>Matches the rows to the program's parameters after they were added, removed, renamed or changed.</summary>
     internal void SyncArguments()
     {
         Arguments.Clear();
         foreach (var p in Program.Parameters) Arguments.Add(new ArgumentViewModel(this, p.Model));
+        Recheck();
     }
 
-    internal void OnTagReferencesChanged()
+    /// <summary>Resolves every value and tag again (values, parameters, blocks or project tags changed).</summary>
+    internal void Recheck()
     {
-        foreach (var a in Arguments) a.OnTagReferencesChanged();
+        _check = LogicBinding.Check(Program.ToModel(), _model, Program.Owner.Directory);
+        var byName = _check.Parameters.ToDictionary(p => p.Name, StringComparer.OrdinalIgnoreCase);
+        foreach (var a in Arguments) a.Apply(byName.GetValueOrDefault(a.Name));
+        OnPropertyChanged(nameof(IsOk));
+        OnPropertyChanged(nameof(HasProblems));
+        OnPropertyChanged(nameof(StatusText));
+        OnPropertyChanged(nameof(Summary));
+        OnPropertyChanged(nameof(BlockProblems));
     }
+
+    /// <summary>Block tag settings that don't resolve, e.g. TANK{Tank Number}.LEVEL when there is no TANK14.LEVEL.</summary>
+    public string BlockProblems => _check is { Problems.Count: > 0 } c ? string.Join("\n", c.Problems) : string.Empty;
+
+    /// <summary>Opens the values table for this instance.</summary>
+    public void EditValues() => Views.InstanceValuesWindow.Show(this);
 
     public LogicInstance ToModel(string programId)
     {
@@ -869,11 +942,12 @@ public sealed class InstanceViewModel : ObservableObject
     }
 }
 
-/// <summary>An instance's value for one parameter.</summary>
+/// <summary>An instance's value for one parameter: a row in the values table.</summary>
 public sealed class ArgumentViewModel : ObservableObject
 {
     private readonly InstanceViewModel _instance;
     private string? _error;
+    private ParameterCheck? _check;
 
     public ArgumentViewModel(InstanceViewModel instance, LogicParameter parameter)
     {
@@ -881,14 +955,13 @@ public sealed class ArgumentViewModel : ObservableObject
         Parameter = parameter;
     }
 
+    public InstanceViewModel Instance => _instance;
     public LogicParameter Parameter { get; }
     public string Name => Parameter.Name;
+    public string KindText => Parameter.Kind.ToString();
+    public string Description => Parameter.Description;
     public bool IsTag => Parameter.Kind == LogicParameterKind.Tag;
-    public bool IsText => !IsTag;
-    public string Placeholder => Parameter.Default.Length > 0 ? Parameter.Default : Parameter.Kind.ToString();
-    public string ToolTip => $"{Parameter.Name} ({Parameter.Kind}){(Parameter.Default.Length > 0 ? $" · default {Parameter.Default}" : "")}" +
-                             (Parameter.Description.Length > 0 ? $"\n{Parameter.Description}" : "");
-    public IReadOnlyList<string> TagReferences => _instance.Program.Owner.TagReferences;
+    public string Placeholder => Parameter.Default.Length > 0 ? Parameter.Default : "(no default)";
 
     public string Value
     {
@@ -896,20 +969,41 @@ public sealed class ArgumentViewModel : ObservableObject
         set
         {
             value = (value ?? string.Empty).Trim();
-            Error = value.Length == 0 ? null
-                : Parameter.Kind == LogicParameterKind.Number && !double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out _) ? $"'{value}' is not a number"
-                : Parameter.Kind == LogicParameterKind.Bool && LogicBinding.ParseBool(value) == null ? $"'{value}' is not true or false"
-                : null;
             if (Value == value) return;
             _instance.SetArgument(Parameter.Name, value);
             OnPropertyChanged();
         }
     }
 
-    public string? Error { get => _error; private set { if (SetProperty(ref _error, value)) OnPropertyChanged(nameof(HasError)); } }
-    public bool HasError => _error != null;
+    /// <summary>What the value resolves to with other parameters filled in, e.g. TANK14.LEVEL.</summary>
+    public string Resolved => _check?.Value ?? string.Empty;
 
-    internal void OnTagReferencesChanged() => OnPropertyChanged(nameof(TagReferences));
+    /// <summary>True when the resolved value differs from what was typed, so it's worth showing.</summary>
+    public bool ShowsResolved => _check is { } c && c.Value.Length > 0 && c.Value != c.Text;
+
+    public string? Problem => _check?.Problem;
+    public bool HasProblem => Problem != null;
+    public bool IsOk => _check != null && Problem == null && Resolved.Length > 0;
+
+    public string StatusToolTip => Problem ?? (IsTag && IsOk ? $"Bound to {Resolved}" : IsOk ? "OK" : "Not used");
+
+    internal void Apply(ParameterCheck? check)
+    {
+        _check = check;
+        OnPropertyChanged(nameof(Resolved));
+        OnPropertyChanged(nameof(ShowsResolved));
+        OnPropertyChanged(nameof(Problem));
+        OnPropertyChanged(nameof(HasProblem));
+        OnPropertyChanged(nameof(IsOk));
+        OnPropertyChanged(nameof(StatusToolTip));
+    }
+
+    /// <summary>Opens the tag list and puts the chosen tag in <see cref="Value"/>.</summary>
+    public void PickTag()
+    {
+        if (Views.TagPickerWindow.Pick($"Tag for {Name}", _instance.Program.Owner.TagReferences, Resolved.Length > 0 ? Resolved : Value) is { } tag)
+            Value = tag;
+    }
 }
 
 /// <summary>A block on the canvas. Layout constants are shared with the XAML template.</summary>
@@ -1143,6 +1237,12 @@ public sealed class ParamViewModel : ObservableObject
     public IReadOnlyList<string> TagReferences => _block.Program.TagChoices;
 
     internal void OnReplaced() => OnPropertyChanged(nameof(Value));
+
+    /// <summary>Opens the tag list (the program's Tag parameters first) and puts the choice in <see cref="Value"/>.</summary>
+    public void PickTag()
+    {
+        if (Views.TagPickerWindow.Pick($"Tag for {_block.Title}", _block.Program.TagChoices, Value) is { } tag) Value = tag;
+    }
 
     public string Value
     {

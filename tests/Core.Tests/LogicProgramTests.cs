@@ -319,6 +319,65 @@ public sealed class LogicProgramTests
         Assert.NotEqual(programs[0].Id, programs[1].Id);
     }
 
+    [Fact]
+    public void ParameterValuesCanBuildTagNamesFromOtherParameters()
+    {
+        // 20 levels named TANK<#>.LEVEL: one Tank Number parameter picks the tank.
+        var tags = new Dictionary<string, SimTag>();
+        var store = new NamedTagStore();
+        for (int n = 1; n <= 20; n++) AddTag(tags, store, $"TANK{n}.LEVEL", TagDataType.Float32, (float)n);
+        var dir = new Directory(tags);
+        var program = new LogicProgram
+        {
+            Name = "Tank",
+            Parameters =
+            [
+                new LogicParameter { Name = "Tank Number", Kind = LogicParameterKind.Number },
+                new LogicParameter { Name = "Level", Kind = LogicParameterKind.Tag, Default = "TANK{Tank Number}.LEVEL" },
+            ],
+        };
+        program.Blocks.Add(new LogicBlock { Id = "level", Type = "TAG_IN", Params = { ["Tag"] = "{Level}" } });
+        program.Blocks.Add(new LogicBlock { Id = "direct", Type = "TAG_IN", Params = { ["Tag"] = "TANK{ Tank Number }.LEVEL" } });
+
+        var i14 = new LogicInstance { Name = "T14", Arguments = { ["Tank Number"] = "14" } };
+        var check = LogicBinding.Check(program, i14, dir);
+        Assert.True(check.IsOk, check.Describe());
+        var level = check.Parameters.Single(p => p.Name == "Level");
+        Assert.Equal(("TANK{Tank Number}.LEVEL", "TANK14.LEVEL", true), (level.Text, level.Value, level.FromDefault));
+
+        using (var c = CompiledProgram.Compile(program, null, i14))
+        {
+            c.Scan(dir, 0.1);
+            Assert.Equal(14, c.Snapshot.Blocks["level"].Outputs[0]);
+            Assert.Equal(14, c.Snapshot.Blocks["direct"].Outputs[0]);
+        }
+
+        // Tank 21 doesn't exist: the parameter and the block that builds the name both say so.
+        var bad = LogicBinding.Check(program, new LogicInstance { Arguments = { ["Tank Number"] = "21" } }, dir);
+        Assert.False(bad.IsOk);
+        Assert.Equal("No tag 'TANK21.LEVEL'", bad.Parameters.Single(p => p.Name == "Level").Problem);
+        Assert.Contains("Tag in: no tag 'TANK21.LEVEL'", bad.Problems);
+
+        // Loops are reported instead of hanging.
+        var problems = new List<string>();
+        var loop = new LogicProgram { Parameters = [new LogicParameter { Name = "A", Default = "{B}" }, new LogicParameter { Name = "B", Default = "x{A}" }] };
+        LogicBinding.Values(loop, null, problems);
+        Assert.Contains(problems, p => p.Contains("refers to itself"));
+    }
+
+    [Fact]
+    public void BareTagNamesResolveWhenUnique()
+    {
+        var store = new NamedTagStore();
+        var a = TagFactory.Tag(store, "TANK1.LEVEL", TagDataType.Float32, 1f);
+        var b = TagFactory.Tag(store, "Shared", TagDataType.Float32, 1f);
+        var c = TagFactory.Tag(store, "Shared", TagDataType.Float32, 2f);
+        var map = new Dictionary<string, SimTag>(StringComparer.OrdinalIgnoreCase) { ["Dev1/TANK1.LEVEL"] = a, ["Dev1/Shared"] = b, ["Dev2/Shared"] = c };
+        TagNames.AddUnique(map, [a, b, c]);
+        Assert.Same(a, map["tank1.level"]);
+        Assert.False(map.ContainsKey("Shared")); // two devices have it: the device is needed
+    }
+
     private static void AssertSame(LogicProgram expected, LogicProgram actual)
     {
         Assert.Equal(expected.Name, actual.Name);

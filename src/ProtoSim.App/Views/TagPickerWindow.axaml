@@ -1,0 +1,16 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ProtoSim.App.Views.TagPickerWindow"
+        Title="Choose a tag" Width="520" Height="560" MinWidth="360" MinHeight="300"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner">
+    <DockPanel Margin="16">
+        <TextBlock x:Name="Heading" DockPanel.Dock="Top" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8" TextWrapping="Wrap" />
+        <TextBox x:Name="FilterBox" DockPanel.Dock="Top" MinHeight="32" PlaceholderText="Filter: type part of a device or tag name" Margin="0,0,0,8" />
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,10,0,0">
+            <TextBlock x:Name="CountText" Classes="caption" VerticalAlignment="Center" Margin="0,0,12,0" />
+            <Button x:Name="CancelButton" Content="Cancel" IsCancel="True" MinWidth="88" />
+            <Button x:Name="OkButton" Content="Choose" IsDefault="True" Classes="accent" MinWidth="88" />
+        </StackPanel>
+        <ListBox x:Name="TagList" />
+    </DockPanel>
+</Window>
