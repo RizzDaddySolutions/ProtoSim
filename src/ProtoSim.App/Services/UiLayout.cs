@@ -83,6 +83,9 @@ public sealed class UiLayout
     /// <summary>Width of the logic designer's panel column.</summary>
     public double LogicPanelWidth { get; set; } = 250;
 
+    /// <summary>True when the user hid the logic designer's blocks-and-tags column.</summary>
+    public bool LogicSidePanelHidden { get; set; }
+
     /// <summary>Height of the logic designer's Instances/Parameters panel under the canvas.</summary>
     public double LogicBottomPanelHeight { get; set; } = 220;
 

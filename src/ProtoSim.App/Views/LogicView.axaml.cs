@@ -47,6 +47,7 @@ public partial class LogicView : UserControl
         var width = Math.Clamp(UiLayout.Current.LogicPanelWidth, 160, 600);
         Body.ColumnDefinitions[0].Width = new GridLength(width);
         CanvasColumn.RowDefinitions[2].Height = new GridLength(Math.Clamp(UiLayout.Current.LogicBottomPanelHeight, 80, 800));
+        SetSidePanel(!UiLayout.Current.LogicSidePanelHidden);
         DataContextChanged += (_, _) => OnViewModelChanged();
         DetachedFromVisualTree += (_, _) => SaveLayout();
         // Palette drags stay inside the app (pointer capture), so they behave the same on every OS.
@@ -152,7 +153,8 @@ public partial class LogicView : UserControl
     {
         if (!_palettePanelsCreated) return;
         UiLayout.Current.LogicHiddenPanels = _panels.Where(p => !p.Value.IsVisible).Select(p => p.Key).ToList();
-        UiLayout.Current.LogicPanelWidth = Body.ColumnDefinitions[0].ActualWidth > 0 ? Body.ColumnDefinitions[0].ActualWidth : UiLayout.Current.LogicPanelWidth;
+        if (PanelColumn.IsVisible)
+            UiLayout.Current.LogicPanelWidth = Body.ColumnDefinitions[0].ActualWidth > 0 ? Body.ColumnDefinitions[0].ActualWidth : UiLayout.Current.LogicPanelWidth;
         UiLayout.Current.LogicBottomPanelHeight = CanvasColumn.RowDefinitions[2].ActualHeight > 0 ? CanvasColumn.RowDefinitions[2].ActualHeight : UiLayout.Current.LogicBottomPanelHeight;
         UiLayout.Save();
     }
@@ -161,10 +163,40 @@ public partial class LogicView : UserControl
 
     private void OnBottomSplitterDragCompleted(object? sender, Avalonia.Input.VectorEventArgs e) => SaveLayout();
 
+    private void OnInstanceDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        // Double-clicking the name box edits the name; elsewhere on the row opens the values table.
+        if (e.Source is Control c && c.FindAncestorOfType<TextBox>(includeSelf: true) != null) return;
+        ((sender as Control)?.DataContext as InstanceViewModel)?.EditValues();
+    }
+
+    private void OnPickBlockTag(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is ParamViewModel p) p.PickTag();
+    }
+
+    private void OnToggleSidePanel(object? sender, RoutedEventArgs e)
+    {
+        SetSidePanel(UiLayout.Current.LogicSidePanelHidden);
+        SaveLayout();
+    }
+
+    /// <summary>Shows or hides the whole blocks-and-tags column, giving the canvas the full width.</summary>
+    private void SetSidePanel(bool visible)
+    {
+        UiLayout.Current.LogicSidePanelHidden = !visible;
+        PanelColumn.IsVisible = visible;
+        PanelSplitter.IsVisible = visible;
+        Body.ColumnDefinitions[0].Width = visible ? new GridLength(Math.Clamp(UiLayout.Current.LogicPanelWidth, 160, 600)) : new GridLength(0);
+        Body.ColumnDefinitions[1].Width = new GridLength(visible ? 5 : 0);
+        SidePanelMenuItem.IsChecked = visible;
+    }
+
     private void OnResetLayout(object? sender, RoutedEventArgs e)
     {
         UiLayout.Current.LogicHiddenPanels = [];
-        Body.ColumnDefinitions[0].Width = new GridLength(250);
+        UiLayout.Current.LogicPanelWidth = 250;
+        SetSidePanel(true);
         CanvasColumn.RowDefinitions[2].Height = new GridLength(220);
         ApplyHiddenPanels();
         SaveLayout();

@@ -16,11 +16,23 @@ An **instance** runs a program with its own values and its own block state (time
 integrators). Twenty pumps on twenty tanks is one program and twenty instance rows. A program with no instances
 doesn't run. Unticking a program's *Enabled* stops all of its instances.
 
-In the designer, the **Parameters** and **Instances** tabs under the canvas edit the selected program's parameters
-and instances. While running, **Live** picks the instance whose values the canvas shows. Renaming a parameter
+A parameter's value (or default) can use other parameters too. With 20 levels named `TANK1.LEVEL` to
+`TANK20.LEVEL`, give the program a Number parameter *Tank Number* and a Tag parameter *Level* with the default
+`TANK{Tank Number}.LEVEL`; an instance with Tank Number 14 reads `TANK14.LEVEL`. A tag can be referred to by its bare
+name when no other device has a tag with that name; otherwise use `Device/Tag`.
+
+In the designer, the **Parameters** tab under the canvas lists the selected program's parameters, and the
+**Instances** tab lists its instances, one row each with a summary of the values it sets. A green dot means every
+value is valid and every tag it uses exists; a red dot means something doesn't bind (hover for why). **Values…**
+(or double-clicking a row) opens the instance's values as a table, one row per parameter, with a filter, an
+*Only problems* switch, what each value resolves to, and arrows to step through the instances. The magnifier
+beside a Tag value opens a filterable list of the project's tags. Programs are named when added and renamed with
+the pencil button. **Options > Show blocks and tags panel** hides the left column; **Panels** hides single panels. While running, **Live** picks the instance whose values the canvas shows. Renaming a parameter
 updates the blocks that use it.
 
-![Logic designer with a pump program run by four tank instances](screenshots/logic-instances.png)
+![Instances of a pump program; Tank 21 doesn't bind](screenshots/logic-instances.png)
+
+![An instance's values, with what they resolve to](screenshots/logic-instance-values.png)
 
 ## Fixed scan rate
 

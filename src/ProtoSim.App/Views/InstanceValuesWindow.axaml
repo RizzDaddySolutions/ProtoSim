@@ -1,0 +1,88 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ProtoSim.App.ViewModels"
+        x:Class="ProtoSim.App.Views.InstanceValuesWindow"
+        Width="1040" Height="640" MinWidth="700" MinHeight="360"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner">
+    <Window.Styles>
+        <Style Selector="Border.status"><Setter Property="Width" Value="12" /><Setter Property="Height" Value="12" /><Setter Property="CornerRadius" Value="6" /><Setter Property="Background" Value="#8C8C8C" /></Style>
+        <Style Selector="Border.status.ok"><Setter Property="Background" Value="#2EA043" /></Style>
+        <Style Selector="Border.status.bad"><Setter Property="Background" Value="#D83B3B" /></Style>
+        <Style Selector="Border.row"><Setter Property="Background" Value="Transparent" /></Style>
+        <Style Selector="Border.row:pointerover"><Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" /></Style>
+    </Window.Styles>
+    <DockPanel Margin="16">
+        <!-- Header: which instance, and moving between the program's instances. -->
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+            <StackPanel>
+                <TextBlock x:Name="Heading" FontSize="18" FontWeight="SemiBold" />
+                <TextBlock x:Name="SubHeading" Classes="caption" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <Button x:Name="PreviousButton" Padding="10,6" ToolTip.Tip="Previous instance">
+                    <PathIcon Data="{StaticResource IconLeft}" Width="12" Height="12" />
+                </Button>
+                <ComboBox x:Name="InstancePicker" MinWidth="200" Height="32" DisplayMemberBinding="{Binding Name}" />
+                <Button x:Name="NextButton" Padding="10,6" ToolTip.Tip="Next instance">
+                    <PathIcon Data="{StaticResource IconRight}" Width="12" Height="12" />
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+            <TextBox x:Name="FilterBox" MinHeight="30" PlaceholderText="Filter parameters" />
+            <CheckBox x:Name="ProblemsOnly" Grid.Column="1" Content="Only problems" Margin="12,0,0,0" />
+        </Grid>
+
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+            <TextBlock x:Name="BlockProblems" Classes="error" TextWrapping="Wrap" Margin="0,0,0,8" />
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Classes="caption" VerticalAlignment="Center" TextWrapping="Wrap"
+                           Text="Changes apply straight away. A value can use other parameters, e.g. TANK{Tank Number}.LEVEL. Leave a value empty to use the default." />
+                <Button x:Name="CloseButton" Grid.Column="1" Content="Close" IsCancel="True" IsDefault="True" MinWidth="88" Margin="12,0,0,0" />
+            </Grid>
+        </StackPanel>
+
+        <Border BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4">
+            <DockPanel>
+                <Grid DockPanel.Dock="Top" ColumnDefinitions="28,200,80,*,36,220" Margin="8,6,8,6">
+                    <TextBlock Grid.Column="1" Text="Parameter" Classes="sectionHeader" />
+                    <TextBlock Grid.Column="2" Text="Type" Classes="sectionHeader" />
+                    <TextBlock Grid.Column="3" Text="Value" Classes="sectionHeader" />
+                    <TextBlock Grid.Column="5" Text="Resolves to" Classes="sectionHeader" Margin="8,0,0,0" />
+                </Grid>
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <ItemsControl x:Name="Rows">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:ArgumentViewModel}">
+                                <Border Classes="row" Padding="8,3">
+                                    <Grid ColumnDefinitions="28,200,80,*,36,220">
+                                        <Border Classes="status" Classes.ok="{Binding IsOk}" Classes.bad="{Binding HasProblem}"
+                                                ToolTip.Tip="{Binding StatusToolTip}" VerticalAlignment="Center" HorizontalAlignment="Left" />
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" ToolTip.Tip="{Binding Description}">
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Description}" Classes="caption" IsVisible="{Binding Description, Converter={StaticResource HasValue}}" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="2" Text="{Binding KindText}" Classes="caption" VerticalAlignment="Center" />
+                                        <TextBox Grid.Column="3" Text="{Binding Value, UpdateSourceTrigger=LostFocus}" MinHeight="30"
+                                                 PlaceholderText="{Binding Placeholder}" />
+                                        <Button Grid.Column="4" Padding="6" Margin="4,0,0,0" VerticalAlignment="Center" IsVisible="{Binding IsTag}"
+                                                ToolTip.Tip="Choose from the project's tags" Click="OnPickTag">
+                                            <PathIcon Data="{StaticResource IconSearch}" Width="12" Height="12" />
+                                        </Button>
+                                        <StackPanel Grid.Column="5" Margin="8,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Resolved}" FontFamily="{DynamicResource MonoFont}" FontSize="12" TextTrimming="CharacterEllipsis"
+                                                       ToolTip.Tip="{Binding Resolved}" />
+                                            <TextBlock Text="{Binding Problem}" Classes="error" FontSize="11.5" TextTrimming="CharacterEllipsis"
+                                                       ToolTip.Tip="{Binding Problem}" IsVisible="{Binding HasProblem}" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+    </DockPanel>
+</Window>
