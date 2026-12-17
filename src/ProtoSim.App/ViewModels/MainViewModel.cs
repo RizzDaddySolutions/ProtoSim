@@ -88,6 +88,8 @@ public sealed partial class MainViewModel : ObservableObject
         _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background, (_, _) => Tick());
         _timer.Start();
         ConnectServerCommand = new AsyncRelayCommand(ConnectServerAsync);
+        ConnectStartupServerCommand = new AsyncRelayCommand(ConnectStartupServerAsync);
+        RefreshSavedServers();
         DisconnectServerCommand = new AsyncRelayCommand(() => DisconnectServerAsync(), () => _remote != null);
         _remoteTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Background, async (_, _) => await RemoteTickAsync());
     }
@@ -885,10 +887,14 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    private async Task ConnectServerAsync()
+    private Task ConnectServerAsync() => ShowConnectDialogAsync(null, null);
+
+    private async Task ShowConnectDialogAsync(string? selectAddress, string? message)
     {
-        var dialog = new Views.ConnectServerWindow();
-        if (!Modal.ShowDialog(dialog) || dialog.Client is not { } client || dialog.Info is not { } info) return;
+        var dialog = new Views.ConnectServerWindow(selectAddress, message);
+        var ok = Modal.ShowDialog(dialog);
+        RefreshSavedServers(); // the dialog can add or forget servers
+        if (!ok || dialog.Client is not { } client || dialog.Info is not { } info) return;
         await ConnectServerAsync(client, info);
     }
 
@@ -975,6 +981,7 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(SimulationEnabled));
         OnPropertyChanged(nameof(SharingStatus));
+        RefreshSavedServers();
         CommandManager.InvalidateRequerySuggested();
     }
 
