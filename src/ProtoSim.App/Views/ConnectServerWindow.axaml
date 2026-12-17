@@ -8,9 +8,19 @@
         <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                    Text="Configure a ProtoSim server running headless (protosim-server). While connected, this window shows and edits the server's project, and the values you see are live from it. On the server, 'protosim-server info' shows the address, access token and certificate fingerprint." />
         <TextBlock Text="Server" Margin="0,6,0,0" />
-        <TextBox x:Name="AddressBox" PlaceholderText="scada-simulator.attlocal.net" />
-        <TextBlock Text="Access token" />
-        <TextBox x:Name="TokenBox" PasswordChar="•" PlaceholderText="Paste the token" />
+        <DockPanel x:Name="SavedPanel">
+            <Button x:Name="ForgetButton" DockPanel.Dock="Right" Classes="toolbar" Margin="6,0,0,0" VerticalAlignment="Stretch"
+                    ToolTip.Tip="Remove this server from the list (also forgets its token and trusted certificate)">
+                <PathIcon Data="{StaticResource IconDelete}" />
+            </Button>
+            <ComboBox x:Name="ServerCombo" HorizontalAlignment="Stretch" FontFamily="{DynamicResource MonoFont}"
+                      ToolTip.Tip="Servers you've connected to before, most recent first" />
+        </DockPanel>
+        <StackPanel x:Name="NewServerPanel" Spacing="10">
+            <TextBox x:Name="AddressBox" PlaceholderText="scada-simulator.attlocal.net" />
+            <TextBlock x:Name="TokenLabel" Text="Access token" />
+            <TextBox x:Name="TokenBox" PasswordChar="•" PlaceholderText="Paste the token" />
+        </StackPanel>
         <TextBlock x:Name="MessageText" TextWrapping="Wrap" IsVisible="False" />
         <Border x:Name="TrustPanel" Classes="card" Padding="14" IsVisible="False">
             <StackPanel Spacing="8">

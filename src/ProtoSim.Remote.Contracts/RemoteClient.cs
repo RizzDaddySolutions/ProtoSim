@@ -166,6 +166,9 @@ public sealed class RemoteClient : IDisposable
     public Task StartAllAsync() => SendAsync(HttpMethod.Post, "api/devices/start-all");
     public Task StopAllAsync() => SendAsync(HttpMethod.Post, "api/devices/stop-all");
     public Task RunScenarioAsync(string name, double speed) => SendAsync(HttpMethod.Post, $"api/devices/{E(name)}/scenario/run?speed={speed.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+    public async Task<ReplayStartedDto> StartReplayAsync(string device, ReplayRequestDto request) =>
+        (await SendJsonAsync<ReplayStartedDto>(HttpMethod.Post, $"api/devices/{E(device)}/replay", request))!;
+    public Task StopReplayAsync(string device) => SendAsync(HttpMethod.Post, $"api/devices/{E(device)}/replay/stop");
     public Task StopScenarioAsync(string name) => SendAsync(HttpMethod.Post, $"api/devices/{E(name)}/scenario/stop");
     public Task<List<LogEntryDto>> GetLogAsync(string name, long after, CancellationToken ct = default) => GetAsync<List<LogEntryDto>>($"api/devices/{E(name)}/log?after={after}", ct);
 

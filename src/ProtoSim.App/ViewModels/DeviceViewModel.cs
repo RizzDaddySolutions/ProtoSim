@@ -116,6 +116,11 @@ public sealed class DeviceViewModel : ObservableObject
         _selectedTabIndex = Areas.Count > 0 ? 0 : 1;
         Log = new LogViewModel(TrafficLog);
         _endpoint = plugin.DescribeServer(settings);
+        _clientEndpoint = ResolveClientEndpoint();
+        CopyClientEndpointCommand = new RelayCommand(() =>
+        {
+            if (ClientEndpoint is { Length: > 0 } text) Modal.SetClipboardText(text);
+        }, () => HasClientEndpoint);
         if (DataModel is ICredentialProvider credentials) ApiClients = new ApiClientsViewModel(credentials);
         if (DataModel is IJsonDatabaseHost database) Database = new DatabaseViewModel(database, () => Name);
 
@@ -124,7 +129,7 @@ public sealed class DeviceViewModel : ObservableObject
         AddTagCommand = new RelayCommand(AddTag);
         RemoveTagCommand = new RelayCommand(p => RemoveTag(p as TagViewModel ?? SelectedTag), p => (p ?? SelectedTag) != null);
         DuplicateTagCommand = new RelayCommand(DuplicateTag, () => SelectedTag != null);
-        ExportTagsCommand = new RelayCommand(ExportTags, () => Tags.Count > 0);
+        ExportTagsCommand = new RelayCommand(p => ExportTags(p as string == "json" ? TagFileFormat.Json : TagFileFormat.Csv), _ => Tags.Count > 0);
         ImportTagsCommand = new AsyncRelayCommand(ImportTagsAsync, () => !IsImporting);
         DropConnectionCommand = new RelayCommand(p =>
         {
@@ -145,9 +150,9 @@ public sealed class DeviceViewModel : ObservableObject
         };
         StartRecordingCommand = new RelayCommand(StartRecording, () => _recorder == null && Tags.Count > 0);
         StopRecordingCommand = new AsyncRelayCommand(StopRecordingAsync, () => _recorder != null);
-        // Replaying writes values here, not on a server, so it's only offered for local projects.
-        ReplayCommand = new AsyncRelayCommand(ReplayAsync, () => _replayer == null && Tags.Count > 0 && RemoteSession.Current == null);
-        StopReplayCommand = new AsyncRelayCommand(StopReplayAsync, () => _replayer != null);
+        // While connected to a server the recording is sent there and played back by the server.
+        ReplayCommand = new AsyncRelayCommand(ReplayAsync, () => !IsReplaying && Tags.Count > 0);
+        StopReplayCommand = new AsyncRelayCommand(StopReplayAsync, () => IsReplaying);
         RunScenarioCommand = new RelayCommand(RunScenario, () => !IsScenarioRunning);
         StopScenarioCommand = new AsyncRelayCommand(StopScenarioAsync, () => IsScenarioRunning);
         InsertScenarioExampleCommand = new RelayCommand(() => ScenarioText = ScenarioScript.Example, () => !IsScenarioRunning);
@@ -326,7 +331,10 @@ public sealed class DeviceViewModel : ObservableObject
     public int RecordIntervalMs { get => _recordIntervalMs; set => SetProperty(ref _recordIntervalMs, Math.Clamp(value, 10, 60_000)); }
 
     public bool IsRecording => _recorder != null;
-    public bool IsReplaying => _replayer != null;
+    public bool IsReplaying => _replayer != null || _remoteReplay is { ReplayRunning: true };
+
+    /// <summary>The replay state of the same device on the server, while connected to one.</summary>
+    private DeviceStateDto? _remoteReplay;
     public string RecordReplayStatus { get => _recordReplayStatus; private set => SetProperty(ref _recordReplayStatus, value); }
 
     /// <summary>Tags as an array the recorder's worker thread can read safely; refreshed when the collection changes.</summary>
@@ -412,6 +420,26 @@ public sealed class DeviceViewModel : ObservableObject
             if (answer != MessageBoxResult.Yes) return;
         }
 
+        if (RemoteSession.Current is { } remote)
+        {
+            // The device runs on the server, so the server plays the recording back into its tags.
+            replayer.Dispose();
+            try
+            {
+                var csv = await File.ReadAllTextAsync(dlg.FileName);
+                await remote.FlushAsync();
+                await remote.Client.StartReplayAsync(Name, new ReplayRequestDto
+                {
+                    Name = Path.GetFileName(dlg.FileName), Csv = csv, Speed = ReplaySpeed, Loop = ReplayLoop,
+                });
+            }
+            catch (Exception ex)
+            {
+                MessageDialog.Show(RemoteSession.Describe(ex), "Replay recording", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            return;
+        }
+
         replayer.Completed += r => Dispatcher.UIThread.Post(() =>
         {
             if (!ReferenceEquals(r, _replayer)) return;
@@ -427,6 +455,12 @@ public sealed class DeviceViewModel : ObservableObject
 
     private async Task StopReplayAsync()
     {
+        if (_replayer == null && RemoteSession.Current is { } remote)
+        {
+            try { await remote.Client.StopReplayAsync(Name); }
+            catch (Exception ex) { MessageDialog.Show(RemoteSession.Describe(ex), "Stop replay", MessageBoxButton.OK, MessageBoxImage.Error); }
+            return;
+        }
         var replayer = _replayer;
         if (replayer == null) return;
         _replayer = null;
@@ -462,6 +496,9 @@ public sealed class DeviceViewModel : ObservableObject
         var parts = new List<string>();
         if (_recorder is { } rec)
             parts.Add($"● Recording · {rec.Count:N0} values · {T(rec.ElapsedSeconds)}{(rec.IsFull ? " · full" : "")}");
+        if (_replayer == null && _remoteReplay is { ReplayRunning: true } rr)
+            parts.Add($"▶ Replaying {rr.ReplayName} on the server · {T(rr.ReplayPositionSeconds)} / {T(rr.ReplayDurationSeconds)} · {rr.ReplaySpeed:0.##}×" +
+                      (rr.ReplayLoop ? $" · loop {rr.ReplayLoops + 1}" : "") + (rr.ReplayErrors > 0 ? $" · {rr.ReplayErrors} bad values" : ""));
         if (_replayer is { } rep)
             parts.Add($"▶ Replaying {_replayName} · {T(rep.PositionSeconds)} / {T(rep.DurationSeconds)} · {rep.Speed:0.##}×" +
                       (rep.Loop ? $" · loop {rep.Loops + 1}" : "") + (rep.Errors > 0 ? $" · {rep.Errors} bad values" : ""));
@@ -571,9 +608,35 @@ public sealed class DeviceViewModel : ObservableObject
 
     public string Name { get => _name; set => SetProperty(ref _name, value); }
     public bool AutoStart { get => _autoStart; set => SetProperty(ref _autoStart, value); }
+
+    private string _group = string.Empty;
+
+    /// <summary>Collapsible group the device is listed in on the left; empty when it isn't in one.</summary>
+    public string Group
+    {
+        get => _group;
+        set { if (SetProperty(ref _group, (value ?? string.Empty).Trim())) OnPropertyChanged(nameof(IsInGroup)); }
+    }
+
+    public bool IsInGroup => _group.Length > 0;
     public string ProtocolName => Plugin.DisplayName;
     public string AddressHelp => Plugin.AddressHelp;
     public string Endpoint { get => _endpoint; private set => SetProperty(ref _endpoint, value); }
+
+    private string? _clientEndpoint;
+
+    /// <summary>The address a third-party client connects to (e.g. opc.tcp://host:4840), for protocols that have one.</summary>
+    public string? ClientEndpoint
+    {
+        get => _clientEndpoint;
+        private set { if (SetProperty(ref _clientEndpoint, value)) OnPropertyChanged(nameof(HasClientEndpoint)); }
+    }
+
+    public bool HasClientEndpoint => !string.IsNullOrEmpty(_clientEndpoint);
+    public ICommand CopyClientEndpointCommand { get; }
+
+    // While connected to a server the device runs there, so "localhost" means the server's host.
+    private string? ResolveClientEndpoint() => Plugin.ClientEndpoint(Settings, RemoteSession.Current?.Client.BaseAddress.Host);
 
     public ServerState State
     {
@@ -692,7 +755,8 @@ public sealed class DeviceViewModel : ObservableObject
         Log.Drain();
         if (RemoteSession.Current == null) Stats.Update(Statistics); // otherwise they come from the server
         Endpoint = Plugin.DescribeServer(Settings);
-        if (_recorder != null || _replayer != null) UpdateRecordReplayStatus();
+        ClientEndpoint = ResolveClientEndpoint();
+        if (_recorder != null || IsReplaying) UpdateRecordReplayStatus();
         if (_scenario != null) UpdateScenarioStatus();
         if (!isSelected) return;
 
@@ -722,6 +786,10 @@ public sealed class DeviceViewModel : ObservableObject
         _remoteScenario = s;
         if (scenarioWasRunning != IsScenarioRunning) ScenarioStateChanged();
         else if (IsScenarioRunning) UpdateScenarioStatus();
+
+        bool replayWasRunning = IsReplaying;
+        _remoteReplay = s;
+        if (replayWasRunning != IsReplaying) RecordStateChanged();
 
         var byName = new Dictionary<string, TagViewModel>(StringComparer.OrdinalIgnoreCase);
         foreach (var t in Tags) byName.TryAdd(t.Tag.Name, t);
@@ -761,11 +829,13 @@ public sealed class DeviceViewModel : ObservableObject
     public void ClearRemote()
     {
         _remoteScenario = null;
+        _remoteReplay = null;
         _remoteConnections = [];
         RemoteLogSeq = 0;
         State = ServerState.Stopped;
         LastError = null;
         ScenarioStateChanged();
+        RecordStateChanged();
     }
 
     private void SyncConnections()
@@ -839,21 +909,34 @@ public sealed class DeviceViewModel : ObservableObject
         SelectedTags = [];
     }
 
-    private void ExportTags()
+    private void ExportTags(TagFileFormat format)
     {
-        var dlg = new SaveFileDialog { Title = "Export tags", Filter = "CSV (*.csv)|*.csv", FileName = $"{Name}-tags.csv" };
+        var dlg = format == TagFileFormat.Json
+            ? new SaveFileDialog { Title = "Export tags as JSON", Filter = "JSON (*.json)|*.json", FileName = $"{Name}-tags.json" }
+            : new SaveFileDialog { Title = "Export tags as CSV", Filter = "CSV (*.csv)|*.csv", FileName = $"{Name}-tags.csv" };
         if (dlg.ShowDialog() != true) return;
-        TagCsv.Write(dlg.FileName, Tags.Select(t => t.Tag));
+        try
+        {
+            TagFiles.Write(dlg.FileName, Tags.Select(t => t.Tag), format);
+        }
+        catch (Exception ex)
+        {
+            MessageDialog.Show(ex.Message, "Export tags", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     private async Task ImportTagsAsync()
     {
-        var dlg = new OpenFileDialog { Title = "Import tags", Filter = "CSV (*.csv)|*.csv|All files (*.*)|*.*" };
+        var dlg = new OpenFileDialog
+        {
+            Title = "Import tags",
+            Filter = "Tag files (*.csv, *.json)|*.csv;*.json|CSV (*.csv)|*.csv|JSON (*.json)|*.json|All files (*.*)|*.*",
+        };
         if (dlg.ShowDialog() != true) return;
         IsImporting = true;
         try
         {
-            var tags = await Task.Run(() => TagCsv.Read(dlg.FileName));
+            var tags = await Task.Run(() => TagFiles.Read(dlg.FileName));
             if (tags.Count == 0)
             {
                 MessageDialog.Show("The file contains no tags.", "Import tags", MessageBoxButton.OK, MessageBoxImage.Information);

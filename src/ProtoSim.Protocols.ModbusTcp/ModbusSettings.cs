@@ -15,7 +15,7 @@ public enum UnmatchedUnitBehavior
 }
 
 /// <summary>Settings shared by every Modbus transport: unit addressing, behaviour, memory sizes and identification.</summary>
-public abstract class ModbusDeviceSettings
+public abstract class ModbusDeviceSettings : IWordOrderSettings
 {
     [Display(Name = "Unit IDs", GroupName = "Unit", Order = 10, Description = "Unit identifiers this device answers: * for all, or a list such as 1,2,10-20.")]
     public string UnitIds { get; set; } = "*";
@@ -28,6 +28,10 @@ public abstract class ModbusDeviceSettings
 
     [Display(Name = "Allow writes", GroupName = "Behavior", Order = 20, Description = "When off, write functions return Illegal Function (read-only device).")]
     public bool AllowWrites { get; set; } = true;
+
+    [Display(Name = "Word order", GroupName = "Behavior", Order = 21,
+        Description = "How 32- and 64-bit tags (Int32, UInt32, Int64, UInt64, Float32, Float64) are laid out across registers. ABCD = big-endian (Modbus standard), CDAB = word swap, BADC = byte swap, DCBA = little-endian. Applies to every tag of this device.")]
+    public WordOrder WordOrder { get; set; } = WordOrder.ABCD;
 
     [Display(Name = "Coils", GroupName = "Memory size", Order = 30, Description = "Number of valid coil addresses. Requests beyond return Illegal Data Address.")]
     [Range(1, 65536)]

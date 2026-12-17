@@ -51,6 +51,18 @@ public sealed class ConnectionStore
         Save();
     }
 
+    /// <summary>Forgets a server: its address, trusted certificate and token.</summary>
+    public void Forget(string address)
+    {
+        if (Find(address) is not { } c) return;
+        Connections.Remove(c);
+        if (UseKeychain) KeychainDelete(c.Address);
+        Save();
+    }
+
+    /// <summary>Saved servers, most recently used first.</summary>
+    public IReadOnlyList<SavedConnection> ByRecent => Connections.OrderByDescending(c => c.LastUsedUtc).ToList();
+
     public string? TokenFor(SavedConnection c) => c.Token ?? (UseKeychain ? KeychainGet(c.Address) : null);
 
     private void Save()
@@ -68,6 +80,9 @@ public sealed class ConnectionStore
 
     private static bool KeychainSet(string account, string token) =>
         Run("security", ["add-generic-password", "-U", "-s", KeychainService, "-a", account, "-w", token], out _) == 0;
+
+    private static void KeychainDelete(string account) =>
+        Run("security", ["delete-generic-password", "-s", KeychainService, "-a", account], out _);
 
     private static string? KeychainGet(string account) =>
         Run("security", ["find-generic-password", "-s", KeychainService, "-a", account, "-w"], out var output) == 0 ? output.Trim() : null;
