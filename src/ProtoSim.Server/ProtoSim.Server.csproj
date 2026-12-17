@@ -4,6 +4,7 @@
        and serves the configuration API that the desktop app connects to. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <RootNamespace>ProtoSim.Server</RootNamespace>
     <AssemblyName>protosim-server</AssemblyName>
     <InvariantGlobalization>true</InvariantGlobalization>
