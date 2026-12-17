@@ -1,7 +1,9 @@
 using System.ComponentModel;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using ProtoSim.App.Services;
 using ProtoSim.App.ViewModels;
 
@@ -29,6 +31,10 @@ public partial class MainWindow : Window
         PositionChanged += (_, _) => SchedulePlacementSave();
         SizeChanged += (_, _) => SchedulePlacementSave();
         DataContextChanged += OnDataContextChanged;
+        DeviceList.AddHandler(PointerPressedEvent, OnDeviceListPointerPressed, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        DeviceList.AddHandler(PointerMovedEvent, OnDeviceListPointerMoved, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        DeviceList.AddHandler(PointerReleasedEvent, OnDeviceListPointerReleased, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        DeviceList.PointerCaptureLost += (_, _) => EndDeviceDrag();
         NavSplitter.DragCompleted += (_, _) =>
         {
             if (DataContext is MainViewModel { LeftPanelCollapsed: false }) RememberNavWidth(NavColumn.ActualWidth);
@@ -221,5 +227,149 @@ public partial class MainWindow : Window
     private void OnUngroup(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
         if ((sender as Control)?.DataContext is DeviceGroupViewModel group && _vm is { } vm) vm.RenameGroup(group.Name, null);
+    }
+
+    // ---- Drag and drop in the device list ----
+    // Drag a device between others to reorder it, onto a group header to add it to the group, onto another device to
+    // make a new group of the two, or below the list to take it out of its group. Uses pointer capture, not OS drag
+    // and drop, so it behaves the same on every platform.
+
+    private DeviceViewModel? _dragDevice;
+    private Avalonia.Point _dragStart;
+    private bool _dragging;
+    private (MainViewModel.DeviceDrop Where, DeviceViewModel? Target, string? Group)? _drop;
+
+    private void OnDeviceListPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        var point = e.GetCurrentPoint(DeviceList);
+        if (!point.Properties.IsLeftButtonPressed) return;
+        var item = ItemAt(e.GetPosition(DeviceList));
+        if (item?.DataContext is DeviceGroupViewModel group)
+        {
+            // A header isn't selectable: a click just collapses or expands its group.
+            group.IsExpanded = !group.IsExpanded;
+            e.Handled = true;
+            return;
+        }
+        _dragDevice = item?.DataContext as DeviceViewModel;
+        _dragStart = point.Position;
+        _dragging = false;
+    }
+
+    private void OnDeviceListPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (_dragDevice == null) return;
+        var pos = e.GetPosition(DeviceList);
+        if (!_dragging)
+        {
+            if (!e.GetCurrentPoint(DeviceList).Properties.IsLeftButtonPressed) { _dragDevice = null; return; }
+            if (Math.Abs(pos.X - _dragStart.X) < 6 && Math.Abs(pos.Y - _dragStart.Y) < 6) return;
+            _dragging = true;
+            e.Pointer.Capture(DeviceList);
+        }
+        UpdateDropTarget(pos);
+        e.Handled = true;
+    }
+
+    private void OnDeviceListPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (!_dragging || _dragDevice is not { } device || _vm is not { } vm)
+        {
+            _dragDevice = null;
+            return;
+        }
+        var drop = _drop;
+        e.Pointer.Capture(null);
+        EndDeviceDrag();
+        e.Handled = true;
+        if (drop is not { } d) return;
+        // After the release finishes, so a name prompt doesn't run inside the input event.
+        Dispatcher.UIThread.Post(() => vm.DropDevice(device, d.Where, d.Target, d.Group,
+            suggestion => Views.TextPromptDialog.Ask("New group",
+                $"Name the group for {d.Target?.Name} and {device.Name}. Devices in a group are listed together and the group can be collapsed.", suggestion)));
+    }
+
+    private void EndDeviceDrag()
+    {
+        _dragging = false;
+        _dragDevice = null;
+        _drop = null;
+        DropLine.IsVisible = DropBox.IsVisible = DropHint.IsVisible = false;
+    }
+
+    private ListBoxItem? ItemAt(Avalonia.Point position) =>
+        (DeviceList.InputHitTest(position) as Avalonia.Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true);
+
+    private void UpdateDropTarget(Avalonia.Point pos)
+    {
+        DropLine.IsVisible = DropBox.IsVisible = DropHint.IsVisible = false;
+        _drop = null;
+        var item = ItemAt(pos);
+        if (item == null)
+        {
+            // Below the last item: out of any group, to the end.
+            var last = DeviceList.GetVisualDescendants().OfType<ListBoxItem>().LastOrDefault();
+            if (last?.TranslatePoint(new Avalonia.Point(0, last.Bounds.Height), DragOverlay) is { } bottom && pos.Y >= bottom.Y - 2)
+            {
+                _drop = (MainViewModel.DeviceDrop.End, null, null);
+                ShowLine(bottom.Y, last.Bounds.Width);
+                ShowHint(_dragDevice!.IsInGroup ? "Move out of group, to the end" : "Move to the end", bottom.Y + 4);
+            }
+            return;
+        }
+        if (item.TranslatePoint(new Avalonia.Point(0, 0), DragOverlay) is not { } top) return;
+        double h = item.Bounds.Height, w = item.Bounds.Width, y = pos.Y - top.Y;
+        switch (item.DataContext)
+        {
+            case DeviceViewModel target when ReferenceEquals(target, _dragDevice):
+                return;
+            case DeviceViewModel target when y < h * 0.3:
+                _drop = (MainViewModel.DeviceDrop.Before, target, null);
+                ShowLine(top.Y, w);
+                break;
+            case DeviceViewModel target when y > h * 0.7:
+                _drop = (MainViewModel.DeviceDrop.After, target, null);
+                ShowLine(top.Y + h, w);
+                break;
+            case DeviceViewModel target:
+                _drop = (MainViewModel.DeviceDrop.Onto, target, null);
+                ShowBox(top, w, h);
+                ShowHint(target.IsInGroup ? $"Add to group {target.Group}" : $"Group with {target.Name}…", top.Y + h + 2);
+                break;
+            case DeviceGroupViewModel group when y < h * 0.3:
+                _drop = (MainViewModel.DeviceDrop.BeforeGroup, null, group.Name);
+                ShowLine(top.Y, w);
+                break;
+            case DeviceGroupViewModel group:
+                _drop = (MainViewModel.DeviceDrop.IntoGroup, null, group.Name);
+                ShowBox(top, w, h);
+                ShowHint($"Add to group {group.Name}", top.Y + h + 2);
+                break;
+        }
+    }
+
+    private void ShowLine(double y, double width)
+    {
+        Canvas.SetLeft(DropLine, 4);
+        Canvas.SetTop(DropLine, Math.Max(0, y - 1.5));
+        DropLine.Width = Math.Max(0, width - 8);
+        DropLine.IsVisible = true;
+    }
+
+    private void ShowBox(Avalonia.Point topLeft, double width, double height)
+    {
+        Canvas.SetLeft(DropBox, topLeft.X + 2);
+        Canvas.SetTop(DropBox, topLeft.Y + 1);
+        DropBox.Width = Math.Max(0, width - 4);
+        DropBox.Height = Math.Max(0, height - 2);
+        DropBox.IsVisible = true;
+    }
+
+    private void ShowHint(string text, double y)
+    {
+        DropHintText.Text = text;
+        Canvas.SetLeft(DropHint, 10);
+        Canvas.SetTop(DropHint, Math.Min(y, Math.Max(0, DragOverlay.Bounds.Height - 26)));
+        DropHint.IsVisible = true;
     }
 }

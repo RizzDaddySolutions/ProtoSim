@@ -31,7 +31,12 @@ public sealed class PropertyItem : ObservableObject, INotifyDataErrorInfo
         IsMultiline = type == typeof(string) && property.GetCustomAttribute<DataTypeAttribute>()?.DataType == DataType.MultilineText;
         IsText = !IsBool && !IsEnum && !IsMultiline;
         EnumValues = IsEnum ? Enum.GetValues(type) : null;
+        AppliesWhileTyping = type == typeof(string) || type == typeof(int) || type == typeof(long) || type == typeof(short)
+                             || type == typeof(uint) || type == typeof(ushort) || type == typeof(byte);
     }
+
+    /// <summary>True for text and whole numbers, whose typed text round-trips exactly.</summary>
+    public bool AppliesWhileTyping { get; }
 
     public string DisplayName { get; }
     public string Description { get; }

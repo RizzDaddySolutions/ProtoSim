@@ -78,6 +78,9 @@ public interface IProtocolPlugin
     /// </summary>
     string? ClientEndpoint(object serverSettings, string? serverHost) => null;
 
+    /// <summary>The settings group (Display GroupName) the client endpoint is shown in on the Server tab, or null.</summary>
+    string? ClientEndpointGroup => null;
+
     // ---- Client (optional) ----
 
     /// <summary>Settings type of this protocol's client, or null when the protocol has no client.</summary>
