@@ -132,7 +132,7 @@
   <a href="#scenarios">Scenario scripts</a>
   <a href="#traffic">Traffic</a>
   <a href="#connections">Connections</a>
-  <a href="#settings">Settings</a>
+  <a href="#settings">Server settings</a>
   <a href="#faults">Fault injection</a>
   <h4>Protocols</h4>
   <a href="#modbus">Modbus TCP</a>
@@ -182,7 +182,7 @@
     <li>Point your client at the endpoint shown under the device name (for example <code>0.0.0.0:502</code>).</li>
     <li>Save the project with <kbd>Ctrl</kbd>+<kbd>S</kbd>.</li>
   </ol>
-  <div class="note">Ports below 1024 (such as Modbus 502) may already be used by another program. If a device shows <em>Faulted</em>, stop it, change the port on the <strong>Settings</strong> tab and start it again.</div>
+  <div class="note">Ports below 1024 (such as Modbus 502) may already be used by another program. If a device shows <em>Faulted</em>, stop it, change the port on the <strong>Server</strong> tab and start it again.</div>
 </section>
 
 <section id="window">
@@ -190,10 +190,10 @@
   <ul>
     <li><strong>Enable simulated values</strong> — the master switch for simulation. When off, every tag keeps its current value.</li>
     <li><strong>Simulated devices</strong> — the list on the left. The dot shows the state: green running, amber starting/stopping, red faulted, grey stopped. <strong>Start all</strong>, <strong>Stop all</strong> and the delete button are below the list.</li>
-    <li><strong>Device groups</strong> — right-click a device and choose <strong>Move to group › New group…</strong> (or <strong>Simulation › Move device to group</strong>) to list it under a group header. Click a header to collapse or expand the group; right-click it to start or stop its devices, rename the group or ungroup them. Groups are saved with the project; which groups are collapsed is remembered on this computer.</li>
+    <li><strong>Device groups</strong> — right-click a device and choose <strong>Move to group › New group…</strong> (or <strong>Simulation › Move device to group</strong>) to list it under a group header. Click a header to collapse or expand the group; right-click it to start or stop its devices, rename the group or ungroup them. You can also drag and drop: drag a device between others to reorder it, onto a group header to add it to that group, onto another device to put both in a new group (you're asked for its name), or below the list to take it out of its group. Groups and the order are saved with the project; which groups are collapsed is remembered on this computer.</li>
     <li><strong>Network links</strong> — below the devices: links made with the network wizard that feed tags here from other simulators (see <a href="#network">Simulation network</a>). Green while running, red after a failed cycle.</li>
     <li>The Simulated devices list is always shown. Hide or show Network links with <strong>View › Network links panel</strong>. Hide or show the whole left panel with the arrow button in the middle of the divider, or <kbd>Ctrl</kbd>+<kbd>B</kbd>. These choices and the panel's width are remembered.</li>
-    <li><strong>Device pane</strong> — the selected device. Click its name to rename it. The tabs are described below.</li>
+    <li><strong>Device pane</strong> — the selected device. Its state, <strong>Start</strong> and <strong>Stop</strong> sit next to its name; click the pencil (or double-click the name) to rename it. The <strong>Server</strong> tab (the device's settings) comes first; the other tabs are described below.</li>
     <li><strong>Status bar</strong> — devices running, open connections, request rate and whether simulation is on.</li>
   </ul>
 </section>
@@ -303,7 +303,7 @@
 
 <section id="record-replay">
   <h2>Record &amp; replay</h2>
-  <p>On the <strong>Tags &amp; simulation</strong> tab, <strong>Record</strong> samples every tag (every 100 ms by default) and keeps each change, whether it came from simulation, a client's write or your edit. <strong>Stop &amp; save…</strong> writes the recording to a CSV file:</p>
+  <p>On the <strong>Tags &amp; simulation</strong> tab, the <strong>Record</strong> button next to <strong>Export</strong> opens the recording and replay controls. <strong>Start recording</strong> samples every tag (every 100 ms by default) and keeps each change, whether it came from simulation, a client's write or your edit. <strong>Stop &amp; save…</strong> writes the recording to a CSV file:</p>
   <pre># ProtoSim recording, started 2026-11-17T09:00:00.0000000Z
 offset_s,tag,value
 0,Tank level,42.5
@@ -341,8 +341,8 @@ offset_s,tag,value
 </section>
 
 <section id="settings">
-  <h2>Settings</h2>
-  <p>Protocol settings such as bind address and port. Settings can only be changed while the device is stopped. Tick <strong>Start this device automatically when the project is opened</strong> to have it start on load.</p>
+  <h2>Server settings</h2>
+  <p>The <strong>Server</strong> tab, first on every device: protocol settings such as bind address and port, grouped in cards. Settings can only be changed while the device is stopped. Tick <strong>Start this device automatically when the project is opened</strong> to have it start on load.</p>
 </section>
 
 <section id="faults">
@@ -370,7 +370,7 @@ offset_s,tag,value
     <tr><td><code>HR:10.3</code></td><td>Bit 3 of holding register 10.</td></tr>
   </table>
   <h3>Word order</h3>
-  <p>32- and 64-bit values span several registers. The device's <strong>Word order</strong> setting (Settings tab, <em>Behavior</em>) applies to all its tags: <code>ABCD</code> is big-endian (the Modbus norm), <code>CDAB</code> swaps words, <code>BADC</code> swaps bytes in each word, and <code>DCBA</code> is little-endian. Projects from before this setting existed take the order most of the device's 32/64-bit tags used.</p>
+  <p>32- and 64-bit values span several registers. The device's <strong>Word order</strong> setting (Server tab, <em>Behavior</em>) applies to all its tags: <code>ABCD</code> is big-endian (the Modbus norm), <code>CDAB</code> swaps words, <code>BADC</code> swaps bytes in each word, and <code>DCBA</code> is little-endian. Projects from before this setting existed take the order most of the device's 32/64-bit tags used.</p>
   <h3>Settings</h3>
   <p>Unit IDs to answer (<code>*</code>, <code>1,2,10-20</code>), gateway exceptions for other unit IDs, unit 0 as broadcast, read-only mode, area sizes and device identification strings.</p>
 </section>
@@ -387,7 +387,7 @@ offset_s,tag,value
 
 <section id="opcua">
   <h2>OPC UA</h2>
-  <p>An OPC UA server (<code>opc.tcp</code>), default port <code>4840</code>. The device page shows the <strong>Client endpoint</strong> (for example <code>opc.tcp://plant-sim:4840</code>) under the device name, with a <strong>Copy</strong> button to paste it into a third-party client such as UaExpert. While connected to a server, a host name of <code>localhost</code> is replaced by the server's host name.</p>
+  <p>An OPC UA server (<code>opc.tcp</code>), default port <code>4840</code>. The <strong>Server</strong> tab shows the resulting <strong>Endpoint URL</strong> in the <em>Endpoint</em> section, updated as you type the host name, port or path, with a <strong>Copy</strong> button. The device page also shows the <strong>Client endpoint</strong> (for example <code>opc.tcp://plant-sim:4840</code>) under the device name, with a <strong>Copy</strong> button to paste it into a third-party client such as UaExpert. While connected to a server, a host name of <code>localhost</code> is replaced by the server's host name.</p>
   <h3>Tag addresses</h3>
   <p>A path whose levels are separated by <code>.</code> or <code>/</code>, such as <code>BOB.MARY.SUE.PV</code> or <code>Plant/Tank1/Level</code>. Each level is a folder, so <code>BOB.MARY.SUE.PV</code> browses as <strong>Objects &gt; BOB &gt; MARY &gt; SUE &gt; PV</strong> with the NodeId as typed, <code>ns=2;s=BOB.MARY.SUE.PV</code>. The DA form <code>/DA/s=0:Device!Object.Property</code> keeps that exact string as the NodeId identifier while mapping the browse tree to <code>Objects &gt; DA &gt; Device &gt; Object</code> with <code>Property</code> as the variable beneath Object. For example, the browse tree for <code>/DA/s=0:RPL10_FWM!MCUP01_HX_FWSL_BPVLV_ACT.PosFbAi</code> ends in <code>PosFbAi</code>; its NodeId is <code>ns=2;s=/DA/s=0:RPL10_FWM!MCUP01_HX_FWSL_BPVLV_ACT.PosFbAi</code>. Set <em>Root folder</em> in the settings to put every tag under one folder instead. Folders are created automatically and nodes appear and disappear live as tags are added or removed.</p>
   <h3>Security</h3>

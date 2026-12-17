@@ -17,12 +17,17 @@ public sealed class PropertyGrid : UserControl
     public static readonly StyledProperty<double> LabelWidthProperty =
         AvaloniaProperty.Register<PropertyGrid, double>(nameof(LabelWidth), 190);
 
+    public static readonly StyledProperty<bool> UseCardsProperty =
+        AvaloniaProperty.Register<PropertyGrid, bool>(nameof(UseCards));
+
     private readonly StackPanel _items = new();
+    private Func<string, Control?>? _groupAccessory;
 
     static PropertyGrid()
     {
         SelectedObjectProperty.Changed.AddClassHandler<PropertyGrid>((g, _) => g.Rebuild());
         LabelWidthProperty.Changed.AddClassHandler<PropertyGrid>((g, _) => g.Rebuild());
+        UseCardsProperty.Changed.AddClassHandler<PropertyGrid>((g, _) => g.Rebuild());
     }
 
     public PropertyGrid() =>
@@ -30,6 +35,29 @@ public sealed class PropertyGrid : UserControl
 
     public object? SelectedObject { get => GetValue(SelectedObjectProperty); set => SetValue(SelectedObjectProperty, value); }
     public double LabelWidth { get => GetValue(LabelWidthProperty); set => SetValue(LabelWidthProperty, value); }
+
+    /// <summary>Shows each group as a card with its name as a heading, instead of small section headers.</summary>
+    public bool UseCards { get => GetValue(UseCardsProperty); set => SetValue(UseCardsProperty, value); }
+
+    /// <summary>
+    /// Optional extra row for a group, shown first in it (e.g. the resulting endpoint URL under "Endpoint").
+    /// Called with each group name on every rebuild; return null for none.
+    /// </summary>
+    public Func<string, Control?>? GroupAccessory
+    {
+        get => _groupAccessory;
+        set { _groupAccessory = value; Rebuild(); }
+    }
+
+    /// <summary>A row laid out like the grid's own: a label in the label column and <paramref name="content"/> beside it.</summary>
+    public Control LabeledRow(string label, Control content)
+    {
+        var grid = new Grid { Margin = new Thickness(0, 3), ColumnDefinitions = new ColumnDefinitions(LabelWidth.ToString(CultureInfo.InvariantCulture) + ",*") };
+        grid.Children.Add(new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) });
+        Grid.SetColumn(content, 1);
+        grid.Children.Add(content);
+        return grid;
+    }
 
     /// <summary>Raised whenever any property is changed through the grid.</summary>
     public event EventHandler? PropertyValueChanged;
@@ -39,13 +67,26 @@ public sealed class PropertyGrid : UserControl
         _items.Children.Clear();
         foreach (var group in PropertyItem.For(SelectedObject).GroupBy(i => i.Category))
         {
-            var header = new TextBlock { Text = group.Key, Margin = new Thickness(0, 14, 0, 6) };
-            header.Classes.Add("sectionHeader");
-            _items.Children.Add(header);
+            var rows = new StackPanel();
+            if (UseCards)
+            {
+                var card = new Border { Child = rows, Margin = new Thickness(0, 0, 14, 12), Padding = new Thickness(18, 14, 18, 12) };
+                card.Classes.Add("card");
+                rows.Children.Add(new TextBlock { Text = group.Key, FontSize = 15, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 0, 0, 8) });
+                _items.Children.Add(card);
+            }
+            else
+            {
+                var header = new TextBlock { Text = group.Key, Margin = new Thickness(0, 14, 0, 6) };
+                header.Classes.Add("sectionHeader");
+                _items.Children.Add(header);
+                _items.Children.Add(rows);
+            }
+            if (_groupAccessory?.Invoke(group.Key) is { } accessory) rows.Children.Add(accessory);
             foreach (var item in group)
             {
                 item.ValueChanged += (_, _) => PropertyValueChanged?.Invoke(this, EventArgs.Empty);
-                _items.Children.Add(Row(item));
+                rows.Children.Add(Row(item));
             }
         }
     }
@@ -90,7 +131,10 @@ public sealed class PropertyGrid : UserControl
                 VerticalContentAlignment = item.IsMultiline ? VerticalAlignment.Top : VerticalAlignment.Center,
             };
             if (item.IsMultiline && this.TryFindResource("MonoFont", out var mono) && mono is FontFamily family) box.FontFamily = family;
-            box.Bind(TextBox.TextProperty, new Binding(nameof(PropertyItem.Text)) { Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.LostFocus });
+            // Text and whole numbers round-trip exactly, so they apply while typing (things that show them update live);
+            // decimals wait for focus to leave so "1." isn't reformatted under the caret.
+            var trigger = item.AppliesWhileTyping ? UpdateSourceTrigger.PropertyChanged : UpdateSourceTrigger.LostFocus;
+            box.Bind(TextBox.TextProperty, new Binding(nameof(PropertyItem.Text)) { Mode = BindingMode.TwoWay, UpdateSourceTrigger = trigger });
             editor = box;
         }
         Grid.SetColumn(editor, 1);

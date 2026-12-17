@@ -27,6 +27,11 @@
     </Window.DataTemplates>
 
     <Window.Styles>
+        <Style Selector="MenuFlyoutPresenter.plugins MenuItem">
+            <Setter Property="Header" Value="{Binding DisplayName}" />
+            <Setter Property="Command" Value="{Binding Command}" />
+            <Setter Property="ToolTip.Tip" Value="{Binding Description}" />
+        </Style>
         <Style Selector="MenuItem.plugins MenuItem">
             <Setter Property="Header" Value="{Binding DisplayName}" />
             <Setter Property="Command" Value="{Binding Command}" />
@@ -150,7 +155,8 @@
                     <TextBlock Text="SIMULATED DEVICES" Classes="sectionHeader" VerticalAlignment="Center" />
                 </DockPanel>
 
-                <ListBox x:Name="DeviceList" Grid.Row="1" ItemsSource="{Binding DeviceNavItems}" SelectedItem="{Binding SelectedDeviceNavItem}"
+                <Panel Grid.Row="1">
+                <ListBox x:Name="DeviceList" ItemsSource="{Binding DeviceNavItems}" SelectedItem="{Binding SelectedDeviceNavItem}"
                          Classes="nav"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListBox.DataTemplates>
@@ -197,6 +203,15 @@
                         </DataTemplate>
                     </ListBox.DataTemplates>
                 </ListBox>
+                <!-- Drag and drop feedback: a line between devices, or a box around a device or group. -->
+                <Canvas x:Name="DragOverlay" IsHitTestVisible="False" ClipToBounds="True">
+                    <Border x:Name="DropLine" Height="3" CornerRadius="2" IsVisible="False" Background="{DynamicResource AccentFillColorDefaultBrush}" />
+                    <Border x:Name="DropBox" BorderThickness="2" CornerRadius="6" IsVisible="False" BorderBrush="{DynamicResource AccentFillColorDefaultBrush}" />
+                    <Border x:Name="DropHint" CornerRadius="4" Padding="8,3" IsVisible="False" Background="{DynamicResource AccentFillColorDefaultBrush}">
+                        <TextBlock x:Name="DropHintText" Foreground="White" FontSize="12" />
+                    </Border>
+                </Canvas>
+                </Panel>
 
                 <DockPanel Grid.Row="2" Margin="4,14,0,6" IsVisible="{Binding ShowLinksPanel}">
                     <Button DockPanel.Dock="Right" Command="{Binding NetworkWizardCommand}" Classes="toolbar"
@@ -277,8 +292,19 @@
                               Foreground="{DynamicResource AccentFillColorDefaultBrush}" />
                     <TextBlock Text="ProtoSim" Classes="pageTitle" />
                     <TextBlock TextWrapping="Wrap" Margin="0,8,0,20" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                               Text="Simulate industrial devices that real protocol clients (SCADA, HMI, PLC programs) can connect to, pull data in from external servers and devices with clients, and connect simulators on this and other computers into a network with the network wizard. Add a device from the left panel to get started." />
-                    <Button Content="Open project…" Padding="16,8" Command="{Binding OpenCommand}" />
+                               Text="Simulate industrial devices that real protocol clients (SCADA, HMI, PLC programs) can connect to, pull data in from external servers and devices with clients, and connect simulators on this and other computers into a network with the network wizard. Add a device to get started." />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="Open project…" Padding="16,8" Command="{Binding OpenCommand}" />
+                        <Button Classes="accent" Padding="16,8" ToolTip.Tip="Add a simulated device">
+                            <StackPanel Orientation="Horizontal">
+                                <PathIcon Data="{StaticResource IconAdd}" Margin="0,0,6,0" />
+                                <TextBlock Text="Add device…" />
+                            </StackPanel>
+                            <Button.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedLeft" ItemsSource="{Binding AddDeviceActions}" FlyoutPresenterClasses="plugins" />
+                            </Button.Flyout>
+                        </Button>
+                    </StackPanel>
                 </StackPanel>
             </Border>
         </Grid>

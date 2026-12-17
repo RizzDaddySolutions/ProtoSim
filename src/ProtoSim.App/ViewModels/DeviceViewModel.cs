@@ -113,7 +113,7 @@ public sealed class DeviceViewModel : ObservableObject
             RemoteWrite = (start, values) => RemoteSession.Current?.Fire(c => c.WriteAreaAsync(Name, a.ShortName, start, values)),
         }).ToList();
         _selectedArea = Areas.FirstOrDefault();
-        _selectedTabIndex = Areas.Count > 0 ? 0 : 1;
+        _selectedTabIndex = 0; // the Server tab
         Log = new LogViewModel(TrafficLog);
         _endpoint = plugin.DescribeServer(settings);
         _clientEndpoint = ResolveClientEndpoint();
@@ -634,6 +634,13 @@ public sealed class DeviceViewModel : ObservableObject
 
     public bool HasClientEndpoint => !string.IsNullOrEmpty(_clientEndpoint);
     public ICommand CopyClientEndpointCommand { get; }
+
+    /// <summary>Recomputes the client endpoint at once (the Server tab calls it as settings are typed).</summary>
+    public void RefreshClientEndpoint()
+    {
+        Endpoint = Plugin.DescribeServer(Settings);
+        ClientEndpoint = ResolveClientEndpoint();
+    }
 
     // While connected to a server the device runs there, so "localhost" means the server's host.
     private string? ResolveClientEndpoint() => Plugin.ClientEndpoint(Settings, RemoteSession.Current?.Client.BaseAddress.Host);

@@ -45,6 +45,96 @@ public sealed partial class MainViewModel
     /// <summary>What the device list shows: group headers, each followed by its devices while expanded, then ungrouped devices.</summary>
     public ObservableCollection<object> DeviceNavItems { get; } = [];
 
+    /// <summary>Where a dragged device is dropped in the device list.</summary>
+    public enum DeviceDrop { Before, After, Onto, IntoGroup, BeforeGroup, End }
+
+    /// <summary>
+    /// Devices in the order the list shows them: a group's devices together, where its first device is.
+    /// <see cref="Devices"/> is kept in this order, so it's also the order saved in the project.
+    /// </summary>
+    private List<DeviceViewModel> DisplayOrder()
+    {
+        var result = new List<DeviceViewModel>();
+        var done = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var d in Devices)
+        {
+            if (d.Group.Length == 0) result.Add(d);
+            else if (done.Add(d.Group)) result.AddRange(DevicesIn(d.Group));
+        }
+        return result;
+    }
+
+    private void ApplyOrder(List<DeviceViewModel> order)
+    {
+        for (int i = 0; i < order.Count; i++)
+        {
+            int at = Devices.IndexOf(order[i]);
+            if (at != i) Devices.Move(at, i);
+        }
+    }
+
+    private bool _suspendNav;
+
+    /// <summary>
+    /// Drops <paramref name="device"/> relative to a device or a group header of the list. Returns false when nothing changes.
+    /// <paramref name="askGroupName"/> is asked for a name when a device is dropped onto an ungrouped device.
+    /// </summary>
+    public bool DropDevice(DeviceViewModel device, DeviceDrop where, DeviceViewModel? target, string? group, Func<string, string?>? askGroupName = null)
+    {
+        if (ReferenceEquals(device, target)) return false;
+        if (where == DeviceDrop.Onto && target != null && target.Group.Length > 0) { where = DeviceDrop.After; }
+        string? newGroup = null;
+        if (where == DeviceDrop.Onto)
+        {
+            if (target == null) return false;
+            var suggestion = UniqueName("Group", DeviceGroupNames);
+            newGroup = askGroupName?.Invoke(suggestion);
+            if (string.IsNullOrWhiteSpace(newGroup)) return false;
+            newGroup = DeviceGroupNames.FirstOrDefault(g => string.Equals(g, newGroup.Trim(), StringComparison.OrdinalIgnoreCase)) ?? newGroup.Trim();
+        }
+
+        _suspendNav = true;
+        try
+        {
+            var order = DisplayOrder();
+            order.Remove(device);
+            switch (where)
+            {
+                case DeviceDrop.Before or DeviceDrop.After when target != null:
+                    device.Group = target.Group;
+                    order.Insert(order.IndexOf(target) + (where == DeviceDrop.After ? 1 : 0), device);
+                    break;
+                case DeviceDrop.Onto when target != null:
+                    target.Group = newGroup!;
+                    device.Group = newGroup!;
+                    order.Insert(order.IndexOf(target) + 1, device);
+                    break;
+                case DeviceDrop.IntoGroup when !string.IsNullOrEmpty(group):
+                    device.Group = group;
+                    int last = order.FindLastIndex(d => string.Equals(d.Group, group, StringComparison.OrdinalIgnoreCase));
+                    order.Insert(last < 0 ? order.Count : last + 1, device);
+                    break;
+                case DeviceDrop.BeforeGroup when !string.IsNullOrEmpty(group):
+                    device.Group = string.Empty;
+                    int first = order.FindIndex(d => string.Equals(d.Group, group, StringComparison.OrdinalIgnoreCase));
+                    order.Insert(first < 0 ? order.Count : first, device);
+                    break;
+                default:
+                    device.Group = string.Empty;
+                    order.Add(device);
+                    break;
+            }
+            ApplyOrder(order);
+            // Keep groups together even when a group's last device moved out from between others.
+            ApplyOrder(DisplayOrder());
+        }
+        finally { _suspendNav = false; }
+        RevealInGroup(device);
+        RebuildDeviceNav();
+        SelectedDevice = device;
+        return true;
+    }
+
     /// <summary>Names of the groups in use, sorted, for "Move to group" menus.</summary>
     public IReadOnlyList<string> DeviceGroupNames =>
         Devices.Select(d => d.Group).Where(g => g.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)
@@ -103,8 +193,23 @@ public sealed partial class MainViewModel
         group = (group ?? string.Empty).Trim();
         // Reuse the spelling of an existing group that differs only in case.
         var existing = DeviceGroupNames.FirstOrDefault(g => string.Equals(g, group, StringComparison.OrdinalIgnoreCase));
-        device.Group = existing ?? group;
+        _suspendNav = true;
+        try
+        {
+            device.Group = existing ?? group;
+            var order = DisplayOrder();
+            if (device.Group.Length > 0)
+            {
+                // Join the end of the group (DisplayOrder put it with the group's first device).
+                order.Remove(device);
+                int last = order.FindLastIndex(d => string.Equals(d.Group, device.Group, StringComparison.OrdinalIgnoreCase));
+                order.Insert(last < 0 ? order.Count : last + 1, device);
+            }
+            ApplyOrder(order);
+        }
+        finally { _suspendNav = false; }
         RevealInGroup(device);
+        RebuildDeviceNav();
     }
 
     /// <summary>Renames a group (merging it into another of that name); an empty name ungroups its devices.</summary>
@@ -114,7 +219,13 @@ public sealed partial class MainViewModel
         var target = DeviceGroupNames.FirstOrDefault(g => !string.Equals(g, group, StringComparison.OrdinalIgnoreCase)
                                                           && string.Equals(g, newName, StringComparison.OrdinalIgnoreCase)) ?? newName;
         bool wasCollapsed = UiLayout.Current.CollapsedDeviceGroups.Contains(group, StringComparer.OrdinalIgnoreCase);
-        foreach (var d in DevicesIn(group).ToList()) d.Group = target;
+        _suspendNav = true;
+        try
+        {
+            foreach (var d in DevicesIn(group).ToList()) d.Group = target;
+            ApplyOrder(DisplayOrder());
+        }
+        finally { _suspendNav = false; }
         if (wasCollapsed && target.Length > 0) SetCollapsed(target, true);
         SetCollapsed(group, false);
         RebuildDeviceNav();
@@ -160,12 +271,18 @@ public sealed partial class MainViewModel
 
     private void RebuildDeviceNav()
     {
+        if (_suspendNav) return;
         var names = DeviceGroupNames;
         foreach (var stale in _groups.Keys.Except(names, StringComparer.OrdinalIgnoreCase).ToList()) _groups.Remove(stale);
 
+        // Groups sit where their first device is; ungrouped devices keep their place between them.
         var items = new List<object>();
-        foreach (var name in names)
+        var shown = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var d in Devices)
         {
+            if (d.Group.Length == 0) { items.Add(d); continue; }
+            if (!shown.Add(d.Group)) continue;
+            var name = names.First(n => string.Equals(n, d.Group, StringComparison.OrdinalIgnoreCase));
             if (!_groups.TryGetValue(name, out var g))
             {
                 bool collapsed = UiLayout.Current.CollapsedDeviceGroups.Contains(name, StringComparer.OrdinalIgnoreCase);
@@ -174,7 +291,6 @@ public sealed partial class MainViewModel
             items.Add(g);
             if (g.IsExpanded) items.AddRange(DevicesIn(name));
         }
-        items.AddRange(Devices.Where(d => d.Group.Length == 0));
 
         if (!items.SequenceEqual(DeviceNavItems))
         {

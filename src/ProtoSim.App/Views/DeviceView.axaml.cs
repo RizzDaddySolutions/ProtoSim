@@ -14,6 +14,68 @@ public partial class DeviceView : UserControl
         InitializeComponent();
         TagGrid.AddHandler(KeyDownEvent, OnTagGridKeyDown, RoutingStrategies.Tunnel);
         TagGrid.AddHandler(PointerPressedEvent, OnTagGridPointerPressed, RoutingStrategies.Tunnel);
+
+        RenameButton.Click += (_, _) => BeginRename();
+        NameText.DoubleTapped += (_, _) => BeginRename();
+        NameBox.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter) { EndRename(save: true); e.Handled = true; }
+            else if (e.Key == Key.Escape) { EndRename(save: false); e.Handled = true; }
+        };
+        NameBox.LostFocus += (_, _) => EndRename(save: true);
+        DataContextChanged += (_, _) =>
+        {
+            EndRename(save: false);
+            SettingsGrid.GroupAccessory = EndpointRow;
+        };
+        SettingsGrid.PropertyValueChanged += (_, _) => (DataContext as DeviceViewModel)?.RefreshClientEndpoint();
+    }
+
+    // ---- Rename with the pencil button ----
+
+    private bool _renaming;
+
+    private void BeginRename()
+    {
+        if (DataContext is not DeviceViewModel device) return;
+        _renaming = true;
+        NameBox.Text = device.Name;
+        NameText.IsVisible = RenameButton.IsVisible = false;
+        NameBox.IsVisible = true;
+        NameBox.Focus();
+        NameBox.SelectAll();
+    }
+
+    private void EndRename(bool save)
+    {
+        if (!_renaming) return;
+        _renaming = false;
+        var name = (NameBox.Text ?? string.Empty).Trim();
+        if (save && name.Length > 0 && DataContext is DeviceViewModel device) device.Name = name;
+        NameBox.IsVisible = false;
+        NameText.IsVisible = RenameButton.IsVisible = true;
+    }
+
+    // ---- Server tab: the resulting endpoint URL, in the plugin's endpoint group ----
+
+    private Control? EndpointRow(string group)
+    {
+        if (DataContext is not DeviceViewModel { HasClientEndpoint: true } device ||
+            !string.Equals(device.Plugin.ClientEndpointGroup, group, StringComparison.Ordinal)) return null;
+        var text = new SelectableTextBlock
+        {
+            FontFamily = this.TryFindResource("MonoFont", out var f) && f is Avalonia.Media.FontFamily mono ? mono : Avalonia.Media.FontFamily.Default,
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            [!SelectableTextBlock.TextProperty] = new Avalonia.Data.Binding(nameof(DeviceViewModel.ClientEndpoint)),
+        };
+        var copy = new Button { Content = "Copy", Padding = new Avalonia.Thickness(10, 3), Margin = new Avalonia.Thickness(10, 0, 0, 0), Command = device.CopyClientEndpointCommand };
+        ToolTip.SetTip(copy, "Copy the endpoint address to paste into an external OPC UA client");
+        var panel = new DockPanel { DataContext = device, Margin = new Avalonia.Thickness(0, 0, 0, 6) };
+        DockPanel.SetDock(copy, Dock.Right);
+        panel.Children.Add(copy);
+        panel.Children.Add(text);
+        return SettingsGrid.LabeledRow("Endpoint URL", panel);
     }
 
     private Window? OwnerWindow => TopLevel.GetTopLevel(this) as Window;
