@@ -71,6 +71,13 @@ public interface IProtocolPlugin
 
     string DescribeServer(object serverSettings);
 
+    /// <summary>
+    /// The address a third-party client connects to (e.g. opc.tcp://host:4840), shown with a Copy button, or null when
+    /// the protocol has none worth copying. <paramref name="serverHost"/> is the host name of the computer the device
+    /// runs on; it replaces a loopback or wildcard host so the address also works from other computers.
+    /// </summary>
+    string? ClientEndpoint(object serverSettings, string? serverHost) => null;
+
     // ---- Client (optional) ----
 
     /// <summary>Settings type of this protocol's client, or null when the protocol has no client.</summary>
@@ -123,7 +130,7 @@ public interface IProtocolPlugin
     bool SupportsLinkWrites => SupportsLinks;
 
     /// <summary>True when multi-word values can use a configurable word order (e.g. Modbus registers).
-    /// The tag grid hides the Order column for protocols that don't.</summary>
+    /// The order is a device setting (see <see cref="IWordOrderSettings"/>), not a tag column.</summary>
     bool SupportsWordOrder => false;
 
     /// <summary>

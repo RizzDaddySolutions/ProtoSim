@@ -35,6 +35,14 @@ internal static class State
                 ScenarioDurationSeconds = d.Scenario?.DurationSeconds ?? 0,
                 ScenarioStep = d.Scenario?.CurrentStep ?? string.Empty,
                 ScenarioErrors = d.Scenario?.Errors ?? 0,
+                ReplayRunning = d.Replayer != null,
+                ReplayName = d.Replayer != null ? d.ReplayName : string.Empty,
+                ReplayPositionSeconds = d.Replayer?.PositionSeconds ?? 0,
+                ReplayDurationSeconds = d.Replayer?.DurationSeconds ?? 0,
+                ReplaySpeed = d.Replayer?.Speed ?? 0,
+                ReplayLoop = d.Replayer?.Loop ?? false,
+                ReplayLoops = d.Replayer?.Loops ?? 0,
+                ReplayErrors = d.Replayer?.Errors ?? 0,
                 Tags = d.Tags.Select(t => new TagStateDto { Name = t.Name, Value = RuntimeDevice.ReadText(t) }).ToList(),
             };
             if (string.Equals(d.Name, device, StringComparison.OrdinalIgnoreCase))

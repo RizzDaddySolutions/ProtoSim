@@ -20,7 +20,7 @@ namespace ProtoSim.App.ViewModels;
 
 public sealed record PluginActionViewModel(string DisplayName, string Description, ICommand Command);
 
-public sealed class MainViewModel : ObservableObject
+public sealed partial class MainViewModel : ObservableObject
 {
     private const string FileFilter = "Simulator project (*.psim)|*.psim|JSON (*.json)|*.json|All files (*.*)|*.*";
 
@@ -55,6 +55,7 @@ public sealed class MainViewModel : ObservableObject
         Logging = new LoggingService();
         GlobalLog = new LogViewModel(Logging.ViewerLog, Logging);
         Devices.CollectionChanged += OnLogSourcesChanged;
+        InitDeviceGroups();
         Links.CollectionChanged += OnLogSourcesChanged;
 
         NewCommand = new AsyncRelayCommand(NewProjectAsync);
@@ -175,6 +176,7 @@ public sealed class MainViewModel : ObservableObject
         {
             if (!SetProperty(ref _selectedDevice, value) || value == null) return;
             if (_selectedLink != null) { _selectedLink = null; OnPropertyChanged(nameof(SelectedLink)); }
+            RevealInGroup(value);
             Selected = value;
         }
     }
@@ -366,6 +368,7 @@ public sealed class MainViewModel : ObservableObject
         foreach (var t in src.Tags) copy.AddTag(TagDocument.From(t.Tag).ToTag());
         CopyData(src, copy);
         copy.ScenarioText = src.ScenarioText;
+        copy.Group = src.Group;
         SelectedDevice = copy;
     }
 
@@ -642,8 +645,10 @@ public sealed class MainViewModel : ObservableObject
                 var plugin = Catalog.Find(dd.PluginId);
                 if (plugin == null) { missing.Add(dd.PluginId); continue; }
                 var settings = ProjectSerializer.FromElement(dd.Settings, plugin.ServerSettingsType) ?? plugin.CreateServerSettings([]);
+                DeviceWordOrder.Migrate(settings, dd.Settings, dd.Tags);
                 var device = CreateDevice(plugin, dd.Name, settings, dd.Faults);
                 device.AutoStart = dd.AutoStart;
+                device.Group = dd.Group ?? string.Empty;
                 if (dd.Scenario != null) device.ScenarioText = dd.Scenario;
                 var restoreValues = new List<(TagViewModel Tag, string Value)>();
                 foreach (var td in dd.Tags)
@@ -822,6 +827,7 @@ public sealed class MainViewModel : ObservableObject
                 PluginId = d.Plugin.Id,
                 Name = d.Name,
                 AutoStart = d.AutoStart,
+                Group = d.Group.Length == 0 ? null : d.Group,
                 Settings = ProjectSerializer.ToElement(d.Settings),
                 Faults = d.Faults,
                 Tags = d.Tags.Select(t => TagDocument.From(t.Tag)).ToList(),
@@ -1078,7 +1084,7 @@ public sealed class MainViewModel : ObservableObject
             string address;
             try { address = d.Plugin.LinkSourceAddress(d.Settings, t.Address); }
             catch (Exception ex) when (ex is FormatException or ArgumentException or NotSupportedException) { continue; }
-            tags.Add(new SharedTag { Name = t.Name, Address = address, DataType = t.DataType, WordOrder = t.WordOrder, Writable = t.Writable, Description = t.Description });
+            tags.Add(new SharedTag { Name = t.Name, Address = address, DataType = t.DataType, WordOrder = DeviceWordOrder.Effective(d.Settings, t), Writable = t.Writable, Description = t.Description });
         }
         return tags;
     }

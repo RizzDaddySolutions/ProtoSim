@@ -30,6 +30,10 @@ public sealed class DeviceDocument
     public string PluginId { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public bool AutoStart { get; set; }
+
+    /// <summary>Name of the collapsible group the device is listed in; null when it isn't in one.</summary>
+    public string? Group { get; set; }
+
     public JsonElement? Settings { get; set; }
     public FaultSettings Faults { get; set; } = new();
     public List<TagDocument> Tags { get; set; } = [];
@@ -104,6 +108,28 @@ public sealed class ClientDocument
 
     /// <summary>Result rows copied into project tags.</summary>
     public List<ClientTagMapping> Mappings { get; set; } = [];
+}
+
+/// <summary>Word order moved from each tag to the device settings (Modbus); helpers for the change.</summary>
+public static class DeviceWordOrder
+{
+    /// <summary>The order a tag's value is really encoded with: the device's when it sets one, else the tag's own.</summary>
+    public static WordOrder Effective(object settings, SimTag tag) => settings is IWordOrderSettings w ? w.WordOrder : tag.WordOrder;
+
+    /// <summary>
+    /// Files from before the device setting kept the order on each tag. When <paramref name="json"/> has no word order,
+    /// the device takes the order most of its multi-register tags used, so their values keep their meaning.
+    /// </summary>
+    public static void Migrate(object settings, JsonElement? json, IEnumerable<TagDocument> tags)
+    {
+        if (settings is not IWordOrderSettings w) return;
+        if (json is { ValueKind: JsonValueKind.Object } e &&
+            e.EnumerateObject().Any(p => p.Name.Equals(nameof(IWordOrderSettings.WordOrder), StringComparison.OrdinalIgnoreCase))) return;
+        var used = tags.Where(t => t.DataType is TagDataType.Int32 or TagDataType.UInt32 or TagDataType.Int64
+                or TagDataType.UInt64 or TagDataType.Float32 or TagDataType.Float64)
+            .GroupBy(t => t.WordOrder).OrderByDescending(g => g.Count()).FirstOrDefault();
+        if (used != null) w.WordOrder = used.Key;
+    }
 }
 
 public static class ProjectSerializer

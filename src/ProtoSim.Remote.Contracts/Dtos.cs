@@ -205,6 +205,14 @@ public sealed class DeviceStateDto
     public double ScenarioDurationSeconds { get; set; }
     public string ScenarioStep { get; set; } = string.Empty;
     public int ScenarioErrors { get; set; }
+    public bool ReplayRunning { get; set; }
+    public string ReplayName { get; set; } = string.Empty;
+    public double ReplayPositionSeconds { get; set; }
+    public double ReplayDurationSeconds { get; set; }
+    public double ReplaySpeed { get; set; }
+    public bool ReplayLoop { get; set; }
+    public int ReplayLoops { get; set; }
+    public int ReplayErrors { get; set; }
     public List<TagStateDto> Tags { get; set; } = [];
     /// <summary>Only for the device asked about with ?device=.</summary>
     public List<LogEntryDto>? Log { get; set; }
@@ -263,4 +271,19 @@ public sealed class AreaValuesDto
 {
     public int Start { get; set; }
     public ushort[] Values { get; set; } = [];
+}
+
+/// <summary>A recording (the offset_s,tag,value CSV) to play back into a device's tags on the server.</summary>
+public sealed class ReplayRequestDto
+{
+    public string Name { get; set; } = string.Empty;
+    public string Csv { get; set; } = string.Empty;
+    public double Speed { get; set; } = 1;
+    public bool Loop { get; set; }
+}
+
+public sealed class ReplayStartedDto
+{
+    /// <summary>Recorded tags the device doesn't have; their values are skipped.</summary>
+    public List<string> MissingTags { get; set; } = [];
 }

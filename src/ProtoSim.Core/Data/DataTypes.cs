@@ -32,6 +32,15 @@ public enum WordOrder
     DCBA,
 }
 
+/// <summary>
+/// Implemented by device settings that choose one word order for the whole device (e.g. Modbus), instead of per tag.
+/// The device's data model encodes every multi-register value with it, whatever order a tag carries.
+/// </summary>
+public interface IWordOrderSettings
+{
+    WordOrder WordOrder { get; set; }
+}
+
 public enum DataElementKind
 {
     Bit,

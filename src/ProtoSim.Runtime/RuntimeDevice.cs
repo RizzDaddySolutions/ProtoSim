@@ -37,6 +37,10 @@ public sealed class RuntimeDevice : IAsyncDisposable
     public IDeviceDataModel DataModel { get; private set; }
     public FaultSettings Faults { get; private set; }
     public bool AutoStart { get; set; }
+
+    /// <summary>Group the desktop app lists the device in (kept so it survives a round trip through the server).</summary>
+    public string? Group { get; set; }
+
     public string? ScenarioText { get; set; }
     public ServerStatistics Statistics { get; } = new();
     public TrafficLog TrafficLog { get; } = new();
@@ -307,6 +311,56 @@ public sealed class RuntimeDevice : IAsyncDisposable
         TrafficLog.Info("", "Scenario stopped");
     }
 
+    // ---- Replay ----
+
+    private TagReplayer? _replayer;
+
+    /// <summary>The recording being played back into the tags, or null.</summary>
+    public TagReplayer? Replayer => _replayer;
+
+    /// <summary>File name of the recording being played back.</summary>
+    public string ReplayName { get; private set; } = string.Empty;
+
+    /// <summary>
+    /// Plays a recording back into the device's tags (matched by name, then address); their simulation pauses meanwhile.
+    /// Returns the recorded tags that aren't on the device. Throws <see cref="FormatException"/> when none are.
+    /// </summary>
+    public IReadOnlyList<string> StartReplay(TagRecording recording, string name, double speed, bool loop)
+    {
+        if (_replayer != null) throw new InvalidOperationException("A recording is already being replayed; stop it first.");
+        if (recording.Samples.Count == 0) throw new FormatException("The recording contains no values.");
+        var tags = Tags;
+        var byName = new Dictionary<string, SimTag>(StringComparer.OrdinalIgnoreCase);
+        foreach (var t in tags) byName.TryAdd(t.Name, t);
+        foreach (var t in tags) byName.TryAdd(t.Address, t);
+        var replayer = new TagReplayer(recording, n => byName.GetValueOrDefault(n), speed, loop);
+        if (replayer.MissingTags.Count == recording.TagNames.Count)
+        {
+            replayer.Dispose();
+            throw new FormatException("None of the recorded tags exist on this device. Tags are matched by name or address.");
+        }
+        replayer.Completed += r =>
+        {
+            if (Interlocked.CompareExchange(ref _replayer, null, r) != r) return;
+            r.Dispose();
+            TrafficLog.Info("", $"Replay of {ReplayName} finished");
+        };
+        ReplayName = name;
+        _replayer = replayer;
+        replayer.Start();
+        TrafficLog.Info("", $"Replaying {name} at {replayer.Speed:0.##}×{(loop ? ", looping" : "")}");
+        return replayer.MissingTags;
+    }
+
+    public async Task StopReplayAsync()
+    {
+        var replayer = Interlocked.Exchange(ref _replayer, null);
+        if (replayer == null) return;
+        await replayer.StopAsync();
+        replayer.Dispose();
+        TrafficLog.Info("", "Replay stopped");
+    }
+
     private sealed class ScenarioHost(RuntimeDevice device) : IScenarioHost
     {
         public SimTag? FindTag(string nameOrAddress) => device.FindTag(nameOrAddress);
@@ -331,6 +385,7 @@ public sealed class RuntimeDevice : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await StopScenarioAsync();
+        await StopReplayAsync();
         await StopAsync();
         RemoveAllTags();
     }

@@ -110,4 +110,7 @@ public sealed class OpcUaPlugin : IProtocolPlugin
     }
 
     public string DescribeServer(object serverSettings) => OpcUaServer.BuildEndpointUrl((OpcUaServerSettings)serverSettings);
+
+    public string? ClientEndpoint(object serverSettings, string? serverHost) =>
+        OpcUaServer.BuildClientEndpointUrl((OpcUaServerSettings)serverSettings, serverHost);
 }

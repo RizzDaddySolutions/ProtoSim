@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.Json;
 using ProtoSim.Core.Project;
+using ProtoSim.Core.Simulation;
 using ProtoSim.Remote.Contracts;
 using ProtoSim.Runtime;
 
@@ -193,6 +194,22 @@ internal static class Api
         {
             if (rt.FindDevice(name) is not { } d) return NotFound($"device '{name}'");
             await d.StopScenarioAsync();
+            return Ok(d.ToDto());
+        }));
+
+        api.MapPost("/devices/{name}/replay", (string name, ReplayRequestDto body) => Change(rt, () =>
+        {
+            if (rt.FindDevice(name) is not { } d) return Task.FromResult(NotFound($"device '{name}'"));
+            var recording = RecordingCsv.Read(new StringReader(body.Csv ?? string.Empty));
+            var missing = d.StartReplay(recording, string.IsNullOrWhiteSpace(body.Name) ? "recording" : body.Name.Trim(),
+                Math.Clamp(body.Speed, 0.01, 1000), body.Loop);
+            return Task.FromResult(Ok(new ReplayStartedDto { MissingTags = missing.ToList() }));
+        }));
+
+        api.MapPost("/devices/{name}/replay/stop", (string name) => Change(rt, async () =>
+        {
+            if (rt.FindDevice(name) is not { } d) return NotFound($"device '{name}'");
+            await d.StopReplayAsync();
             return Ok(d.ToDto());
         }));
 

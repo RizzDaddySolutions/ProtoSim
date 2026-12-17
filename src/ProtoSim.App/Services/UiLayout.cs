@@ -74,6 +74,9 @@ public sealed class UiLayout
 
     public WindowPlacement? MainWindow { get; set; }
 
+    /// <summary>Device groups the user has collapsed in the left panel, by name.</summary>
+    public List<string> CollapsedDeviceGroups { get; set; } = [];
+
     /// <summary>Logic designer panels the user has hidden, by panel name.</summary>
     public List<string> LogicHiddenPanels { get; set; } = [];
 

@@ -142,4 +142,84 @@ public partial class MainWindow : Window
         // Close after the current closing event has exited.
         Dispatcher.UIThread.Post(Close);
     }
+
+    // ---- Device groups ----
+
+    /// <summary>Right-click on a device: start/stop it and move it to a group.</summary>
+    private void OnDeviceMenuOpening(object? sender, CancelEventArgs e)
+    {
+        if (sender is not ContextMenu menu || menu.DataContext is not DeviceViewModel device || _vm is not { } vm) return;
+        vm.SelectedDevice = device;
+        var move = new MenuItem { Header = "_Move to group" };
+        foreach (var item in GroupMenuItems(vm, device)) move.Items.Add(item);
+        menu.Items.Clear();
+        menu.Items.Add(new MenuItem { Header = "_Start", Command = device.StartCommand });
+        menu.Items.Add(new MenuItem { Header = "S_top", Command = device.StopCommand });
+        menu.Items.Add(new Separator());
+        menu.Items.Add(move);
+        menu.Items.Add(new MenuItem { Header = "D_uplicate", Command = vm.DuplicateSelectedCommand });
+        menu.Items.Add(new MenuItem { Header = "_Remove…", Command = vm.RemoveSelectedCommand });
+    }
+
+    /// <summary>Simulation › Move device to group, for the selected device.</summary>
+    private void OnMoveToGroupMenuOpened(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (!ReferenceEquals(e.Source, MoveToGroupMenu) || _vm is not { SelectedDevice: { } device } vm) return;
+        MoveToGroupMenu.Items.Clear();
+        foreach (var item in GroupMenuItems(vm, device)) MoveToGroupMenu.Items.Add(item);
+    }
+
+    /// <summary>The existing groups (current one checked), "New group…" and "No group".</summary>
+    private static IEnumerable<Control> GroupMenuItems(MainViewModel vm, DeviceViewModel device)
+    {
+        foreach (var name in vm.DeviceGroupNames)
+        {
+            var item = new MenuItem
+            {
+                Header = name,
+                ToggleType = MenuItemToggleType.Radio,
+                IsChecked = string.Equals(device.Group, name, StringComparison.OrdinalIgnoreCase),
+            };
+            item.Click += (_, _) => vm.MoveToGroup(device, name);
+            yield return item;
+        }
+        var add = new MenuItem { Header = "_New group…" };
+        add.Click += (_, _) =>
+        {
+            var name = Views.TextPromptDialog.Ask("New group", $"Group name for {device.Name}. Devices in a group are listed together and the group can be collapsed.");
+            if (!string.IsNullOrEmpty(name)) vm.MoveToGroup(device, name);
+        };
+        yield return add;
+        if (device.IsInGroup)
+        {
+            yield return new Separator();
+            var none = new MenuItem { Header = "N_o group" };
+            none.Click += (_, _) => vm.MoveToGroup(device, null);
+            yield return none;
+        }
+    }
+
+    private void OnStartGroup(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is DeviceGroupViewModel group && _vm is { } vm && vm.StartGroupCommand.CanExecute(group))
+            vm.StartGroupCommand.Execute(group);
+    }
+
+    private void OnStopGroup(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is DeviceGroupViewModel group && _vm is { } vm && vm.StopGroupCommand.CanExecute(group))
+            vm.StopGroupCommand.Execute(group);
+    }
+
+    private void OnRenameGroup(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is not DeviceGroupViewModel group || _vm is not { } vm) return;
+        var name = Views.TextPromptDialog.Ask("Rename group", "New name for the group. Using the name of another group merges the two.", group.Name);
+        if (!string.IsNullOrEmpty(name)) vm.RenameGroup(group.Name, name);
+    }
+
+    private void OnUngroup(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is DeviceGroupViewModel group && _vm is { } vm) vm.RenameGroup(group.Name, null);
+    }
 }

@@ -126,7 +126,7 @@
   <a href="#data">Data tab</a>
   <a href="#tags">Tags &amp; simulation</a>
   <a href="#simulation-kinds">Simulation kinds</a>
-  <a href="#csv">Import &amp; export CSV</a>
+  <a href="#csv">Import &amp; export tags</a>
   <a href="#logic">Logic designer</a>
   <a href="#record-replay">Record &amp; replay</a>
   <a href="#scenarios">Scenario scripts</a>
@@ -190,6 +190,7 @@
   <ul>
     <li><strong>Enable simulated values</strong> — the master switch for simulation. When off, every tag keeps its current value.</li>
     <li><strong>Simulated devices</strong> — the list on the left. The dot shows the state: green running, amber starting/stopping, red faulted, grey stopped. <strong>Start all</strong>, <strong>Stop all</strong> and the delete button are below the list.</li>
+    <li><strong>Device groups</strong> — right-click a device and choose <strong>Move to group › New group…</strong> (or <strong>Simulation › Move device to group</strong>) to list it under a group header. Click a header to collapse or expand the group; right-click it to start or stop its devices, rename the group or ungroup them. Groups are saved with the project; which groups are collapsed is remembered on this computer.</li>
     <li><strong>Network links</strong> — below the devices: links made with the network wizard that feed tags here from other simulators (see <a href="#network">Simulation network</a>). Green while running, red after a failed cycle.</li>
     <li>The Simulated devices list is always shown. Hide or show Network links with <strong>View › Network links panel</strong>. Hide or show the whole left panel with the arrow button in the middle of the divider, or <kbd>Ctrl</kbd>+<kbd>B</kbd>. These choices and the panel's width are remembered.</li>
     <li><strong>Device pane</strong> — the selected device. Click its name to rename it. The tabs are described below.</li>
@@ -218,9 +219,8 @@
     <tr><td>Name</td><td>Display name of the tag.</td></tr>
     <tr><td>Address</td><td>Where the value lives in the protocol (register, node path, topic or point). See the protocol sections.</td></tr>
     <tr><td>Type</td><td><code>Bool</code>, <code>Int16</code>, <code>UInt16</code>, <code>Int32</code>, <code>UInt32</code>, <code>Int64</code>, <code>UInt64</code>, <code>Float32</code>, <code>Float64</code>, <code>String</code> (String only for node/topic-based protocols).</td></tr>
-    <tr><td>Order</td><td>Word order for values that span several registers. <strong>Shown only for Modbus devices</strong>, and dimmed for single-register types (Bool, Int16, UInt16).</td></tr>
     <tr><td>Value</td><td>The live value. Double-click to write a new one.</td></tr>
-    <tr><td>Writeable</td><td>Whether external clients may write the tag. Off by default; ticking it sets the tag's simulation to None. Cleared, a client write is refused with the protocol's own error (Modbus exception 02, OPC UA <code>BadNotWritable</code>, BACnet write-access-denied, SNMP <code>notWritable</code>, HTTP 403) and MQTT publishes or Sparkplug commands to it are dropped and logged. Writes from the grid, simulation, scenarios, logic and network links always work.</td></tr>
+    <tr><td>Writeable</td><td>Whether <em>external clients</em> (Modbus masters, OPC UA clients, BACnet workstations and so on) may write the tag. It does not affect you: double-clicking a value in ProtoSim always works. Off by default; ticking it sets the tag's simulation to None. Cleared, a client write is refused with the protocol's own error (Modbus exception 02, OPC UA <code>BadNotWritable</code>, BACnet write-access-denied, SNMP <code>notWritable</code>, HTTP 403) and MQTT publishes or Sparkplug commands to it are dropped and logged. Writes from the grid, simulation, scenarios, logic and network links always work.</td></tr>
     <tr><td>Simulate</td><td>Turns simulation on or off for this tag. When off, the tag keeps whatever value it is given.</td></tr>
     <tr><td>Simulation</td><td>The simulation kind (see the next section).</td></tr>
     <tr><td>Min / Max</td><td>Value range of the simulation.</td></tr>
@@ -251,16 +251,28 @@
 </section>
 
 <section id="csv">
-  <h2>Import &amp; export CSV</h2>
-  <p><strong>Export CSV…</strong> saves the device's tags so you can edit them in a spreadsheet. <strong>Import CSV…</strong> reads them back.</p>
+  <h2>Import &amp; export tags</h2>
+  <p><strong>Export › As CSV…</strong> saves the device's tags so you can edit them in a spreadsheet; <strong>Export › As JSON…</strong> saves them for scripts and other tools. <strong>Import…</strong> reads either format back (a <code>.json</code> file, or any file that starts with <code>[</code> or <code>{</code>, is read as JSON).</p>
   <p>When the device already has tags, the import asks what to do with them:</p>
   <ul>
     <li><strong>Append</strong> — keep the existing tags and add the imported ones after them.</li>
     <li><strong>Overwrite</strong> — remove all existing tags and replace them with the imported ones.</li>
   </ul>
   <h3>Columns</h3>
-  <p><code>Name, Address, DataType, WordOrder, Simulate, Simulation, Min, Max, PeriodSeconds, Step, IntervalMs, Writeable, Description</code></p>
-  <p>Only <code>Name</code> and <code>Address</code> are required; column order doesn't matter and names are case-insensitive. Numbers use a dot as the decimal separator. Missing values get defaults (UInt16, ABCD, simulation off, Sine, 0–100, 10 s, step 1, 500 ms).</p>
+  <p><code>Name, Address, DataType, Simulate, Simulation, Min, Max, PeriodSeconds, Step, IntervalMs, Writeable, Description</code></p>
+  <p>Only <code>Name</code> and <code>Address</code> are required; column order doesn't matter and names are case-insensitive. Numbers use a dot as the decimal separator. Missing values get defaults (UInt16, simulation off, Sine, 0–100, 10 s, step 1, 500 ms). A <code>WordOrder</code> column from older exports is ignored: Modbus word order is a device setting.</p>
+  <h3>JSON</h3>
+  <p>An array with one object per tag; the fields match the CSV columns and only <code>name</code> and <code>address</code> are required. <code>{ "tags": [ … ] }</code> is accepted too.</p>
+  <pre>[
+  {
+    "name": "Tank level",
+    "address": "HR:0",
+    "dataType": "Float32",
+    "writeable": false,
+    "description": "Level in %",
+    "simulation": { "enabled": true, "kind": "Sine", "min": 0, "max": 100, "periodSeconds": 30, "step": 1, "intervalMs": 250 }
+  }
+]</pre>
 </section>
 
 <section id="logic">
@@ -298,6 +310,7 @@ offset_s,tag,value
 0.25,Tank level,43.1
 3.5,Pump running,true</pre>
   <p><strong>Replay…</strong> plays such a file back into the tags at the chosen speed (0.25× to 60×), optionally looping. Recorded names are matched to tags by name, then by address, and you're told about any that don't exist. While replaying, those tags' simulation pauses; it resumes when the replay ends or is stopped. The first column can also hold timestamps instead of offsets (<code>2026-03-01T08:00:30Z,Flow,12.5</code>), so data exported from a historian or a real device can be replayed as-is.</p>
+  <p>While connected to a <a href="#server">server</a>, <strong>Replay…</strong> sends the file to the server, which plays it back into the device there; the status shows <em>on the server</em> and <strong>Stop replay</strong> stops it.</p>
 </section>
 
 <section id="scenarios">
@@ -357,7 +370,7 @@ offset_s,tag,value
     <tr><td><code>HR:10.3</code></td><td>Bit 3 of holding register 10.</td></tr>
   </table>
   <h3>Word order</h3>
-  <p>32- and 64-bit values span several registers. <code>ABCD</code> is big-endian (the Modbus norm), <code>CDAB</code> swaps words, <code>BADC</code> swaps bytes in each word, and <code>DCBA</code> is little-endian.</p>
+  <p>32- and 64-bit values span several registers. The device's <strong>Word order</strong> setting (Settings tab, <em>Behavior</em>) applies to all its tags: <code>ABCD</code> is big-endian (the Modbus norm), <code>CDAB</code> swaps words, <code>BADC</code> swaps bytes in each word, and <code>DCBA</code> is little-endian. Projects from before this setting existed take the order most of the device's 32/64-bit tags used.</p>
   <h3>Settings</h3>
   <p>Unit IDs to answer (<code>*</code>, <code>1,2,10-20</code>), gateway exceptions for other unit IDs, unit 0 as broadcast, read-only mode, area sizes and device identification strings.</p>
 </section>
@@ -374,7 +387,7 @@ offset_s,tag,value
 
 <section id="opcua">
   <h2>OPC UA</h2>
-  <p>An OPC UA server (<code>opc.tcp</code>), default port <code>4840</code>.</p>
+  <p>An OPC UA server (<code>opc.tcp</code>), default port <code>4840</code>. The device page shows the <strong>Client endpoint</strong> (for example <code>opc.tcp://plant-sim:4840</code>) under the device name, with a <strong>Copy</strong> button to paste it into a third-party client such as UaExpert. While connected to a server, a host name of <code>localhost</code> is replaced by the server's host name.</p>
   <h3>Tag addresses</h3>
   <p>A path whose levels are separated by <code>.</code> or <code>/</code>, such as <code>BOB.MARY.SUE.PV</code> or <code>Plant/Tank1/Level</code>. Each level is a folder, so <code>BOB.MARY.SUE.PV</code> browses as <strong>Objects &gt; BOB &gt; MARY &gt; SUE &gt; PV</strong> with the NodeId as typed, <code>ns=2;s=BOB.MARY.SUE.PV</code>. The DA form <code>/DA/s=0:Device!Object.Property</code> keeps that exact string as the NodeId identifier while mapping the browse tree to <code>Objects &gt; DA &gt; Device &gt; Object</code> with <code>Property</code> as the variable beneath Object. For example, the browse tree for <code>/DA/s=0:RPL10_FWM!MCUP01_HX_FWSL_BPVLV_ACT.PosFbAi</code> ends in <code>PosFbAi</code>; its NodeId is <code>ns=2;s=/DA/s=0:RPL10_FWM!MCUP01_HX_FWSL_BPVLV_ACT.PosFbAi</code>. Set <em>Root folder</em> in the settings to put every tag under one folder instead. Folders are created automatically and nodes appear and disappear live as tags are added or removed.</p>
   <h3>Security</h3>
@@ -610,7 +623,7 @@ offset_s,tag,value
 <section id="server">
   <h2>Running on a server</h2>
   <p><code>protosim-server</code> runs a ProtoSim project (devices, clients, network links and logic) without a screen, as a systemd service on Linux, a Windows service, or in a terminal. It serves a configuration API over HTTPS, protected by an access token and a self-signed certificate.</p>
-  <p>To work with it, choose <strong>File › Connect to server…</strong> and enter the server's address and access token. The first time, ProtoSim shows the server's certificate fingerprint: trust it only if it matches what <code>protosim-server info</code> shows on the server. ProtoSim remembers it and refuses any other certificate from that server. The window stays the same but shows the server's project: values, traffic, connections and statistics update live, and every edit, Start, Stop, value write and scenario run goes to the server. Nothing runs on your computer while connected.</p>
+  <p>To work with it, choose <strong>File › Connect to server…</strong>, pick <em>New server…</em> and enter the server's address and access token. Servers you've connected to are remembered in the list, most recent first: pick one and press <strong>Connect</strong> (its token is remembered, so it isn't asked again unless the server refuses it). The delete button next to the list forgets a server, its token and its trusted certificate. The first time, ProtoSim shows the server's certificate fingerprint: trust it only if it matches what <code>protosim-server info</code> shows on the server. ProtoSim remembers it and refuses any other certificate from that server. The window stays the same but shows the server's project: values, traffic, connections and statistics update live, and every edit, Start, Stop, value write, scenario run and replay goes to the server. Nothing runs on your computer while connected.</p>
   <ul>
     <li><strong>File › Open</strong> uploads a project file to the server, <strong>File › New</strong> clears the server's project, and <strong>File › Save As</strong> keeps a local copy.</li>
     <li><strong>File › Disconnect from server</strong> returns to local mode. ProtoSim reconnects to the last server when it starts.</li>
@@ -643,6 +656,12 @@ offset_s,tag,value
 <section id="whats-new">
   <h2>What's new in 1.5</h2>
   <ul>
+    <li>Modbus <strong>Word order</strong> is now a device setting instead of a tag column.</li>
+    <li>OPC UA devices show their client endpoint address with a <strong>Copy</strong> button.</li>
+    <li>Devices can be put in collapsible <strong>groups</strong> in the left panel.</li>
+    <li>Tags can be imported and exported as <strong>JSON</strong> as well as CSV.</li>
+    <li><strong>Connect to server</strong> lists servers you've connected to before, connects without asking for the token again, and can forget old servers.</li>
+    <li><strong>Replay</strong> works while connected to a server: the server plays the recording back.</li>
     <li>The built-in <strong>Log viewer</strong> brings device and network-link traffic together, with configurable capture level, rolling JSONL files, rollover and retention settings, search, severity filters and export.</li>
     <li>OPC UA supports structured tag addresses such as <code>/DA/s=0:RPL10_FWM!MCUP01_HX_FWSL_BPVLV_ACT.PosFbAi</code>, preserving the SCADA-facing NodeId while browsing folders and variables.</li>
     <li>OPC UA startup errors now provide clearer listener diagnostics, and long status messages wrap within the status display.</li>

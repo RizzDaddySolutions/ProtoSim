@@ -228,4 +228,59 @@ public sealed class RuntimeTests : IAsyncLifetime
         l.Stop();
         return port;
     }
+
+    [Fact]
+    public async Task Device_group_is_saved_and_reopened()
+    {
+        await using (var rt = NewRuntime())
+        {
+            var plugin = rt.Catalog.Find("modbus-tcp")!;
+            await rt.Locked(() =>
+            {
+                rt.AddDevice(plugin, "Pump station", sampleTags: false).Group = "North plant";
+                rt.MarkChanged();
+                return true;
+            });
+            await rt.SaveAsync();
+        }
+        await using (var rt = NewRuntime())
+        {
+            await rt.OpenAsync();
+            Assert.Equal("North plant", Assert.Single(rt.Devices).Group);
+        }
+    }
+
+    [Fact]
+    public async Task Server_replays_a_recording_into_the_device()
+    {
+        await using var rt = NewRuntime();
+        var plugin = rt.Catalog.Find("modbus-tcp")!;
+        var device = await rt.Locked(() =>
+        {
+            var d = rt.AddDevice(plugin, "Pump station", sampleTags: false);
+            d.AddTag(new SimTag { Name = "Speed", Address = "HR:5", Simulation = new SimulationSettings { Kind = SimulationKind.None } });
+            return d;
+        });
+        var recording = RecordingCsv.Read(new StringReader("offset_s,tag,value\n0,Speed,10\n0.05,Speed,77\n0.05,Missing,1\n"));
+
+        var missing = device.StartReplay(recording, "test.csv", speed: 1, loop: false);
+
+        Assert.Equal(["Missing"], missing);
+        Assert.NotNull(device.Replayer);
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (device.Replayer != null && DateTime.UtcNow < deadline) await Task.Delay(20, TestContext.Current.CancellationToken);
+        Assert.Null(device.Replayer);
+        Assert.Equal("77", RuntimeDevice.ReadText(Assert.Single(device.Tags)));
+    }
+
+    [Fact]
+    public async Task Server_refuses_a_recording_with_no_matching_tags()
+    {
+        await using var rt = NewRuntime();
+        var plugin = rt.Catalog.Find("modbus-tcp")!;
+        var device = await rt.Locked(() => rt.AddDevice(plugin, "Pump station", sampleTags: false));
+        var recording = RecordingCsv.Read(new StringReader("offset_s,tag,value\n0,Nope,1\n"));
+        Assert.Throws<FormatException>(() => device.StartReplay(recording, "x.csv", 1, false));
+        Assert.Null(device.Replayer);
+    }
 }

@@ -128,6 +128,7 @@ public sealed class SimulatorRuntime : IAsyncDisposable
             var plugin = Catalog.Find(dd.PluginId);
             if (plugin == null) { missing.Add(dd.PluginId); continue; }
             var settings = ProjectSerializer.FromElement(dd.Settings, plugin.ServerSettingsType) ?? plugin.CreateServerSettings([]);
+            DeviceWordOrder.Migrate(settings, dd.Settings, dd.Tags);
             var device = old.FirstOrDefault(d => string.Equals(d.Name, dd.Name, StringComparison.OrdinalIgnoreCase) && d.Plugin == plugin);
             if (device != null)
             {
@@ -164,6 +165,7 @@ public sealed class SimulatorRuntime : IAsyncDisposable
                 }
             }
             device.AutoStart = dd.AutoStart;
+            device.Group = dd.Group;
             device.ScenarioText = dd.Scenario;
             devices.Add(device);
         }
@@ -233,7 +235,8 @@ public sealed class SimulatorRuntime : IAsyncDisposable
             var plugin = Catalog.Find(dd.PluginId);
             if (plugin == null) { missing.Add(dd.PluginId); continue; }
             var settings = ProjectSerializer.FromElement(dd.Settings, plugin.ServerSettingsType) ?? plugin.CreateServerSettings([]);
-            var device = new RuntimeDevice(plugin, dd.Name, settings, Engine, dd.Faults) { AutoStart = dd.AutoStart, ScenarioText = dd.Scenario };
+            DeviceWordOrder.Migrate(settings, dd.Settings, dd.Tags);
+            var device = new RuntimeDevice(plugin, dd.Name, settings, Engine, dd.Faults) { AutoStart = dd.AutoStart, Group = dd.Group, ScenarioText = dd.Scenario };
             var restore = new List<(SimTag Tag, string Value)>();
             foreach (var td in dd.Tags)
             {
@@ -304,6 +307,7 @@ public sealed class SimulatorRuntime : IAsyncDisposable
                 PluginId = d.Plugin.Id,
                 Name = d.Name,
                 AutoStart = d.AutoStart,
+                Group = d.Group,
                 Settings = ProjectSerializer.ToElement(d.Settings),
                 Faults = d.Faults,
                 Tags = d.Tags.Select(TagDocument.From).ToList(),

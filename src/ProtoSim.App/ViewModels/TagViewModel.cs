@@ -8,7 +8,6 @@ namespace ProtoSim.App.ViewModels;
 public static class EnumLists
 {
     public static TagDataType[] DataTypes { get; } = Enum.GetValues<TagDataType>();
-    public static WordOrder[] WordOrders { get; } = Enum.GetValues<WordOrder>();
     public static SimulationKind[] SimulationKinds { get; } = Enum.GetValues<SimulationKind>();
 }
 
@@ -36,10 +35,6 @@ public sealed class TagViewModel : ObservableObject, IEditableRow
     public bool UsesPeriod => SimulationSettings.UsesPeriod(Tag.Simulation.Kind);
     public bool UsesStep => SimulationSettings.UsesStep(Tag.Simulation.Kind);
     public bool UsesInterval => SimulationSettings.UsesInterval(Tag.Simulation.Kind);
-
-    /// <summary>Word order only matters for values that span more than one 16-bit register.</summary>
-    public bool UsesWordOrder => Tag.DataType is TagDataType.Int32 or TagDataType.UInt32 or TagDataType.Int64
-        or TagDataType.UInt64 or TagDataType.Float32 or TagDataType.Float64;
 
     private void OnSimulationChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -91,8 +86,7 @@ public sealed class TagViewModel : ObservableObject, IEditableRow
     {
         if (e.PropertyName is nameof(SimTag.Address) or nameof(SimTag.DataType) or nameof(SimTag.WordOrder))
             Rebind();
-        if (e.PropertyName == nameof(SimTag.DataType)) OnPropertyChanged(nameof(UsesWordOrder));
-        else if (e.PropertyName == nameof(SimTag.Simulation) && !ReferenceEquals(_simulation, Tag.Simulation))
+        if (e.PropertyName == nameof(SimTag.Simulation) && !ReferenceEquals(_simulation, Tag.Simulation))
         {
             _simulation.PropertyChanged -= OnSimulationChanged;
             _simulation = Tag.Simulation;

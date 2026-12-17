@@ -8,8 +8,11 @@ public sealed class ModbusDataModel : IDeviceDataModel
     /// <summary>Lock guarding all four areas, so multi-register operations are atomic.</summary>
     internal readonly object Sync = new();
 
+    private readonly ModbusDeviceSettings _settings;
+
     public ModbusDataModel(ModbusDeviceSettings settings)
     {
+        _settings = settings;
         Coils = new ModbusDataArea(this, ModbusAreaKind.Coils, () => settings.CoilCount);
         DiscreteInputs = new ModbusDataArea(this, ModbusAreaKind.DiscreteInputs, () => settings.DiscreteInputCount);
         InputRegisters = new ModbusDataArea(this, ModbusAreaKind.InputRegisters, () => settings.InputRegisterCount);
@@ -24,6 +27,9 @@ public sealed class ModbusDataModel : IDeviceDataModel
 
     public IReadOnlyList<IDataArea> Areas { get; }
 
+    /// <summary>The device's word order for multi-register values; read on every access so a change applies at once.</summary>
+    internal WordOrder WordOrder => _settings.WordOrder;
+
     public ModbusDataArea GetArea(ModbusAreaKind kind) => kind switch
     {
         ModbusAreaKind.Coils => Coils,
@@ -32,6 +38,7 @@ public sealed class ModbusDataModel : IDeviceDataModel
         _ => HoldingRegisters,
     };
 
+    /// <remarks><paramref name="order"/> is ignored: every tag uses the device's <see cref="ModbusDeviceSettings.WordOrder"/>.</remarks>
     public ITagBinding Bind(string address, TagDataType type, WordOrder order)
     {
         var a = ModbusAddress.Parse(address);
@@ -46,7 +53,7 @@ public sealed class ModbusDataModel : IDeviceDataModel
         if (a.Index + words > ModbusLimits.AddressSpace)
             throw new FormatException($"{type} at offset {a.Index} runs past the end of the address space.");
 
-        return new ModbusTagBinding(this, GetArea(a.Area), a, type, order);
+        return new ModbusTagBinding(this, GetArea(a.Area), a, type);
     }
 }
 
@@ -139,16 +146,14 @@ internal sealed class ModbusTagBinding : ITagBinding
     private readonly ModbusDataArea area;
     private readonly ModbusAddress address;
     private readonly TagDataType type;
-    private readonly WordOrder order;
     private readonly RemoteWriteFlag _writable;
 
-    public ModbusTagBinding(ModbusDataModel model, ModbusDataArea area, ModbusAddress address, TagDataType type, WordOrder order)
+    public ModbusTagBinding(ModbusDataModel model, ModbusDataArea area, ModbusAddress address, TagDataType type)
     {
         this.model = model;
         this.area = area;
         this.address = address;
         this.type = type;
-        this.order = order;
         int words = address.IsBitArea || address.Bit >= 0 ? 1 : RegisterCodec.WordCount(type);
         _writable = new RemoteWriteFlag(delta => area.ChangeProtection(address.Index, words, delta));
     }
@@ -166,7 +171,7 @@ internal sealed class ModbusTagBinding : ITagBinding
 
         Span<ushort> words = stackalloc ushort[RegisterCodec.WordCount(type)];
         area.ReadRange(address.Index, words);
-        return RegisterCodec.Decode(words, type, order);
+        return RegisterCodec.Decode(words, type, model.WordOrder);
     }
 
     public void Write(object value)
@@ -187,7 +192,7 @@ internal sealed class ModbusTagBinding : ITagBinding
         }
         else
         {
-            area.WriteRange(address.Index, RegisterCodec.Encode(v, type, order));
+            area.WriteRange(address.Index, RegisterCodec.Encode(v, type, model.WordOrder));
         }
     }
 }

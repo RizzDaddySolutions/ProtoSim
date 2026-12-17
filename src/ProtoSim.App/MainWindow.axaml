@@ -52,6 +52,10 @@
             <MenuItem Header="_Simulation">
                 <MenuItem Header="Add _device" ItemsSource="{Binding AddDeviceActions}" Classes="plugins" />
                 <MenuItem Header="D_uplicate device" Command="{Binding DuplicateSelectedCommand}" />
+                <MenuItem Header="_Move device to group" x:Name="MoveToGroupMenu" SubmenuOpened="OnMoveToGroupMenuOpened"
+                          IsEnabled="{Binding SelectedDevice, Converter={StaticResource HasValue}}">
+                    <MenuItem Header="(loading)" />
+                </MenuItem>
                 <MenuItem Header="_Remove selected" Command="{Binding RemoveSelectedCommand}" />
                 <Separator />
                 <MenuItem Header="_Start all devices" Command="{Binding StartAllCommand}" InputGesture="F5" />
@@ -146,27 +150,52 @@
                     <TextBlock Text="SIMULATED DEVICES" Classes="sectionHeader" VerticalAlignment="Center" />
                 </DockPanel>
 
-                <ListBox Grid.Row="1" ItemsSource="{Binding Devices}" SelectedItem="{Binding SelectedDevice}"
+                <ListBox x:Name="DeviceList" Grid.Row="1" ItemsSource="{Binding DeviceNavItems}" SelectedItem="{Binding SelectedDeviceNavItem}"
                          Classes="nav"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                    <ListBox.ItemTemplate>
+                    <ListBox.DataTemplates>
+                        <DataTemplate DataType="{x:Type vm:DeviceGroupViewModel}">
+                            <Grid Margin="0,4,2,2" ColumnDefinitions="Auto,*,Auto" Background="Transparent"
+                                  ToolTip.Tip="Click to collapse or expand. Right-click for more.">
+                                <Grid.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="_Start devices in group" Click="OnStartGroup" />
+                                        <MenuItem Header="S_top devices in group" Click="OnStopGroup" />
+                                        <Separator />
+                                        <MenuItem Header="_Rename group…" Click="OnRenameGroup" />
+                                        <MenuItem Header="_Ungroup" Click="OnUngroup" ToolTip.Tip="Move the devices out of the group (nothing is deleted)" />
+                                    </ContextMenu>
+                                </Grid.ContextMenu>
+                                <Panel Width="14" Margin="0,0,6,0" VerticalAlignment="Center">
+                                    <PathIcon Data="{StaticResource IconDown}" Width="9" Height="9" IsVisible="{Binding IsExpanded}" />
+                                    <PathIcon Data="{StaticResource IconRight}" Width="9" Height="9" IsVisible="{Binding IsCollapsed}" />
+                                </Panel>
+                                <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Text="{Binding Summary}" Classes="caption" VerticalAlignment="Center" Margin="8,0,0,0" />
+                            </Grid>
+                        </DataTemplate>
                         <DataTemplate DataType="{x:Type vm:DeviceViewModel}">
-                            <Grid Margin="2,4">
+                            <Grid Margin="2,4" Background="Transparent">
+                                <Grid.ContextMenu>
+                                    <ContextMenu Opening="OnDeviceMenuOpening" />
+                                </Grid.ContextMenu>
                                 <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <Ellipse Classes="statusDot" Fill="{Binding State, Converter={StaticResource StateToBrush}}"
+                                <Border Width="18" IsVisible="{Binding IsInGroup}" />
+                                <Ellipse Grid.Column="1" Classes="statusDot" Fill="{Binding State, Converter={StaticResource StateToBrush}}"
                                          Margin="0,0,10,0" ToolTip.Tip="{Binding StatusText}" />
-                                <StackPanel Grid.Column="1">
+                                <StackPanel Grid.Column="2">
                                     <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Classes="caption">
+                                    <TextBlock Classes="caption" TextTrimming="CharacterEllipsis">
                                         <Run Text="{Binding ProtocolName, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding Endpoint, Mode=OneWay}" />
                                     </TextBlock>
                                 </StackPanel>
                             </Grid>
                         </DataTemplate>
-                    </ListBox.ItemTemplate>
+                    </ListBox.DataTemplates>
                 </ListBox>
 
                 <DockPanel Grid.Row="2" Margin="4,14,0,6" IsVisible="{Binding ShowLinksPanel}">

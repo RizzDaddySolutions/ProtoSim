@@ -91,11 +91,18 @@ public sealed class LoopbackTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task TagValues_UseConfiguredWordOrder()
+    public async Task TagValues_UseDeviceWordOrder()
     {
-        _model.Bind("HR:50", TagDataType.Float32, WordOrder.CDAB).Write(12.5f);
+        _serverSettings.WordOrder = WordOrder.CDAB;
+        // The order passed per tag is ignored: the device setting wins.
+        var tag = _model.Bind("HR:50", TagDataType.Float32, WordOrder.ABCD);
+        tag.Write(12.5f);
         var words = await _client.ReadHoldingRegistersAsync(1, 50, 2, TestContext.Current.CancellationToken);
         Assert.Equal(12.5f, RegisterCodec.Decode(words, TagDataType.Float32, WordOrder.CDAB));
+
+        // Changing the device setting applies to existing tags at once.
+        _serverSettings.WordOrder = WordOrder.ABCD;
+        Assert.NotEqual(12.5f, (float)tag.Read());
     }
 
     [Fact]

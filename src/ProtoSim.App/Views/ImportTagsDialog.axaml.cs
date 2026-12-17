@@ -9,7 +9,7 @@ public enum TagImportMode
     Overwrite,
 }
 
-/// <summary>Asks whether imported CSV tags should be appended to, or replace, the device's tags.</summary>
+/// <summary>Asks whether imported tags should be appended to, or replace, the device's tags.</summary>
 public partial class ImportTagsDialog : Window
 {
     public ImportTagsDialog() : this(string.Empty, 0, 0) { }

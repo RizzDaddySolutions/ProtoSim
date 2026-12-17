@@ -21,11 +21,31 @@ public sealed class OpcUaServer(OpcUaServerSettings settings, OpcUaDataModel mod
 
     public string EndpointUrl => BuildEndpointUrl(settings);
 
-    public static string BuildEndpointUrl(OpcUaServerSettings s)
+    public static string BuildEndpointUrl(OpcUaServerSettings s) =>
+        BuildUrl(string.IsNullOrWhiteSpace(s.HostName) ? "localhost" : s.HostName.Trim(), s);
+
+    /// <summary>
+    /// The endpoint URL for a client to paste: like <see cref="BuildEndpointUrl"/>, but a loopback or wildcard host name
+    /// (localhost, 127.0.0.1, 0.0.0.0, ::) is replaced by <paramref name="serverHost"/>, the computer the server runs on.
+    /// </summary>
+    public static string BuildClientEndpointUrl(OpcUaServerSettings s, string? serverHost)
+    {
+        var host = (s.HostName ?? string.Empty).Trim();
+        if (IsLocalOnly(host) && !string.IsNullOrWhiteSpace(serverHost) && !IsLocalOnly(serverHost.Trim())) host = serverHost.Trim();
+        if (host.Length == 0) host = "localhost";
+        if (host.Contains(':') && !host.StartsWith('[')) host = $"[{host}]"; // IPv6 literal
+        return BuildUrl(host, s);
+    }
+
+    private static bool IsLocalOnly(string host) =>
+        host.Length == 0 || host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+        || host is "0.0.0.0" or "::" or "[::]" or "::1" or "[::1]" || host.StartsWith("127.", StringComparison.Ordinal);
+
+    private static string BuildUrl(string host, OpcUaServerSettings s)
     {
         var path = (s.EndpointPath ?? string.Empty).Trim();
         if (path.Length > 0 && !path.StartsWith('/')) path = "/" + path;
-        return $"opc.tcp://{(string.IsNullOrWhiteSpace(s.HostName) ? "localhost" : s.HostName.Trim())}:{s.Port}{path}";
+        return $"opc.tcp://{host}:{s.Port}{path}";
     }
 
     // The OPC UA stack does blocking work (certificates, sockets) and must not run on a UI thread.

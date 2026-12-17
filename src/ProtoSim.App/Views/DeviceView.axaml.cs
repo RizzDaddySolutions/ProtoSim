@@ -9,13 +9,9 @@ namespace ProtoSim.App.Views;
 
 public partial class DeviceView : UserControl
 {
-    private readonly DataGridColumn _wordOrderColumn;
-
     public DeviceView()
     {
         InitializeComponent();
-        _wordOrderColumn = TagGrid.Columns.First(column => Equals(column.Header, "Order"));
-        DataContextChanged += (_, _) => _wordOrderColumn.IsVisible = DataContext is DeviceViewModel { Plugin.SupportsWordOrder: true };
         TagGrid.AddHandler(KeyDownEvent, OnTagGridKeyDown, RoutingStrategies.Tunnel);
         TagGrid.AddHandler(PointerPressedEvent, OnTagGridPointerPressed, RoutingStrategies.Tunnel);
     }
