@@ -99,6 +99,10 @@ public sealed class LogicBlock
     public double X { get; set; }
     public double Y { get; set; }
 
+    /// <summary>Optional canvas size; zero uses the default size for this block type.</summary>
+    public double Width { get; set; }
+    public double Height { get; set; }
+
     /// <summary>Optional label shown in the block header instead of the type name.</summary>
     public string Label { get; set; } = string.Empty;
 
@@ -114,7 +118,7 @@ public sealed class LogicBlock
 
     public LogicBlock Clone() => new()
     {
-        Id = Id, Type = Type, X = X, Y = Y, Label = Label,
+        Id = Id, Type = Type, X = X, Y = Y, Width = Width, Height = Height, Label = Label,
         Params = new Dictionary<string, string>(Params, StringComparer.Ordinal),
     };
 }

@@ -65,7 +65,7 @@ public static class LogicExchange
         Converters = { new JsonStringEnumConverter() },
     };
 
-    public static readonly string[] ProgramColumns = ["Record", "Program", "Item", "Type", "Value", "X", "Y", "Description"];
+    public static readonly string[] ProgramColumns = ["Record", "Program", "Item", "Type", "Value", "X", "Y", "Width", "Height", "Description"];
     public static readonly string[] InstanceColumns = ["Instance", "Program", "Enabled"];
 
     // ---- Building a package from the project ----
@@ -150,16 +150,16 @@ public static class LogicExchange
         Row(sb, ProgramColumns);
         foreach (var p in programs)
         {
-            Row(sb, "Program", p.Name, "", "", p.Enabled ? "true" : "false", "", "", p.Description);
+            Row(sb, "Program", p.Name, "", "", p.Enabled ? "true" : "false", "", "", "", "", p.Description);
             foreach (var prm in p.Parameters)
-                Row(sb, "Parameter", p.Name, prm.Name, prm.Kind.ToString(), prm.Default, "", "", prm.Description);
+                Row(sb, "Parameter", p.Name, prm.Name, prm.Kind.ToString(), prm.Default, "", "", "", "", prm.Description);
             foreach (var b in p.Blocks)
             {
-                Row(sb, "Block", p.Name, b.Id, b.Type, b.Label, b.X.ToString(inv), b.Y.ToString(inv), "");
-                foreach (var (k, v) in b.Params) Row(sb, "Setting", p.Name, b.Id, k, v, "", "", "");
+                Row(sb, "Block", p.Name, b.Id, b.Type, b.Label, b.X.ToString(inv), b.Y.ToString(inv), b.Width.ToString(inv), b.Height.ToString(inv), "");
+                foreach (var (k, v) in b.Params) Row(sb, "Setting", p.Name, b.Id, k, v, "", "", "", "", "");
             }
             foreach (var w in p.Wires)
-                Row(sb, "Wire", p.Name, $"{w.FromBlock}.{w.FromPort}", "", $"{w.ToBlock}.{w.ToPort}", "", "", "");
+                Row(sb, "Wire", p.Name, $"{w.FromBlock}.{w.FromPort}", "", $"{w.ToBlock}.{w.ToPort}", "", "", "", "", "");
         }
         return sb.ToString();
     }
@@ -200,7 +200,7 @@ public static class LogicExchange
         var header = rows[0].Select(h => h.Trim()).ToList();
         int Col(string name) => header.FindIndex(h => h.Equals(name, StringComparison.OrdinalIgnoreCase));
         int cRecord = Col("Record"), cProgram = Col("Program"), cItem = Col("Item"), cType = Col("Type"), cValue = Col("Value"),
-            cX = Col("X"), cY = Col("Y"), cDesc = Col("Description");
+            cX = Col("X"), cY = Col("Y"), cWidth = Col("Width"), cHeight = Col("Height"), cDesc = Col("Description");
         if (cProgram < 0) throw new InvalidDataException("The program CSV needs a 'Program' column.");
 
         var package = new LogicPackage();
@@ -249,6 +249,8 @@ public static class LogicExchange
                         block.Label = F(cValue);
                         block.X = Number(F(cX));
                         block.Y = Number(F(cY));
+                        block.Width = Number(F(cWidth));
+                        block.Height = Number(F(cHeight));
                         break;
                     case "setting":
                         var owner = p.Blocks.FirstOrDefault(b => b.Id == F(cItem).Trim());

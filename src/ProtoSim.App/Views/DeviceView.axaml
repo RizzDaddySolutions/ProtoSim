@@ -251,7 +251,17 @@
                                         <DataTemplate><ComboBox Classes="grid" ItemsSource="{x:Static vm:EnumLists.DataTypes}" SelectedItem="{Binding Tag.DataType, Mode=TwoWay}" /></DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="Value" Binding="{Binding ValueText}" CellStyleClasses="mono" Width="Auto" />
+                            <DataGridTemplateColumn Header="Value" Width="Auto">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Grid>
+                                            <TextBlock Text="{Binding ValueText}" Classes="monoCell" Margin="12,0" IsVisible="{Binding !IsBoolean}" />
+                                            <ComboBox Classes="grid" ItemsSource="{x:Static vm:TagViewModel.BooleanValues}" SelectedItem="{Binding BooleanValue, Mode=TwoWay}"
+                                                      MinWidth="90" IsVisible="{Binding IsBoolean}" ToolTip.Tip="Choose the Boolean tag value" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                                 <DataGridTemplateColumn Width="Auto">
                                     <DataGridTemplateColumn.Header>
                                         <CheckBox Content="Writeable" IsThreeState="True" Click="OnToggleVisibleWritable"

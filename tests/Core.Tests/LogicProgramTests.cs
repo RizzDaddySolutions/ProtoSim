@@ -203,6 +203,8 @@ public sealed class LogicProgramTests
     public void ProgramsRoundTripThroughJson()
     {
         var program = PumpProgram();
+        program.Blocks[0].Width = 240;
+        program.Blocks[0].Height = 100;
         program.Description = "Tank pump, \"auto\" mode";
         var package = LogicExchange.Package([program], [Tank(program, 1), Tank(program, 2, low: "30")]);
         var back = LogicExchange.FromJson(LogicExchange.ToJson(package));
@@ -226,12 +228,16 @@ public sealed class LogicProgramTests
         program.Blocks[1].Label = "Level band";
         program.Blocks[1].X = 230;
         program.Blocks[1].Y = 40.5;
+        program.Blocks[1].Width = 260;
+        program.Blocks[1].Height = 120;
         var csv = LogicExchange.ToProgramCsv([program]);
-        Assert.StartsWith("Record,Program,Item,Type,Value,X,Y,Description", csv);
+        Assert.StartsWith("Record,Program,Item,Type,Value,X,Y,Width,Height,Description", csv);
         Assert.Contains("Wire,Pump control,level.Value,,hyst.In", csv);
 
         var p = Assert.Single(LogicExchange.FromCsv(csv).Programs);
         AssertSame(program, p);
+        Assert.Equal(260, p.Blocks[1].Width);
+        Assert.Equal(120, p.Blocks[1].Height);
     }
 
     [Fact]
@@ -384,7 +390,7 @@ public sealed class LogicProgramTests
         Assert.Equal(expected.Description, actual.Description);
         Assert.Equal(expected.Enabled, actual.Enabled);
         Assert.Equal(expected.Parameters.Select(p => (p.Name, p.Kind, p.Default, p.Description)), actual.Parameters.Select(p => (p.Name, p.Kind, p.Default, p.Description)));
-        Assert.Equal(expected.Blocks.Select(b => (b.Id, b.Type, b.Label, b.X, b.Y)), actual.Blocks.Select(b => (b.Id, b.Type, b.Label, b.X, b.Y)));
+        Assert.Equal(expected.Blocks.Select(b => (b.Id, b.Type, b.Label, b.X, b.Y, b.Width, b.Height)), actual.Blocks.Select(b => (b.Id, b.Type, b.Label, b.X, b.Y, b.Width, b.Height)));
         for (int i = 0; i < expected.Blocks.Count; i++)
             Assert.Equal(expected.Blocks[i].Params.OrderBy(k => k.Key), actual.Blocks[i].Params.OrderBy(k => k.Key));
         Assert.Equal(expected.Wires.Select(w => (w.FromBlock, w.FromPort, w.ToBlock, w.ToPort)), actual.Wires.Select(w => (w.FromBlock, w.FromPort, w.ToBlock, w.ToPort)));

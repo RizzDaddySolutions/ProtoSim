@@ -31,6 +31,10 @@ public partial class LogicView : UserControl
     private Cursor? _noDropCursor;
     private BlockViewModel? _dragBlock;
     private Vector _dragOffset;
+    private BlockViewModel? _resizeBlock;
+    private Point _resizeStart;
+    private double _resizeWidth;
+    private double _resizeHeight;
     private PortViewModel? _wireFrom;
     private double _zoom = 1;
 
@@ -236,6 +240,15 @@ public partial class LogicView : UserControl
         block.Program.DeleteSelection();
     }
 
+    private void OnBlockDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is not BlockViewModel block || Vm is not { } vm) return;
+        vm.SelectedProgram = block.Program;
+        block.Program.Selected = block;
+        SetSelectionEditor(true);
+        e.Handled = true;
+    }
+
     private ProgramViewModel EnsureProgram()
     {
         var vm = Vm!;
@@ -332,6 +345,33 @@ public partial class LogicView : UserControl
     }
 
     // ---- Wiring ----
+
+    private void OnResizePressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is not Control { DataContext: BlockViewModel block } handle || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        _resizeBlock = block;
+        _resizeStart = e.GetPosition(Surface);
+        _resizeWidth = block.BlockWidth;
+        _resizeHeight = block.Height;
+        e.Pointer.Capture(handle);
+        e.Handled = true;
+    }
+
+    private void OnResizeMoved(object? sender, PointerEventArgs e)
+    {
+        if (_resizeBlock == null) return;
+        var delta = e.GetPosition(Surface) - _resizeStart;
+        _resizeBlock.Resize(_resizeWidth + delta.X, _resizeHeight + delta.Y);
+        e.Handled = true;
+    }
+
+    private void OnResizeReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (_resizeBlock == null) return;
+        _resizeBlock = null;
+        e.Pointer.Capture(null);
+        e.Handled = true;
+    }
 
     private void OnPortPressed(object? sender, PointerPressedEventArgs e)
     {

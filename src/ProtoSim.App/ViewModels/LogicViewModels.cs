@@ -109,7 +109,7 @@ public sealed class LogicViewModel : ObservableObject
         ImportCommand = new RelayCommand(Import);
         ExportProgramCommand = new RelayCommand(p => ExportProgram(p as string), _ => SelectedProgram != null);
         ExportAllCommand = new RelayCommand(ExportAll, () => Programs.Count > 0);
-        ExportInstancesCommand = new RelayCommand(p => ExportInstances(p as string == "all"), _ => Programs.Count > 0);
+        ExportInstancesCommand = new RelayCommand(p => ExportInstances(p as string ?? "program"), _ => Programs.Count > 0);
     }
 
     public ObservableCollection<ProgramViewModel> Programs { get; } = [];
@@ -423,7 +423,7 @@ public sealed class LogicViewModel : ObservableObject
         }
     }
 
-    /// <summary>Exports the selected program as "json" (with its instances) or "csv".</summary>
+    /// <summary>Exports the selected program as JSON (including its instances) or program CSV.</summary>
     private void ExportProgram(string? format)
     {
         if (SelectedProgram is not { } p) return;
@@ -438,22 +438,28 @@ public sealed class LogicViewModel : ObservableObject
 
     private void ExportAll()
     {
-        var dlg = new SaveFileDialog { Title = "Export all logic as JSON", Filter = "JSON (*.json)|*.json|CSV, programs only (*.csv)|*.csv", FileName = "logic.json" };
+        var dlg = new SaveFileDialog { Title = "Export all programs as CSV", Filter = "CSV (*.csv)|*.csv", FileName = "logic-programs.csv" };
         if (dlg.ShowDialog() != true) return;
-        bool csv = string.Equals(Path.GetExtension(dlg.FileName), ".csv", StringComparison.OrdinalIgnoreCase);
-        Write(dlg.FileName, csv ? LogicExchange.ToProgramCsv(ToModels()) : LogicExchange.ToJson(LogicExchange.Package(ToModels(), InstanceModels())), "Export logic");
+        Write(dlg.FileName, LogicExchange.ToProgramCsv(ToModels()), "Export programs");
     }
 
-    /// <summary>Instances as CSV, one column per parameter: of the selected program, or of every program.</summary>
-    private void ExportInstances(bool all)
+    /// <summary>Exports instances in CSV or as a JSON package, for the selected program or all programs.</summary>
+    private void ExportInstances(string format)
     {
+        bool all = format.StartsWith("all", StringComparison.Ordinal);
+        bool json = format.EndsWith("json", StringComparison.Ordinal);
         if (!all && SelectedProgram == null) return;
-        var name = all ? "logic-instances.csv" : $"{FileSafe(SelectedProgram!.Name)}-instances.csv";
-        var dlg = new SaveFileDialog { Title = "Export instances as CSV", Filter = "CSV (*.csv)|*.csv", FileName = name };
-        if (dlg.ShowDialog() != true) return;
         var programs = all ? ToModels() : [SelectedProgram!.ToModel().Clone()];
         var instances = all ? InstanceModels() : SelectedProgram!.ToInstanceModels();
-        Write(dlg.FileName, LogicExchange.ToInstanceCsv(programs, instances), "Export instances");
+        string name = all ? "logic-instances" : $"{FileSafe(SelectedProgram!.Name)}-instances";
+        var dlg = json
+            ? new SaveFileDialog { Title = "Export instances and programs as JSON", Filter = "JSON (*.json)|*.json", FileName = name + ".json" }
+            : new SaveFileDialog { Title = "Export instances as CSV", Filter = "CSV (*.csv)|*.csv", FileName = name + ".csv" };
+        if (dlg.ShowDialog() != true) return;
+        var text = json
+            ? LogicExchange.ToJson(LogicExchange.Package(programs, instances))
+            : LogicExchange.ToInstanceCsv(programs, instances);
+        Write(dlg.FileName, text, "Export instances");
     }
 
     private static void Write(string path, string text, string title)
@@ -576,7 +582,11 @@ public sealed class ProgramViewModel : ObservableObject
     public InstanceViewModel? LiveInstance
     {
         get => _liveInstance;
-        set => SetProperty(ref _liveInstance, value);
+        set
+        {
+            if (!SetProperty(ref _liveInstance, value)) return;
+            foreach (var block in Blocks) block.OnLiveInstanceChanged();
+        }
     }
 
     public bool HasNoInstances => Instances.Count == 0;
@@ -1015,7 +1025,6 @@ public sealed class BlockViewModel : ObservableObject
 
     private bool _isSelected;
     private string? _error;
-    private string _liveText = string.Empty;
 
     public BlockViewModel(LogicBlock model, BlockDef def, ProgramViewModel program)
     {
@@ -1033,8 +1042,22 @@ public sealed class BlockViewModel : ObservableObject
     public IReadOnlyList<PortViewModel> Inputs { get; }
     public IReadOnlyList<PortViewModel> Outputs { get; }
     public IReadOnlyList<ParamViewModel> Params { get; }
-    public double BlockWidth => Width;
-    public double Height => HeaderHeight + Math.Max(1, Math.Max(Inputs.Count, Outputs.Count)) * RowHeight + 8;
+    public double BlockWidth => Model.Width > 0 ? Math.Max(Width, Model.Width) : Width;
+    public double Height => Model.Height > 0 ? Math.Max(MinimumHeight, Model.Height) : MinimumHeight;
+    public double MinimumHeight => HeaderHeight + Math.Max(1, Math.Max(Inputs.Count, Outputs.Count)) * RowHeight + 8;
+
+    public void Resize(double width, double height)
+    {
+        var newWidth = Math.Clamp(width, Width, 800);
+        var newHeight = Math.Max(MinimumHeight, height);
+        if (Model.Width == newWidth && Model.Height == newHeight) return;
+        Model.Width = newWidth;
+        Model.Height = newHeight;
+        OnPropertyChanged(nameof(BlockWidth));
+        OnPropertyChanged(nameof(Height));
+        MovePorts();
+        Program.OnChanged();
+    }
 
     public double X
     {
@@ -1067,42 +1090,68 @@ public sealed class BlockViewModel : ObservableObject
     {
         get
         {
-            if (Model.Params.TryGetValue("Tag", out var tag)) return string.IsNullOrWhiteSpace(tag) ? "(choose a tag)" : tag;
+            var values = LogicBinding.Values(Program.ToModel(), Program.LiveInstance?.ToModel(Program.Id));
+            string Display(string value) => Program.Owner.IsRunning ? LogicBinding.Substitute(value, values) : value;
+            if (Model.Params.TryGetValue("Tag", out var tag)) return string.IsNullOrWhiteSpace(tag) ? "(choose a tag)" : Display(tag);
             var shown = Def.Parameters.Where(p => p.Kind is ParamKind.Number or ParamKind.Choice)
-                .Select(p => $"{p.Name} {Model.Param(p.Name, p.Default)}").Take(3);
+                .Select(p => $"{p.Name} {Display(Model.Param(p.Name, p.Default))}").Take(3);
             return string.Join(" · ", shown);
+        }
+    }
+
+    public string HoverToolTip
+    {
+        get
+        {
+            if (!Model.Params.TryGetValue("Tag", out var tag) || string.IsNullOrWhiteSpace(tag)) return Error ?? Def.Description;
+            var values = LogicBinding.Values(Program.ToModel(), Program.LiveInstance?.ToModel(Program.Id));
+            var resolved = LogicBinding.Substitute(tag, values);
+            return Error is { Length: > 0 } error ? $"{resolved}\n{error}" : resolved;
         }
     }
 
     public string Category => Def.Category;
     public bool IsSelected { get => _isSelected; set => SetProperty(ref _isSelected, value); }
-    public string? Error { get => _error; private set { if (SetProperty(ref _error, value)) OnPropertyChanged(nameof(HasError)); } }
+    public string? Error
+    {
+        get => _error;
+        private set
+        {
+            if (!SetProperty(ref _error, value)) return;
+            OnPropertyChanged(nameof(HasError));
+            OnPropertyChanged(nameof(HoverToolTip));
+        }
+    }
     public bool HasError => _error != null;
-
-    /// <summary>Value shown in the header of tag/constant blocks while running.</summary>
-    public string LiveText { get => _liveText; private set => SetProperty(ref _liveText, value); }
 
     /// <summary>Settings were changed from outside (a parameter was renamed).</summary>
     internal void OnParamsReplaced()
     {
         foreach (var p in Params) p.OnReplaced();
         OnPropertyChanged(nameof(Subtitle));
+        OnPropertyChanged(nameof(HoverToolTip));
     }
 
     internal void OnParamChanged()
     {
         OnPropertyChanged(nameof(Subtitle));
+        OnPropertyChanged(nameof(HoverToolTip));
         Program.OnChanged();
+    }
+
+    internal void OnLiveInstanceChanged()
+    {
+        OnPropertyChanged(nameof(Subtitle));
+        OnPropertyChanged(nameof(HoverToolTip));
     }
 
     public void ApplyLive(BlockSnapshot? s)
     {
         Error = s?.Error;
+        OnPropertyChanged(nameof(Subtitle));
+        OnPropertyChanged(nameof(HoverToolTip));
         for (int i = 0; i < Inputs.Count; i++) Inputs[i].SetLive(s == null ? null : s.Inputs[i]);
         for (int i = 0; i < Outputs.Count; i++) Outputs[i].SetLive(s == null ? null : s.Outputs[i]);
-        LiveText = s == null ? string.Empty
-            : Def.Type == "TAG_OUT" && s.Inputs.Length > 0 ? "→ " + PortViewModel.Format(s.Inputs[0], Def.Inputs[0].Kind)
-            : s.Outputs.Length > 0 ? PortViewModel.Format(s.Outputs[0], Def.Outputs[0].Kind) : string.Empty;
     }
 }
 
@@ -1130,7 +1179,7 @@ public sealed class PortViewModel : ObservableObject
 
     /// <summary>Where wires attach, in canvas coordinates.</summary>
     public Point Anchor => new(
-        Block.X + (IsInput ? 0 : BlockViewModel.Width),
+        Block.X + (IsInput ? 0 : Block.BlockWidth),
         Block.Y + BlockViewModel.HeaderHeight + Index * BlockViewModel.RowHeight + BlockViewModel.RowHeight / 2);
 
     internal void OnMoved() => OnPropertyChanged(nameof(Anchor));

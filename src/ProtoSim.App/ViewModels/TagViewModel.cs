@@ -60,6 +60,14 @@ public sealed class TagViewModel : ObservableObject, IEditableRow
 
     public string? Error { get => _error; private set { if (SetProperty(ref _error, value)) OnPropertyChanged(nameof(HasError)); } }
     public bool HasError => _error != null;
+    public static string[] BooleanValues { get; } = ["false", "true"];
+    public bool IsBoolean => Tag.DataType == TagDataType.Bool;
+
+    public string BooleanValue
+    {
+        get => ValueText.Equals("true", StringComparison.OrdinalIgnoreCase) || ValueText == "1" ? "true" : "false";
+        set => ValueText = value;
+    }
 
     public string ValueText
     {
@@ -86,6 +94,7 @@ public sealed class TagViewModel : ObservableObject, IEditableRow
     {
         if (e.PropertyName is nameof(SimTag.Address) or nameof(SimTag.DataType) or nameof(SimTag.WordOrder))
             Rebind();
+        if (e.PropertyName == nameof(SimTag.DataType)) OnPropertyChanged(nameof(IsBoolean));
         if (e.PropertyName == nameof(SimTag.Simulation) && !ReferenceEquals(_simulation, Tag.Simulation))
         {
             _simulation.PropertyChanged -= OnSimulationChanged;
@@ -127,6 +136,7 @@ public sealed class TagViewModel : ObservableObject, IEditableRow
         {
             _valueText = text;
             OnPropertyChanged(nameof(ValueText));
+            OnPropertyChanged(nameof(BooleanValue));
         }
     }
 

@@ -69,18 +69,19 @@
                           Command="{Binding ToggleDockCommand}" ToolTip.Tip="Move the designer to its own window" />
             </MenuItem>
             <MenuItem Header="P_rograms">
-                <MenuItem Header="_Import programs or instances…" Command="{Binding ImportCommand}"
-                          ToolTip.Tip="A logic JSON file, a program CSV or an instance CSV. Programs with the same name are replaced; instances with the same name are updated." />
+                <MenuItem Header="_Import programs or instances (CSV/JSON)…" Command="{Binding ImportCommand}"
+                          ToolTip.Tip="Import a program CSV, an instance CSV, or a logic JSON package. Matching programs are replaced and matching instances are updated." />
                 <Separator />
-                <MenuItem Header="Export program as _JSON…" Command="{Binding ExportProgramCommand}" CommandParameter="json"
-                          ToolTip.Tip="The selected program with its parameters and instances" />
+                <MenuItem Header="Export program and instances as _JSON…" Command="{Binding ExportProgramCommand}" CommandParameter="json"
+                          ToolTip.Tip="The selected program, its parameters, blocks, wires, and instances" />
                 <MenuItem Header="Export program as _CSV…" Command="{Binding ExportProgramCommand}" CommandParameter="csv"
                           ToolTip.Tip="The selected program as one row per parameter, block, setting and wire" />
-                <MenuItem Header="Export program's i_nstances as CSV…" Command="{Binding ExportInstancesCommand}" CommandParameter="program"
+                <MenuItem Header="Export program's i_nstances as CSV…" Command="{Binding ExportInstancesCommand}" CommandParameter="program-csv"
                           ToolTip.Tip="One row per instance and one column per parameter, for editing in a spreadsheet" />
                 <Separator />
-                <MenuItem Header="Export _all programs…" Command="{Binding ExportAllCommand}" />
-                <MenuItem Header="Export all instances as CS_V…" Command="{Binding ExportInstancesCommand}" CommandParameter="all" />
+                <MenuItem Header="Export all programs as CS_V…" Command="{Binding ExportAllCommand}" />
+                <MenuItem Header="Export all instances as CS_V…" Command="{Binding ExportInstancesCommand}" CommandParameter="all-csv" />
+                <MenuItem Header="Export all programs and instances as JSON…" Command="{Binding ExportInstancesCommand}" CommandParameter="all-json" />
                 <Separator />
                 <MenuItem Header="_Duplicate program" Command="{Binding DuplicateProgramCommand}" />
             </MenuItem>
@@ -156,23 +157,29 @@
                                         <TextBlock Text="Instance" />
                                     </StackPanel>
                                 </Button>
-                                <Button Command="{Binding ImportCommand}" Classes="logic" ToolTip.Tip="Import instances (CSV: Instance, Program, Enabled, one column per parameter) or programs">
+                                <Button Command="{Binding ImportCommand}" Classes="logic" ToolTip.Tip="Import programs or instances from CSV or JSON">
                                     <StackPanel Orientation="Horizontal">
                                         <PathIcon Data="{StaticResource IconImport}" Margin="0,0,6,0" />
-                                        <TextBlock Text="Import" />
+                                        <TextBlock Text="Import CSV/JSON" />
                                     </StackPanel>
                                 </Button>
-                                <Button Command="{Binding ExportInstancesCommand}" CommandParameter="program" Classes="logic" ToolTip.Tip="Export this program's instances as CSV">
+                                <Button Command="{Binding ExportInstancesCommand}" CommandParameter="program-csv" Classes="logic" ToolTip.Tip="Export this program's instances as CSV">
                                     <StackPanel Orientation="Horizontal">
                                         <PathIcon Data="{StaticResource IconExport}" Margin="0,0,6,0" />
                                         <TextBlock Text="Export CSV" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Command="{Binding ExportInstancesCommand}" CommandParameter="program-json" Classes="logic" ToolTip.Tip="Export this program and its instances as JSON">
+                                    <StackPanel Orientation="Horizontal">
+                                        <PathIcon Data="{StaticResource IconExport}" Margin="0,0,6,0" />
+                                        <TextBlock Text="Export JSON" />
                                     </StackPanel>
                                 </Button>
                                 <TextBlock Classes="caption" VerticalAlignment="Center" Margin="6,0,0,0" TextWrapping="Wrap"
                                            Text="Each instance runs the program with its own values and its own state. Green: every value and tag binds. Red: hover for what doesn't." />
                             </StackPanel>
                             <TextBlock DockPanel.Dock="Top" Classes="error" Margin="2,0,0,6" IsVisible="{Binding SelectedProgram.HasNoInstances, FallbackValue=False}"
-                                       Text="This program has no instances, so it doesn't run. Add one, or import a CSV." />
+                                       Text="This program has no instances, so it doesn't run. Add one, or import a CSV/JSON file." />
                             <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                                 <StackPanel>
                                     <Grid ColumnDefinitions="44,24,206,*,Auto" Margin="0,0,0,4">
@@ -287,7 +294,7 @@
                                         <Border Classes="block" Classes.hasError="{Binding HasError}" Classes.selected="{Binding IsSelected}"
                                                 Width="{Binding BlockWidth}" Height="{Binding Height}" CornerRadius="6" BorderThickness="1.5"
                                                 Background="{DynamicResource LogicBlockBackground}" BoxShadow="0 1 8 0 #30000000"
-                                                ToolTip.Tip="{Binding Error}">
+                                                ToolTip.Tip="{Binding HoverToolTip}" DoubleTapped="OnBlockDoubleTapped">
                                             <Border.ContextMenu>
                                                 <ContextMenu Opening="OnBlockContextMenuOpening">
                                                     <MenuItem Header="_Edit properties" Click="OnEditBlock" />
@@ -297,16 +304,12 @@
                                             <Grid RowDefinitions="44,*">
                                                 <Border Background="{DynamicResource LogicBlockBackground}" CornerRadius="5,5,0,0" Padding="8,4,8,4"
                                                         Cursor="SizeAll" PointerPressed="OnBlockPressed">
-                                                    <Grid ColumnDefinitions="*,Auto">
-                                                        <StackPanel VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
-                                                                       Foreground="{DynamicResource LogicBlockForeground}" />
-                                                            <TextBlock Text="{Binding Subtitle}" FontSize="10.5" TextTrimming="CharacterEllipsis"
-                                                                       Foreground="{DynamicResource LogicBlockForeground}" />
-                                                        </StackPanel>
-                                                        <TextBlock Grid.Column="1" Text="{Binding LiveText}" FontFamily="{DynamicResource MonoFont}" FontWeight="SemiBold"
-                                                                   VerticalAlignment="Center" Margin="6,0,0,0" Foreground="{DynamicResource LogicBlockForeground}" />
-                                                    </Grid>
+                                                    <StackPanel VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                                                   Foreground="{DynamicResource LogicBlockForeground}" />
+                                                        <TextBlock Text="{Binding Subtitle}" FontSize="10.5" TextTrimming="CharacterEllipsis"
+                                                                   Foreground="{DynamicResource LogicBlockForeground}" />
+                                                    </StackPanel>
                                                 </Border>
                                                 <ItemsControl Grid.Row="1" ItemsSource="{Binding Inputs}" HorizontalAlignment="Left" VerticalAlignment="Top">
                                                     <ItemsControl.ItemTemplate>
@@ -336,6 +339,9 @@
                                                         </DataTemplate>
                                                     </ItemsControl.ItemTemplate>
                                                 </ItemsControl>
+                                                <Border Grid.Row="1" Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                                        Background="{DynamicResource SubtleFillColorSecondaryBrush}" CornerRadius="0,0,4,0" Cursor="SizeNorthwestSoutheast"
+                                                        PointerPressed="OnResizePressed" PointerMoved="OnResizeMoved" PointerReleased="OnResizeReleased" />
                                             </Grid>
                                         </Border>
                                     </DataTemplate>

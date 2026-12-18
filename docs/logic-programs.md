@@ -28,7 +28,9 @@ value is valid and every tag it uses exists; a red dot means something doesn't b
 *Only problems* switch, what each value resolves to, and arrows to step through the instances. The magnifier
 beside a Tag value opens a filterable list of the project's tags. Programs are named when added and renamed with
 the pencil button. **Options > Show blocks and tags panel** hides the left column; **Panels** hides single panels. While running, **Live** picks the instance whose values the canvas shows. Renaming a parameter
-updates the blocks that use it.
+updates the blocks that use it. Double-click a block to open its edit form; hover over a tag block to see the full tag name.
+While running, the canvas shows the selected instance's substituted parameter values (rather than `{Name}` placeholders).
+Drag a block's lower-right corner to resize it; the size is saved with the program and preserved in JSON and program CSV exports.
 
 ![Instances of a pump program; Tank 21 doesn't bind](screenshots/logic-instances.png)
 
@@ -47,9 +49,10 @@ intervals.
 
 ## Files
 
-**Programs > Import programs or instances…** reads any of the three formats below. A program with the same name as
+**Programs > Import programs or instances (CSV/JSON)…** reads any of the three formats below. A program with the same name as
 an existing one replaces it, and the existing instances run the new version. An instance with the same name as an
-existing one is updated. Unknown parameters and programs are reported.
+existing one is updated. Unknown parameters and programs are reported. JSON packages contain both programs and instances;
+CSV exports programs and instances as separate files. The **Programs** menu can export the selected or all programs and instances.
 
 ### JSON
 
@@ -93,26 +96,26 @@ program. Block types and port names are the ones in the designer's palette (the 
 One row per record; the first header must be `Record`. Rows can be in any order, and lines starting with `#` are
 ignored.
 
-| Record | Program | Item | Type | Value | X | Y | Description |
-|---|---|---|---|---|---|---|---|
-| `Program` | name | | | enabled (`true`/`false`) | | | description |
-| `Parameter` | program | parameter name | `Tag`, `Number`, `Bool` or `Text` | default | | | description |
-| `Block` | program | block id | block type, e.g. `TON` | label | x | y | |
-| `Setting` | program | block id | setting name, e.g. `PT` | value | | | |
-| `Wire` | program | from `block.port` | | to `block.port` | | | |
+| Record | Program | Item | Type | Value | X | Y | Width | Height | Description |
+|---|---|---|---|---|---|---|---|---|---|
+| `Program` | name | | | enabled (`true`/`false`) | | | | | description |
+| `Parameter` | program | parameter name | `Tag`, `Number`, `Bool` or `Text` | default | | | | | description |
+| `Block` | program | block id | block type, e.g. `TON` | label | x | y | width | height | |
+| `Setting` | program | block id | setting name, e.g. `PT` | value | | | | | |
+| `Wire` | program | from `block.port` | | to `block.port` | | | | | |
 
 ```csv
-Record,Program,Item,Type,Value,X,Y,Description
-Parameter,Pump control,Level,Tag,,,,
-Parameter,Pump control,Pump,Tag,,,,
-Parameter,Pump control,Low,Number,20,,,
-Parameter,Pump control,High,Number,80,,,
-Block,Pump control,level,TAG_IN,,60,80,
+Record,Program,Item,Type,Value,X,Y,Width,Height,Description
+Parameter,Pump control,Level,Tag,,,,,,
+Parameter,Pump control,Pump,Tag,,,,,,
+Parameter,Pump control,Low,Number,20,,,,,
+Parameter,Pump control,High,Number,80,,,,,
+Block,Pump control,level,TAG_IN,,60,80,176,74,
 Setting,Pump control,level,Tag,{Level}
-Block,Pump control,band,HYST,Fill band,300,80,
+Block,Pump control,band,HYST,Fill band,300,80,220,74,
 Setting,Pump control,band,On,{Low}
 Setting,Pump control,band,Off,{High}
-Block,Pump control,pump,TAG_OUT,,540,80,
+Block,Pump control,pump,TAG_OUT,,540,80,176,74,
 Setting,Pump control,pump,Tag,{Pump}
 Wire,Pump control,level.Value,,band.In
 Wire,Pump control,band.Q,,pump.In
