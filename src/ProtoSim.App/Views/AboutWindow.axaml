@@ -24,14 +24,6 @@
                            Text="Industrial protocol simulator. Simulate devices that real SCADA, HMI and PLC clients can connect to." />
             </StackPanel>
         </Grid>
-
-        <!-- Buttons -->
-        <DockPanel DockPanel.Dock="Bottom" Margin="0,16,0,0">
-            <Button DockPanel.Dock="Right" Content="Close" IsDefault="True" IsCancel="True" Click="OnClose"
-                    Classes="accent" Padding="20,6" MinWidth="96" HorizontalAlignment="Center" />
-            <TextBlock Text="MIT License" Classes="caption" VerticalAlignment="Center" />
-        </DockPanel>
-
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel>
             <TextBlock Classes="sectionHeader" Margin="0,0,0,8">
