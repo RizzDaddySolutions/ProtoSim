@@ -22,6 +22,8 @@ public sealed class SimulatorRuntime : IAsyncDisposable
     private volatile RuntimeDevice[] _devices = [];
     private volatile NetworkLink[] _links = [];
     private List<ClientDocument> _legacyClients = [];
+    private List<RoutineTemplate> _routines = [];
+    private List<RoutineInstance> _routineInstances = [];
     private List<LogicProgram> _programs = [];
     private List<LogicInstance> _instances = [];
     private string? _lastSavedTagValues;
@@ -187,6 +189,8 @@ public sealed class SimulatorRuntime : IAsyncDisposable
         Tags.Refresh(_devices);
 
         _legacyClients = doc.Clients.Select(CloneClientDocument).ToList();
+        _routines = doc.Routines.Select(CloneRoutine).ToList();
+        _routineInstances = doc.RoutineInstances.Select(CloneRoutineInstance).ToList();
 
         // Network links use protocol client machinery to exchange data with remote endpoints.
         var links = new List<NetworkLink>();
@@ -218,6 +222,12 @@ public sealed class SimulatorRuntime : IAsyncDisposable
 
     private static ClientDocument CloneClientDocument(ClientDocument client) =>
         (ClientDocument)ProjectSerializer.FromElement(ProjectSerializer.ToElement(client), typeof(ClientDocument))!;
+
+    private static RoutineTemplate CloneRoutine(RoutineTemplate routine) =>
+        (RoutineTemplate)ProjectSerializer.FromElement(ProjectSerializer.ToElement(routine), typeof(RoutineTemplate))!;
+
+    private static RoutineInstance CloneRoutineInstance(RoutineInstance instance) =>
+        (RoutineInstance)ProjectSerializer.FromElement(ProjectSerializer.ToElement(instance), typeof(RoutineInstance))!;
 
     private void UpdateWarnings(List<string> missing)
     {
@@ -272,6 +282,8 @@ public sealed class SimulatorRuntime : IAsyncDisposable
         _devices = [.. devices];
         Tags.Refresh(_devices);
         _legacyClients = doc.Clients.Select(CloneClientDocument).ToList();
+        _routines = doc.Routines.Select(CloneRoutine).ToList();
+        _routineInstances = doc.RoutineInstances.Select(CloneRoutineInstance).ToList();
 
         var links = new List<NetworkLink>();
         foreach (var ld in doc.Links)
@@ -304,6 +316,8 @@ public sealed class SimulatorRuntime : IAsyncDisposable
         foreach (var d in _devices) await d.DisposeAsync();
         _links = [];
         _devices = [];
+        _routines = [];
+        _routineInstances = [];
         lock (_gateLogic)
         {
             _programs = [];
@@ -342,6 +356,8 @@ public sealed class SimulatorRuntime : IAsyncDisposable
         }
         doc.Clients = _legacyClients.Select(CloneClientDocument).ToList();
         doc.Links = _links.Select(l => l.ToDocument()).ToList();
+        doc.Routines = _routines.Select(CloneRoutine).ToList();
+        doc.RoutineInstances = _routineInstances.Select(CloneRoutineInstance).ToList();
         doc.Logic = LogicPrograms.Select(p => p.Clone()).ToList();
         doc.LogicInstances = LogicInstances.Select(i => i.Clone()).ToList();
         doc.LogicScanMs = LogicScanMs;

@@ -10,7 +10,7 @@ using ProtoSim.Core.Protocols;
 namespace ProtoSim.Protocols.OpcUa;
 
 /// <summary>OPC UA client session: browse, read, write and subscribe.</summary>
-public sealed class OpcUaClient(OpcUaClientSettings settings, ClientContext context) : IProtocolClient
+public sealed class OpcUaClient(OpcUaClientSettings settings, ClientContext context) : IProtocolClient, IProtocolTagBrowser
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly ConcurrentDictionary<string, (DataValue Value, long Updates)> _subscriptionValues = new();
@@ -201,7 +201,11 @@ public sealed class OpcUaClient(OpcUaClientSettings settings, ClientContext cont
     private async Task<IReadOnlyList<ClientResultRow>> ReadAsync(Session session, List<NodeId> ids, CancellationToken ct)
     {
         var values = await ReadValuesAsync(session, ids, ct);
-        return ids.Select((id, i) => new ClientResultRow(id.ToString(), Describe(values[i]), FormatValue(values[i])) { Typed = Scalar(values[i]) }).ToList();
+        return ids.Select((id, i) => new ClientResultRow(id.ToString(), Describe(values[i]), FormatValue(values[i]))
+        {
+            Typed = Scalar(values[i]),
+            Error = StatusCode.IsGood(values[i].StatusCode) ? null : DescribeStatus(values[i].StatusCode),
+        }).ToList();
     }
 
     private async Task<IList<DataValue>> ReadValuesAsync(Session session, IList<NodeId> ids, CancellationToken ct)
@@ -277,6 +281,71 @@ public sealed class OpcUaClient(OpcUaClientSettings settings, ClientContext cont
         return rows;
     }
 
+    public Task<IReadOnlyList<BrowsedTag>> BrowseTagsAsync(CancellationToken cancellationToken = default) =>
+        Task.Run(() => BrowseTagsCoreAsync(cancellationToken), cancellationToken);
+
+    private async Task<IReadOnlyList<BrowsedTag>> BrowseTagsCoreAsync(CancellationToken ct)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            var session = await EnsureSessionAsync(ct);
+            var found = new List<(ReferenceDescription Ref, NodeId Id, string Path, int Depth)>();
+            var visited = new HashSet<NodeId> { ObjectIds.ObjectsFolder };
+            await BrowseRecursiveAsync(session, ObjectIds.ObjectsFolder, "", 0, 10, found, ct, strict: true, visited);
+            var variables = found.Where(f => f.Ref.NodeClass == NodeClass.Variable).ToList();
+            var tags = new List<BrowsedTag>(variables.Count);
+            // Bound requests so a large namespace does not exceed typical server operation limits.
+            foreach (var batch in variables.Chunk(100))
+            {
+                var requests = batch.SelectMany(f => new[]
+                {
+                    new ReadValueId { NodeId = f.Id, AttributeId = Attributes.DataType },
+                    new ReadValueId { NodeId = f.Id, AttributeId = Attributes.ValueRank },
+                    new ReadValueId { NodeId = f.Id, AttributeId = Attributes.UserAccessLevel },
+                }).ToArray();
+                var response = await session.ReadAsync(null, 0, TimestampsToReturn.Neither, requests, ct);
+                var values = response.Results.ToArray();
+                ClientBase.ValidateResponse<ReadValueId, DataValue>((IReadOnlyList<DataValue>)values, (IReadOnlyList<ReadValueId>)requests);
+                for (int i = 0; i < batch.Length; i++)
+                {
+                    var typeValue = values[i * 3];
+                    var rankValue = values[i * 3 + 1];
+                    var accessValue = values[i * 3 + 2];
+                    var problems = new List<string>();
+                    TagDataType? type = null;
+                    if (StatusCode.IsGood(typeValue.StatusCode) && typeValue.WrappedValue.AsBoxedObject() is NodeId typeId &&
+                        typeId.NamespaceIndex == 0 && typeId.Identifier is uint id)
+                        type = TagType((BuiltInType)id);
+                    if (type == null) problems.Add("Unsupported or unavailable data type");
+                    if (!StatusCode.IsGood(rankValue.StatusCode) || rankValue.WrappedValue.AsBoxedObject() is not int rank)
+                    {
+                        type = null;
+                        problems.Add("Value rank unavailable");
+                    }
+                    else if (rank != ValueRanks.Scalar)
+                    {
+                        type = null;
+                        problems.Add("Only scalar values are supported");
+                    }
+                    bool? canRead = null, canWrite = null;
+                    if (StatusCode.IsGood(accessValue.StatusCode) && accessValue.WrappedValue.AsBoxedObject() is byte access)
+                    {
+                        canRead = (access & AccessLevels.CurrentRead) != 0;
+                        canWrite = (access & AccessLevels.CurrentWrite) != 0;
+                    }
+                    else problems.Add("User access level unavailable");
+                    var entry = batch[i];
+                    tags.Add(new BrowsedTag(entry.Ref.DisplayName.Text ?? entry.Id.ToString(), entry.Path,
+                        entry.Id.ToString(), type, canRead, canWrite,
+                        problems.Count == 0 ? null : string.Join("; ", problems)));
+                }
+            }
+            return tags;
+        }
+        finally { _gate.Release(); }
+    }
+
     private async Task<IReadOnlyList<ClientResultRow>> BrowseAsync(Session session, OpcUaClientRequest r, CancellationToken ct)
     {
         var parsed = ParseNodeIds(r.NodeIds, required: false);
@@ -300,9 +369,9 @@ public sealed class OpcUaClient(OpcUaClientSettings settings, ClientContext cont
     }
 
     private async Task BrowseRecursiveAsync(Session session, NodeId node, string path, int depth, int maxDepth,
-        List<(ReferenceDescription, NodeId, string, int)> found, CancellationToken ct)
+        List<(ReferenceDescription, NodeId, string, int)> found, CancellationToken ct, bool strict = false, HashSet<NodeId>? visited = null)
     {
-        if (depth >= maxDepth || found.Count > 5000) return;
+        if (!strict && (depth >= maxDepth || found.Count > 5000)) return;
 
         var description = new BrowseDescription
         {
@@ -316,11 +385,13 @@ public sealed class OpcUaClient(OpcUaClientSettings settings, ClientContext cont
         Log.Add(new TrafficEntry(DateTime.Now, TrafficDirection.Tx, Remote, $"Browse {node}"));
         var response = await session.BrowseAsync(null, null, 0, [description], ct);
         var result = response.Results[0];
+        if (strict && StatusCode.IsBad(result.StatusCode)) throw new ServiceResultException(result.StatusCode);
         var references = result.References.ToList();
         var continuation = result.ContinuationPoint;
         while (continuation is { Length: > 0 })
         {
             var next = await session.BrowseNextAsync(null, false, [continuation], ct);
+            if (strict && StatusCode.IsBad(next.Results[0].StatusCode)) throw new ServiceResultException(next.Results[0].StatusCode);
             references.AddRange(next.Results[0].References.ToList());
             continuation = next.Results[0].ContinuationPoint;
         }
@@ -329,14 +400,22 @@ public sealed class OpcUaClient(OpcUaClientSettings settings, ClientContext cont
         foreach (var reference in references)
         {
             var id = ExpandedNodeId.ToNodeId(reference.NodeId, session.NamespaceUris);
-            if (id.IsNull) continue;
+            if (id.IsNull)
+            {
+                if (strict) throw new InvalidOperationException($"Cannot resolve browse reference '{reference.NodeId}'.");
+                continue;
+            }
             if (id == ObjectIds.Server) continue; // the standard Server object is huge and not interesting here
-            if (node == ObjectIds.ObjectsFolder && id.NamespaceIndex == 0) continue; // skip standard folders (Aliases, Locations…)
+            if (!strict && node == ObjectIds.ObjectsFolder && id.NamespaceIndex == 0) continue;
+            if (strict && visited != null && !visited.Add(id)) continue;
+            if (strict && depth >= maxDepth) throw new InvalidOperationException("The OPC UA namespace exceeds the browse depth limit.");
             string name = reference.DisplayName.Text ?? id.ToString();
             string childPath = path.Length == 0 ? name : $"{path}/{name}";
             found.Add((reference, id, childPath, depth));
-            if (reference.NodeClass == NodeClass.Object)
-                await BrowseRecursiveAsync(session, id, childPath, depth + 1, maxDepth, found, ct);
+            if (strict && found.Count > 5000)
+                throw new InvalidOperationException("The OPC UA namespace exceeds the 5,000-node browse limit.");
+            if (reference.NodeClass == NodeClass.Object || strict && reference.NodeClass == NodeClass.Variable)
+                await BrowseRecursiveAsync(session, id, childPath, depth + 1, maxDepth, found, ct, strict, visited);
         }
     }
 

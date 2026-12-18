@@ -57,6 +57,7 @@
             <MenuItem Header="_Simulation">
                 <MenuItem Header="Add _device" ItemsSource="{Binding AddDeviceActions}" Classes="plugins" />
                 <MenuItem Header="D_uplicate device" Command="{Binding DuplicateSelectedCommand}" />
+                <MenuItem Header="Simulation _routines…" Command="{Binding RoutineCommand}" />
                 <MenuItem Header="_Move device to group" x:Name="MoveToGroupMenu" SubmenuOpened="OnMoveToGroupMenuOpened"
                           IsEnabled="{Binding SelectedDevice, Converter={StaticResource HasValue}}">
                     <MenuItem Header="(loading)" />

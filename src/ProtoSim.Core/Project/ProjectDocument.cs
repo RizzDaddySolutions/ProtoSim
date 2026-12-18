@@ -18,6 +18,10 @@ public sealed class ProjectDocument : IJsonOnDeserialized
     /// <summary>Network links that feed project tags from other simulators, here or on other computers.</summary>
     public List<Network.LinkDocument> Links { get; set; } = [];
 
+    /// <summary>Client-side simulation routine templates and their instances.</summary>
+    public List<RoutineTemplate> Routines { get; set; } = [];
+    public List<RoutineInstance> RoutineInstances { get; set; } = [];
+
     /// <summary>Function block programs that wire tags across devices. They run through <see cref="LogicInstances"/>.</summary>
     public List<Logic.LogicProgram> Logic { get; set; } = [];
 

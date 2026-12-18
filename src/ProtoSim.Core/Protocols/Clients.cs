@@ -27,6 +27,9 @@ public sealed record ClientResultRow(string Address, string Raw, string Value)
 {
     /// <summary>The decoded value as a CLR value (bool, number or string), copied into mapped tags. Null = parse <see cref="Value"/>.</summary>
     public object? Typed { get; init; }
+
+    /// <summary>An error for this individual value, even if the request itself succeeded.</summary>
+    public string? Error { get; init; }
 }
 
 public sealed record ClientResult(bool Success, string Message, IReadOnlyList<ClientResultRow> Rows, TimeSpan Elapsed)

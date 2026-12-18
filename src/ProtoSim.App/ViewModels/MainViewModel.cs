@@ -31,6 +31,8 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly DiscoveryService _discovery;
     private bool _shareOnNetwork;
     private List<ClientDocument> _legacyClients = [];
+    public List<RoutineTemplate> Routines { get; private set; } = [];
+    public List<RoutineInstance> RoutineInstances { get; private set; } = [];
     private bool _showLinksPanel = UiLayout.Current.ShowLinksPanel;
     private bool _leftPanelCollapsed = UiLayout.Current.LeftPanelCollapsed;
     private string? _filePath;
@@ -72,6 +74,7 @@ public sealed partial class MainViewModel : ObservableObject
         HelpCommand = new RelayCommand(ShowHelp);
         ExitCommand = new RelayCommand(() => Modal.MainWindow?.Close());
         ShowLogicCommand = new RelayCommand(ShowLogic);
+        RoutineCommand = new RelayCommand(ShowRoutines);
         NetworkWizardCommand = new RelayCommand(ShowNetworkWizard);
         ToggleLeftPanelCommand = new RelayCommand(() => LeftPanelCollapsed = !LeftPanelCollapsed);
         StartAllLinksCommand = new RelayCommand(() => { TagDirectory.Refresh(Devices); foreach (var l in Links) l.Start(); }, () => Links.Any(l => !l.Link.IsRunning));
@@ -108,6 +111,7 @@ public sealed partial class MainViewModel : ObservableObject
     public ICommand OpenLogViewerCommand { get; }
     public ICommand ShowLogicCommand { get; }
     public ICommand ToggleLogicDockCommand { get; }
+    public ICommand RoutineCommand { get; }
 
     public string LogicSummary =>
         $"{Logic.Programs.Count} program{(Logic.Programs.Count == 1 ? "" : "s")} · {Logic.InstanceCount} instance{(Logic.InstanceCount == 1 ? "" : "s")} · {(Logic.IsRunning ? "running" : "stopped")}";
@@ -552,7 +556,7 @@ public sealed partial class MainViewModel : ObservableObject
             });
             return;
         }
-        if ((Devices.Count > 0 || _legacyClients.Count > 0 || Links.Count > 0 || Logic.Programs.Count > 0) && !Confirm("Close the current project? Unsaved changes will be lost.")) return;
+        if ((Devices.Count > 0 || _legacyClients.Count > 0 || Links.Count > 0 || Logic.Programs.Count > 0 || Routines.Count > 0) && !Confirm("Close the current project? Unsaved changes will be lost.")) return;
         await ClearAsync();
         _filePath = null;
         _savedConfiguration = null;
@@ -564,6 +568,8 @@ public sealed partial class MainViewModel : ObservableObject
         SaveTagValues(); // the outgoing project's tags are all still here, even when called from LoadAsync
         _lastSavedTagValues = null;
         _legacyClients = [];
+        Routines = [];
+        RoutineInstances = [];
         if (_remote != null)
         {
             // Only the local copy of a server's project goes away; everything keeps running on the server.
@@ -637,6 +643,8 @@ public sealed partial class MainViewModel : ObservableObject
             var previousLegacy = _remote == null ? null : JsonSerializer.Serialize(_legacyClients, ProjectSerializer.Options);
             await ClearAsync();
             _legacyClients = doc.Clients.ToList();
+            Routines = doc.Routines.ToList();
+            RoutineInstances = doc.RoutineInstances.ToList();
             // Values held when the project was last closed, unless the file was saved after that.
             var heldValues = path == null ? null : TagValueCache.Load(path)?.CreateLookup();
             var missing = new List<string>();
@@ -848,6 +856,8 @@ public sealed partial class MainViewModel : ObservableObject
             doc.Devices.Add(dd);
         }
         doc.Links = Links.Select(l => l.Link.ToDocument()).ToList();
+        doc.Routines = Routines.ToList();
+        doc.RoutineInstances = RoutineInstances.ToList();
         doc.Logic = Logic.ToModels();
         doc.LogicInstances = Logic.InstanceModels();
         doc.LogicScanMs = Logic.ScanMs;
@@ -1049,6 +1059,16 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     // ---- Network ----
+
+    private void ShowRoutines()
+    {
+        if (IsRemote)
+        {
+            Views.MessageDialog.Show("Routine panels currently run on the desktop only. Disconnect from the headless server to use routines.", "Simulation routines", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        Modal.ShowDialog(new Views.RoutineWindow(this));
+    }
 
     private void ShowNetworkWizard()
     {
