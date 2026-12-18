@@ -3,6 +3,7 @@
     <Project Path="src/ProtoSim.App/ProtoSim.App.csproj" />
     <Project Path="src/ProtoSim.Core/ProtoSim.Core.csproj" />
     <Project Path="src/ProtoSim.Protocols.Bacnet/ProtoSim.Protocols.Bacnet.csproj" />
+    <Project Path="src/ProtoSim.Protocols.Iec61499/ProtoSim.Protocols.Iec61499.csproj" />
     <Project Path="src/ProtoSim.Protocols.Dnp3/ProtoSim.Protocols.Dnp3.csproj" />
     <Project Path="src/ProtoSim.Protocols.ModbusTcp/ProtoSim.Protocols.ModbusTcp.csproj" />
     <Project Path="src/ProtoSim.Protocols.Mqtt/ProtoSim.Protocols.Mqtt.csproj" />
@@ -34,6 +35,9 @@
   </Folder>
   <Folder Name="/tests/Script.Tests/">
     <Project Path="tests/Script.Tests/ProtoSim.Script.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tests/Iec61499.Tests/">
+    <Project Path="tests/Iec61499.Tests/ProtoSim.Iec61499.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/Snmp.Tests/">
     <Project Path="tests/Snmp.Tests/ProtoSim.Snmp.Tests.csproj" />

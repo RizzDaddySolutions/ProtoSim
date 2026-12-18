@@ -54,6 +54,7 @@
     <ProjectReference Include="..\ProtoSim.Protocols.Rest\ProtoSim.Protocols.Rest.csproj" />
     <ProjectReference Include="..\ProtoSim.Protocols.SparkplugB\ProtoSim.Protocols.SparkplugB.csproj" />
     <ProjectReference Include="..\ProtoSim.Protocols.Bacnet\ProtoSim.Protocols.Bacnet.csproj" />
+    <ProjectReference Include="..\ProtoSim.Protocols.Iec61499\ProtoSim.Protocols.Iec61499.csproj" />
     <ProjectReference Include="..\ProtoSim.Protocols.Snmp\ProtoSim.Protocols.Snmp.csproj" />
     <ProjectReference Include="..\ProtoSim.Protocols.MTConnect\ProtoSim.Protocols.MTConnect.csproj" />
     <ProjectReference Include="..\ProtoSim.Protocols.Script\ProtoSim.Protocols.Script.csproj" />
