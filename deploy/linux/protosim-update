@@ -1,39 +1,42 @@
 #!/usr/bin/env bash
-# Installs the newest protosim-server from the repository's "server-latest" release when it has changed.
+# Builds and installs the latest protosim-server from source on this host.
 # Run as root by protosim-update.timer (see setup-auto-update.sh); safe to run by hand: sudo protosim-update
 set -euo pipefail
 
 REPO="${PROTOSIM_REPO:-RizzDaddySolutions/ProtoSim}"
-TAG="${PROTOSIM_RELEASE_TAG:-server-latest}"
+SOURCE="${PROTOSIM_SOURCE:-/var/lib/protosim-update/source}"
 STATE=/var/lib/protosim-update
+BRANCH=master
 case "$(uname -m)" in
   x86_64|amd64) RID=linux-x64 ;;
   aarch64|arm64) RID=linux-arm64 ;;
   *) echo "Unsupported CPU: $(uname -m)" >&2; exit 1 ;;
 esac
-NAME="protosim-server-$RID.tar.gz"
-BASE="https://github.com/$REPO/releases/download/$TAG"
+for tool in git dotnet tar; do
+  command -v "$tool" >/dev/null || { echo "Missing $tool; install it first." >&2; exit 1; }
+done
 
-mkdir -p "$STATE"
+mkdir -p "$STATE" "$(dirname "$SOURCE")"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-if ! curl -fsSL --retry 3 "$BASE/$NAME.sha256" -o "$WORK/$NAME.sha256"; then
-  echo "No $NAME.sha256 in the $TAG release yet."
+if [[ ! -d "$SOURCE/.git" ]]; then
+  git clone --quiet --depth 1 --branch "$BRANCH" "https://github.com/$REPO.git" "$SOURCE"
+fi
+git -C "$SOURCE" fetch --quiet --depth 1 origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
+COMMIT="$(git -C "$SOURCE" rev-parse "refs/remotes/origin/$BRANCH")"
+if [[ -f "$STATE/installed.commit" ]] && [[ "$(cat "$STATE/installed.commit")" == "$COMMIT" ]] && [[ "${1:-}" != "--force" ]]; then
   exit 0
 fi
-if [[ -f "$STATE/installed.sha256" ]] && cmp -s "$WORK/$NAME.sha256" "$STATE/installed.sha256" && [[ "${1:-}" != "--force" ]]; then
-  exit 0 # already up to date
-fi
 
-echo "New server build found; downloading $NAME"
-curl -fsSL --retry 3 "$BASE/$NAME" -o "$WORK/$NAME"
-(cd "$WORK" && sha256sum -c "$NAME.sha256")
-tar -C "$WORK" -xzf "$WORK/$NAME"
-DIR="$WORK/protosim-server-$RID"
-echo "Installing build of commit $(cat "$DIR/COMMIT" 2>/dev/null || echo unknown)"
-PROTOSIM_SHOW_TOKEN=0 bash "$DIR/install-server.sh" "$DIR/protosim-server" "$DIR/protosim.service"
-# Keep the updater itself current too.
-install -m 0755 "$DIR/protosim-update" /usr/local/sbin/protosim-update
-cp "$WORK/$NAME.sha256" "$STATE/installed.sha256"
-echo "protosim-server updated"
+echo "Building protosim-server from source commit $COMMIT for $RID"
+mkdir "$WORK/source"
+git -C "$SOURCE" archive "$COMMIT" | tar -x -C "$WORK/source"
+dotnet publish "$WORK/source/src/ProtoSim.Server" -c Release -r "$RID" -o "$WORK/publish"
+echo "Installing locally built server"
+PROTOSIM_SHOW_TOKEN=0 bash "$WORK/source/deploy/linux/install-server.sh" \
+  "$WORK/publish/protosim-server" "$WORK/source/deploy/linux/protosim.service"
+install -m 0755 "$WORK/source/deploy/linux/protosim-update" /usr/local/sbin/protosim-update
+printf '%s\n' "$COMMIT" > "$STATE/installed.commit.tmp"
+mv "$STATE/installed.commit.tmp" "$STATE/installed.commit"
+echo "protosim-server updated from source"

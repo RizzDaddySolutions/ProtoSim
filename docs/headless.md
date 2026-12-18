@@ -9,27 +9,27 @@ While connected, **File > Open** uploads a project file to the server, **File > 
 
 ## 1. Install the server (Linux, systemd)
 
-### Automatic: install every merge to master (scada-simulator.attlocal.net)
+### Automatic: build from source on the host
 
-Every merge to `master` runs `.github/workflows/server-release.yml`. It builds and tests `protosim-server` for `linux-x64` and `linux-arm64` and publishes them, with SHA-256 checksums, as the rolling **server-latest** release. The simulator host pulls new builds itself every 2 minutes, so GitHub never has to reach into the local network and no secrets or runners are needed.
+Every merge to `master` runs `.github/workflows/server-release.yml` to build and test the server; it does not publish server binaries. The host checks for source changes every 2 minutes and builds the server locally, restoring its dependencies from NuGet. No compiled server bundle is downloaded from GitHub.
 
-Set it up once on the host, with sudo:
+Install it on the host with sudo (or rerun this command on an existing installation to switch from release downloads to local source builds):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/RizzDaddySolutions/ProtoSim/master/deploy/linux/setup-auto-update.sh | sudo bash
 ```
 
-This installs `/usr/local/sbin/protosim-update` and a `protosim-update.timer`, installs the current build and prints the connection details (address, certificate fingerprint, access token). After that, a merged pull request is running on the host within a few minutes. The project, token and certificate stay when the server is updated.
+This installs `/usr/local/sbin/protosim-update` and a `protosim-update.timer`, builds and installs the current source, and prints the connection details (address, certificate fingerprint, access token). Future source updates are built on the host; the project, token and certificate stay in place.
+
+The host needs Git, the .NET 10 SDK, outbound HTTPS access to GitHub and NuGet, and systemd.
 
 - Follow updates: `journalctl -u protosim-update -f`
-- Update now: `sudo protosim-update` (`--force` reinstalls the current build)
+- Build/install the latest source now: `sudo protosim-update` (`--force` rebuilds the current commit)
 - Stop automatic updates: `sudo systemctl disable --now protosim-update.timer`
-
-The host needs outbound HTTPS to github.com, plus `curl`, `tar` and systemd.
 
 ### Manual
 
-On any computer with the .NET 10 SDK, build a standalone executable for the server's CPU:
+On the host or another computer with the .NET 10 SDK, build the server for the target CPU. Dependencies, including DNP3, are restored from NuGet during the local build:
 
 ```bash
 dotnet publish src/ProtoSim.Server -c Release -r linux-x64 -o publish/server      # or linux-arm64

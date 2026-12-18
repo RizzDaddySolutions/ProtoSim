@@ -129,7 +129,7 @@ Any OS can build for any other. `linux-arm64` also covers a 64-bit Raspberry Pi 
 ProtoSim can also run without a screen, as a service on a server, and be configured from another computer. `protosim-server` runs a project and serves an HTTPS configuration API (token authentication, self-signed certificate pinned by the client), and the desktop app connects to it with **File > Connect to server…**: the same windows then show and edit the server's project live, so it works exactly like a local project.
 
 ```bash
-# Once, on the simulator host: installs the server and every later merge to master (via the server-latest release)
+# On the simulator host: builds the server locally from source and updates it when master changes
 curl -fsSL https://raw.githubusercontent.com/RizzDaddySolutions/ProtoSim/master/deploy/linux/setup-auto-update.sh | sudo bash
 # On the Mac: builds ProtoSim.app
 ./deploy/macos/package-app.sh
