@@ -339,29 +339,29 @@
                                                         </DataTemplate>
                                                     </ItemsControl.ItemTemplate>
                                                 </ItemsControl>
-                                                <Border Grid.RowSpan="2" Width="8" Height="38" HorizontalAlignment="Left" VerticalAlignment="Center"
-                                                        Background="{DynamicResource SubtleFillColorSecondaryBrush}" Tag="left" Cursor="SizeWestEast"
+                                                <Border Grid.RowSpan="2" Width="8" HorizontalAlignment="Left" VerticalAlignment="Stretch"
+                                                        Background="Transparent" Tag="left" Cursor="SizeWestEast"
                                                         PointerPressed="OnResizePressed" PointerMoved="OnResizeMoved" PointerReleased="OnResizeReleased" />
-                                                <Border Grid.RowSpan="2" Width="8" Height="38" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                        Background="{DynamicResource SubtleFillColorSecondaryBrush}" Tag="right" Cursor="SizeWestEast"
+                                                <Border Grid.RowSpan="2" Width="8" HorizontalAlignment="Right" VerticalAlignment="Stretch"
+                                                        Background="Transparent" Tag="right" Cursor="SizeWestEast"
                                                         PointerPressed="OnResizePressed" PointerMoved="OnResizeMoved" PointerReleased="OnResizeReleased" />
-                                                <Border Grid.RowSpan="2" Width="38" Height="8" HorizontalAlignment="Center" VerticalAlignment="Top"
-                                                        Background="{DynamicResource SubtleFillColorSecondaryBrush}" Tag="top" Cursor="SizeNorthSouth"
+                                                <Border Grid.RowSpan="2" Height="8" HorizontalAlignment="Stretch" VerticalAlignment="Top"
+                                                        Background="Transparent" Tag="top" Cursor="SizeNorthSouth"
                                                         PointerPressed="OnResizePressed" PointerMoved="OnResizeMoved" PointerReleased="OnResizeReleased" />
-                                                <Border Grid.RowSpan="2" Width="38" Height="8" HorizontalAlignment="Center" VerticalAlignment="Bottom"
-                                                        Background="{DynamicResource SubtleFillColorSecondaryBrush}" Tag="bottom" Cursor="SizeNorthSouth"
+                                                <Border Grid.RowSpan="2" Height="8" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
+                                                        Background="Transparent" Tag="bottom" Cursor="SizeNorthSouth"
                                                         PointerPressed="OnResizePressed" PointerMoved="OnResizeMoved" PointerReleased="OnResizeReleased" />
-                                                <Border Grid.RowSpan="2" Width="12" Height="12" HorizontalAlignment="Left" VerticalAlignment="Top"
-                                                        Background="{DynamicResource SubtleFillColorSecondaryBrush}" Tag="top-left" Cursor="TopLeftCorner"
+                                                <Border Grid.RowSpan="2" Width="14" Height="14" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                                        Background="Transparent" Tag="top-left" Cursor="TopLeftCorner"
                                                         PointerPressed="OnResizePressed" PointerMoved="OnResizeMoved" PointerReleased="OnResizeReleased" />
-                                                <Border Grid.RowSpan="2" Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Top"
-                                                        Background="{DynamicResource SubtleFillColorSecondaryBrush}" Tag="top-right" Cursor="TopRightCorner"
+                                                <Border Grid.RowSpan="2" Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                                        Background="Transparent" Tag="top-right" Cursor="TopRightCorner"
                                                         PointerPressed="OnResizePressed" PointerMoved="OnResizeMoved" PointerReleased="OnResizeReleased" />
-                                                <Border Grid.RowSpan="2" Width="12" Height="12" HorizontalAlignment="Left" VerticalAlignment="Bottom"
-                                                        Background="{DynamicResource SubtleFillColorSecondaryBrush}" Tag="bottom-left" Cursor="BottomLeftCorner"
+                                                <Border Grid.RowSpan="2" Width="14" Height="14" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                                                        Background="Transparent" Tag="bottom-left" Cursor="BottomLeftCorner"
                                                         PointerPressed="OnResizePressed" PointerMoved="OnResizeMoved" PointerReleased="OnResizeReleased" />
-                                                <Border Grid.RowSpan="2" Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                                                        Background="{DynamicResource SubtleFillColorSecondaryBrush}" CornerRadius="0,0,4,0" Tag="bottom-right" Cursor="BottomRightCorner"
+                                                <Border Grid.RowSpan="2" Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                                        Background="Transparent" CornerRadius="0,0,4,0" Tag="bottom-right" Cursor="BottomRightCorner"
                                                         PointerPressed="OnResizePressed" PointerMoved="OnResizeMoved" PointerReleased="OnResizeReleased" />
                                             </Grid>
                                         </Border>
