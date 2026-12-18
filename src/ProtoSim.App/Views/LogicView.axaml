@@ -340,7 +340,7 @@
                                                     </ItemsControl.ItemTemplate>
                                                 </ItemsControl>
                                                 <Border Grid.Row="1" Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                                                        Background="{DynamicResource SubtleFillColorSecondaryBrush}" CornerRadius="0,0,4,0" Cursor="SizeNorthwestSoutheast"
+                                                        Background="{DynamicResource SubtleFillColorSecondaryBrush}" CornerRadius="0,0,4,0" Cursor="BottomRightCorner"
                                                         PointerPressed="OnResizePressed" PointerMoved="OnResizeMoved" PointerReleased="OnResizeReleased" />
                                             </Grid>
                                         </Border>
