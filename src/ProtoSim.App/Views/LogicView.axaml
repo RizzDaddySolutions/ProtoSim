@@ -40,7 +40,7 @@
         </Style>
         <Style Selector="Ellipse.port.on"><Setter Property="Fill" Value="{DynamicResource WireOnBrush}" /><Setter Property="Stroke" Value="{DynamicResource WireOnBrush}" /></Style>
         <Style Selector="Ellipse.port:pointerover"><Setter Property="Stroke" Value="{DynamicResource SelectBrush}" /></Style>
-        <Style Selector="TextBlock.portValue"><Setter Property="FontFamily" Value="{DynamicResource MonoFont}" /><Setter Property="FontSize" Value="10.5" /><Setter Property="Foreground" Value="{DynamicResource LogicBlockForeground}" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+        <Style Selector="TextBlock.portValue"><Setter Property="FontFamily" Value="{DynamicResource MonoFont}" /><Setter Property="FontSize" Value="10.5" /><Setter Property="Foreground" Value="{DynamicResource WireOnBrush}" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
         <Style Selector="TextBlock.portName"><Setter Property="FontSize" Value="11.5" /><Setter Property="Foreground" Value="{DynamicResource LogicBlockForeground}" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
         <Style Selector="Path.wire"><Setter Property="Stroke" Value="{DynamicResource WireBrush}" /><Setter Property="StrokeThickness" Value="2" /></Style>
         <Style Selector="Path.wire.active"><Setter Property="Stroke" Value="{DynamicResource WireOnBrush}" /><Setter Property="StrokeThickness" Value="3" /></Style>
@@ -339,8 +339,29 @@
                                                         </DataTemplate>
                                                     </ItemsControl.ItemTemplate>
                                                 </ItemsControl>
-                                                <Border Grid.Row="1" Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                                                        Background="{DynamicResource SubtleFillColorSecondaryBrush}" CornerRadius="0,0,4,0" Cursor="BottomRightCorner"
+                                                <Border Grid.RowSpan="2" Width="8" Height="38" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                                        Background="{DynamicResource SubtleFillColorSecondaryBrush}" Tag="left" Cursor="SizeWestEast"
+                                                        PointerPressed="OnResizePressed" PointerMoved="OnResizeMoved" PointerReleased="OnResizeReleased" />
+                                                <Border Grid.RowSpan="2" Width="8" Height="38" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                        Background="{DynamicResource SubtleFillColorSecondaryBrush}" Tag="right" Cursor="SizeWestEast"
+                                                        PointerPressed="OnResizePressed" PointerMoved="OnResizeMoved" PointerReleased="OnResizeReleased" />
+                                                <Border Grid.RowSpan="2" Width="38" Height="8" HorizontalAlignment="Center" VerticalAlignment="Top"
+                                                        Background="{DynamicResource SubtleFillColorSecondaryBrush}" Tag="top" Cursor="SizeNorthSouth"
+                                                        PointerPressed="OnResizePressed" PointerMoved="OnResizeMoved" PointerReleased="OnResizeReleased" />
+                                                <Border Grid.RowSpan="2" Width="38" Height="8" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                                                        Background="{DynamicResource SubtleFillColorSecondaryBrush}" Tag="bottom" Cursor="SizeNorthSouth"
+                                                        PointerPressed="OnResizePressed" PointerMoved="OnResizeMoved" PointerReleased="OnResizeReleased" />
+                                                <Border Grid.RowSpan="2" Width="12" Height="12" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                                        Background="{DynamicResource SubtleFillColorSecondaryBrush}" Tag="top-left" Cursor="TopLeftCorner"
+                                                        PointerPressed="OnResizePressed" PointerMoved="OnResizeMoved" PointerReleased="OnResizeReleased" />
+                                                <Border Grid.RowSpan="2" Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                                        Background="{DynamicResource SubtleFillColorSecondaryBrush}" Tag="top-right" Cursor="TopRightCorner"
+                                                        PointerPressed="OnResizePressed" PointerMoved="OnResizeMoved" PointerReleased="OnResizeReleased" />
+                                                <Border Grid.RowSpan="2" Width="12" Height="12" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                                                        Background="{DynamicResource SubtleFillColorSecondaryBrush}" Tag="bottom-left" Cursor="BottomLeftCorner"
+                                                        PointerPressed="OnResizePressed" PointerMoved="OnResizeMoved" PointerReleased="OnResizeReleased" />
+                                                <Border Grid.RowSpan="2" Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                                        Background="{DynamicResource SubtleFillColorSecondaryBrush}" CornerRadius="0,0,4,0" Tag="bottom-right" Cursor="BottomRightCorner"
                                                         PointerPressed="OnResizePressed" PointerMoved="OnResizeMoved" PointerReleased="OnResizeReleased" />
                                             </Grid>
                                         </Border>

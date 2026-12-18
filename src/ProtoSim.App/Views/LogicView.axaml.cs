@@ -33,8 +33,11 @@ public partial class LogicView : UserControl
     private Vector _dragOffset;
     private BlockViewModel? _resizeBlock;
     private Point _resizeStart;
+    private double _resizeX;
+    private double _resizeY;
     private double _resizeWidth;
     private double _resizeHeight;
+    private string _resizeEdges = string.Empty;
     private PortViewModel? _wireFrom;
     private double _zoom = 1;
 
@@ -348,9 +351,12 @@ public partial class LogicView : UserControl
 
     private void OnResizePressed(object? sender, PointerPressedEventArgs e)
     {
-        if (sender is not Control { DataContext: BlockViewModel block } handle || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        if (sender is not Control { DataContext: BlockViewModel block, Tag: string edges } handle || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         _resizeBlock = block;
+        _resizeEdges = edges;
         _resizeStart = e.GetPosition(Surface);
+        _resizeX = block.X;
+        _resizeY = block.Y;
         _resizeWidth = block.BlockWidth;
         _resizeHeight = block.Height;
         e.Pointer.Capture(handle);
@@ -361,7 +367,21 @@ public partial class LogicView : UserControl
     {
         if (_resizeBlock == null) return;
         var delta = e.GetPosition(Surface) - _resizeStart;
-        _resizeBlock.Resize(_resizeWidth + delta.X, _resizeHeight + delta.Y);
+        bool left = _resizeEdges.Contains("left", StringComparison.Ordinal);
+        bool right = _resizeEdges.Contains("right", StringComparison.Ordinal);
+        bool top = _resizeEdges.Contains("top", StringComparison.Ordinal);
+        bool bottom = _resizeEdges.Contains("bottom", StringComparison.Ordinal);
+        double rightEdge = _resizeX + _resizeWidth;
+        double bottomEdge = _resizeY + _resizeHeight;
+        double width = right ? _resizeWidth + delta.X
+            : left ? rightEdge - Math.Max(0, _resizeX + delta.X) : _resizeWidth;
+        double height = bottom ? _resizeHeight + delta.Y
+            : top ? bottomEdge - Math.Max(0, _resizeY + delta.Y) : _resizeHeight;
+        width = Math.Clamp(width, BlockViewModel.Width, left ? Math.Min(800, rightEdge) : 800);
+        height = Math.Max(_resizeBlock.MinimumHeight, height);
+        _resizeBlock.Resize(width, height);
+        if (left) _resizeBlock.X = rightEdge - width;
+        if (top) _resizeBlock.Y = bottomEdge - height;
         e.Handled = true;
     }
 
