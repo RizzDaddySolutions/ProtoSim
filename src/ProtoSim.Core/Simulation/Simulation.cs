@@ -120,6 +120,27 @@ public sealed class SimTag : ObservableObject
     public string Description { get => _description; set => SetProperty(ref _description, value); }
     public SimulationSettings Simulation { get => _simulation; set => SetProperty(ref _simulation, value ?? new()); }
 
+    private string? _clientId;
+    private string? _clientTagId;
+    private bool _sourceWritable;
+    private string? _sourceError;
+    public string? ClientId { get => _clientId; set { if (SetProperty(ref _clientId, value)) { SourceWritable = false; SourceError = null; UpdateWriteAccess(); } } }
+    public string? ClientTagId { get => _clientTagId; set { if (SetProperty(ref _clientTagId, value)) { SourceWritable = false; SourceError = null; UpdateWriteAccess(); } } }
+    [JsonIgnore]
+    public bool IsClientBound => !string.IsNullOrEmpty(ClientId);
+    [JsonIgnore]
+    public bool SourceWritable { get => _sourceWritable; set { if (SetProperty(ref _sourceWritable, value)) UpdateWriteAccess(); } }
+    [JsonIgnore]
+    public string? SourceError { get => _sourceError; set => SetProperty(ref _sourceError, value); }
+    [JsonIgnore]
+    public bool CanEditValue => !IsClientBound || (SourceWritable && SourceError == null);
+    private void UpdateWriteAccess()
+    {
+        if (_binding is { } binding) binding.RemoteWritable = _writable && (!IsClientBound || SourceWritable);
+        OnPropertyChanged(nameof(IsClientBound));
+        OnPropertyChanged(nameof(CanEditValue));
+    }
+
     /// <summary>Whether external clients may write this tag (where the protocol supports writes at all). Off by default.</summary>
     public bool Writable
     {
@@ -130,14 +151,10 @@ public sealed class SimTag : ObservableObject
             if (value)
             {
                 _simulation.Kind = SimulationKind.None;
-                if (_binding is { } b) b.RemoteWritable = true;
-            }
-            else if (changed && _binding is { } b)
-            {
-                b.RemoteWritable = false;
-            }
-        }
-    }
+                        }
+                        if (changed || value) UpdateWriteAccess();
+                    }
+                }
 
     /// <summary>Current binding to the device memory; null when the address is invalid.</summary>
     public ITagBinding? Binding
@@ -146,7 +163,7 @@ public sealed class SimTag : ObservableObject
         set
         {
             _binding = value;
-            if (value != null) value.RemoteWritable = _writable;
+            UpdateWriteAccess();
             OnPropertyChanged();
         }
     }
@@ -286,7 +303,7 @@ public sealed class SimulationEngine : IDisposable
     {
         var sim = tag.Simulation;
         var binding = tag.Binding;
-        if (!sim.IsActive || binding == null || tag.IsReplaying) return;
+        if (!sim.IsActive || binding == null || tag.IsReplaying || tag.IsClientBound) return;
 
         double interval = Math.Max(sim.IntervalMs, 10) / 1000.0;
         if (t - tag.LastSimTime < interval) return;

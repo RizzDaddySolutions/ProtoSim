@@ -152,6 +152,16 @@ public partial class DeviceView : UserControl
         device.RemoveAllTags();
     }
 
+    private void OnTagValueGotFocus(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: TagViewModel row }) row.IsEditing = true;
+    }
+
+    private void OnTagValueLostFocus(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: TagViewModel row }) row.IsEditing = false;
+    }
+
     // Live values refresh several times a second; pause refreshing the row being edited
     // so the user's typing isn't overwritten.
     private void OnPreparingCellForEdit(object? sender, DataGridPreparingCellForEditEventArgs e)

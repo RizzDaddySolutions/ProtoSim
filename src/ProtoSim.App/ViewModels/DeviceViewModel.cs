@@ -802,7 +802,10 @@ public sealed class DeviceViewModel : ObservableObject
         foreach (var t in Tags) byName.TryAdd(t.Tag.Name, t);
         foreach (var ts in s.Tags)
         {
-            if (ts.Value == null || !byName.TryGetValue(ts.Name, out var tvm) || tvm.IsEditing || tvm.Tag.Binding is not { } b) continue;
+            if (!byName.TryGetValue(ts.Name, out var tvm)) continue;
+            tvm.Tag.SourceWritable = ts.SourceWritable;
+            tvm.Tag.SourceError = ts.SourceError;
+            if (ts.Value == null || tvm.IsEditing || tvm.Tag.Binding is not { } b) continue;
             try
             {
                 if (ValueConverter.Format(b.Read()) != ts.Value) b.Write(ts.Value);
@@ -890,6 +893,8 @@ public sealed class DeviceViewModel : ObservableObject
             Description = src.Description,
             Simulation = src.Simulation.Clone(),
             Writable = src.Writable,
+            ClientId = src.ClientId,
+            ClientTagId = src.ClientTagId,
         });
     }
 

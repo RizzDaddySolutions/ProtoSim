@@ -10,7 +10,7 @@ using ProtoSim.Core.Protocols;
 namespace ProtoSim.Protocols.OpcUa;
 
 /// <summary>OPC UA client session: browse, read, write and subscribe.</summary>
-public sealed class OpcUaClient(OpcUaClientSettings settings, ClientContext context) : IProtocolClient
+public sealed class OpcUaClient(OpcUaClientSettings settings, ClientContext context) : IProtocolClient, IProtocolTagBrowser, IProtocolTagAccess
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly ConcurrentDictionary<string, (DataValue Value, long Updates)> _subscriptionValues = new();
@@ -338,6 +338,125 @@ public sealed class OpcUaClient(OpcUaClientSettings settings, ClientContext cont
             if (reference.NodeClass == NodeClass.Object)
                 await BrowseRecursiveAsync(session, id, childPath, depth + 1, maxDepth, found, ct);
         }
+    }
+
+    /// <summary>Browse the Objects hierarchy and read scalar type and access attributes.</summary>
+    public Task<IReadOnlyList<BrowsedTag>> BrowseTagsAsync(CancellationToken cancellationToken = default) =>
+        Task.Run(() => BrowseTagsCoreAsync(cancellationToken), cancellationToken);
+
+    private async Task<IReadOnlyList<BrowsedTag>> BrowseTagsCoreAsync(CancellationToken ct)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            var session = await EnsureSessionAsync(ct);
+            var pending = new Queue<(NodeId Id, string Path)>();
+            var seen = new HashSet<NodeId> { ObjectIds.ObjectsFolder };
+            var variables = new List<(NodeId Id, string Path)>();
+            pending.Enqueue((ObjectIds.ObjectsFolder, ""));
+            while (pending.Count > 0)
+            {
+                var (node, path) = pending.Dequeue();
+                var description = new BrowseDescription
+                {
+                    NodeId = node, BrowseDirection = BrowseDirection.Forward,
+                    ReferenceTypeId = ReferenceTypeIds.HierarchicalReferences, IncludeSubtypes = true,
+                    NodeClassMask = (uint)(NodeClass.Object | NodeClass.Variable), ResultMask = (uint)BrowseResultMask.All,
+                };
+                var response = await session.BrowseAsync(null, null, 0, [description], ct);
+                if (response.Results.Count != 1) throw new InvalidOperationException($"Invalid browse response for {node}.");
+                var result = response.Results[0];
+                while (true)
+                {
+                    if (!StatusCode.IsGood(result.StatusCode)) throw new ServiceResultException(result.StatusCode.Code, $"Browse {node} failed: {result.StatusCode}");
+                    foreach (var reference in result.References)
+                    {
+                        var id = ExpandedNodeId.ToNodeId(reference.NodeId, session.NamespaceUris);
+                        if (id.IsNull) throw new InvalidOperationException($"Cannot resolve OPC UA reference {reference.NodeId} under {node}.");
+                        if (!seen.Add(id)) continue;
+                        if (seen.Count > 50000) throw new InvalidOperationException("OPC UA browse exceeded 50000 nodes.");
+                        string name = reference.DisplayName.Text ?? id.ToString();
+                        string child = path.Length == 0 ? name : path + "/" + name;
+                        if (reference.NodeClass == NodeClass.Variable) variables.Add((id, child));
+                        pending.Enqueue((id, child));
+                    }
+                    var continuation = result.ContinuationPoint;
+                    if (continuation is not { Length: > 0 }) break;
+                    var next = await session.BrowseNextAsync(null, false, [continuation], ct);
+                    if (next.Results.Count != 1) throw new InvalidOperationException($"Invalid BrowseNext response for {node}.");
+                    result = next.Results[0];
+                }
+            }
+            var tags = new List<BrowsedTag>();
+            foreach (var chunk in variables.Chunk(128))
+            {
+                var reads = chunk.SelectMany(v => new[]
+                {
+                    new ReadValueId { NodeId = v.Id, AttributeId = Attributes.DataType },
+                    new ReadValueId { NodeId = v.Id, AttributeId = Attributes.ValueRank },
+                    new ReadValueId { NodeId = v.Id, AttributeId = Attributes.AccessLevel },
+                    new ReadValueId { NodeId = v.Id, AttributeId = Attributes.UserAccessLevel },
+                }).ToArray();
+                var values = await ReadAttributesAsync(session, reads, ct);
+                for (int i = 0; i < chunk.Length; i++)
+                {
+                    var v = chunk[i];
+                    for (int j = 0; j < 4; j++) RequireGood(values[i * 4 + j], v.Id, reads[i * 4 + j].AttributeId);
+                    if (values[i * 4].WrappedValue.AsBoxedObject() is not NodeId dataType ||
+                        values[i * 4 + 1].WrappedValue.AsBoxedObject() is not int rank)
+                        throw new InvalidOperationException($"Invalid type metadata for {v.Id}.");
+                    if (rank != ValueRanks.Scalar || dataType.NamespaceIndex != 0 || dataType.IdType != IdType.Numeric) continue;
+                    if (!dataType.TryGetValue(out uint typeId)) throw new InvalidOperationException($"Invalid data type for {v.Id}.");
+                    var type = TagType((BuiltInType)typeId);
+                    if (type == null) continue;
+                    bool writable = AccessWritable(values[i * 4 + 2], values[i * 4 + 3], v.Id);
+                    tags.Add(new BrowsedTag(v.Path, v.Id.ToString(), type.Value, writable));
+                }
+            }
+            return tags;
+        }
+        finally { _gate.Release(); }
+    }
+
+    public Task<bool> IsTagWritableAsync(LinkPoint point, CancellationToken cancellationToken = default) =>
+        Task.Run(() => IsTagWritableCoreAsync(point, cancellationToken), cancellationToken);
+
+    private async Task<bool> IsTagWritableCoreAsync(LinkPoint point, CancellationToken ct)
+    {
+        var id = ParseNodeIds(OpcUaPlugin.LinkNodeId(point.Address), true)[0];
+        await _gate.WaitAsync(ct);
+        try
+        {
+            var session = await EnsureSessionAsync(ct);
+            var reads = new[] { new ReadValueId { NodeId = id, AttributeId = Attributes.AccessLevel },
+                new ReadValueId { NodeId = id, AttributeId = Attributes.UserAccessLevel } };
+            var values = await ReadAttributesAsync(session, reads, ct);
+            return AccessWritable(values[0], values[1], id);
+        }
+        finally { _gate.Release(); }
+    }
+
+    private static async Task<DataValue[]> ReadAttributesAsync(Session session, ReadValueId[] reads, CancellationToken ct)
+    {
+        var response = await session.ReadAsync(null, 0, TimestampsToReturn.Neither, reads, ct);
+        var values = response.Results.ToArray() ?? throw new InvalidOperationException("Read response did not contain results.");
+        ClientBase.ValidateResponse<ReadValueId, DataValue>((IReadOnlyList<DataValue>)values, (IReadOnlyList<ReadValueId>)reads);
+        return values;
+    }
+
+    private static void RequireGood(DataValue value, NodeId id, uint attribute)
+    {
+        if (!StatusCode.IsGood(value.StatusCode))
+            throw new ServiceResultException(value.StatusCode.Code, $"Read attribute {attribute} of {id} failed: {value.StatusCode}");
+    }
+
+    private static bool AccessWritable(DataValue access, DataValue userAccess, NodeId id)
+    {
+        RequireGood(access, id, Attributes.AccessLevel);
+        RequireGood(userAccess, id, Attributes.UserAccessLevel);
+        if (access.WrappedValue.AsBoxedObject() is not byte a || userAccess.WrappedValue.AsBoxedObject() is not byte u)
+            throw new InvalidOperationException($"Invalid access metadata for {id}.");
+        return (a & u & AccessLevels.CurrentWrite) != 0;
     }
 
     private async Task<IReadOnlyList<ClientResultRow>> SubscribeAsync(Session session, OpcUaClientRequest r, CancellationToken ct)

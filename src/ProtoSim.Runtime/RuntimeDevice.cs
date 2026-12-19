@@ -150,7 +150,7 @@ public sealed class RuntimeDevice : IAsyncDisposable
         foreach (var (tag, value) in values)
         {
             Bind(tag);
-            if (value != null && !tag.Simulation.IsActive) TryWrite(tag, value, out _);
+            if (value != null && !tag.Simulation.IsActive) RestoreValue(tag, value);
         }
     }
 
@@ -210,12 +210,14 @@ public sealed class RuntimeDevice : IAsyncDisposable
             if (existing.Remove(td.Name, out var tag))
             {
                 UpdateTag(tag, td.Name, td.Address, td.DataType, td.WordOrder, td.Description, td.Writable, td.Simulation.Clone());
+                tag.ClientId = td.ClientId;
+                tag.ClientTagId = td.ClientTagId;
                 keep.Add(tag);
             }
             else
             {
                 var added = AddTag(td.ToTag());
-                if (td.Value != null && !added.Simulation.IsActive) TryWrite(added, td.Value, out _);
+                if (td.Value != null && !added.Simulation.IsActive) RestoreValue(added, td.Value);
                 keep.Add(added);
             }
         }
@@ -252,9 +254,20 @@ public sealed class RuntimeDevice : IAsyncDisposable
         catch (Exception) { return null; }
     }
 
+    internal static void RestoreValue(SimTag tag, string value)
+    {
+        try { tag.Binding?.Write(value); }
+        catch (Exception ex) when (ex is FormatException or InvalidCastException or OverflowException or InvalidOperationException) { }
+    }
+
     public static bool TryWrite(SimTag tag, string value, out string? error)
     {
         error = null;
+        if (!tag.CanEditValue)
+        {
+            error = tag.SourceError ?? "The source tag is read-only or unavailable.";
+            return false;
+        }
         if (tag.Binding is not { } b)
         {
             error = "The tag's address is invalid.";

@@ -8,6 +8,7 @@ namespace ProtoSim.App.ViewModels;
 public static class EnumLists
 {
     public static TagDataType[] DataTypes { get; } = Enum.GetValues<TagDataType>();
+    public static WordOrder[] WordOrders { get; } = Enum.GetValues<WordOrder>();
     public static SimulationKind[] SimulationKinds { get; } = Enum.GetValues<SimulationKind>();
 }
 
@@ -31,10 +32,33 @@ public sealed class TagViewModel : ObservableObject, IEditableRow
     private SimulationSettings _simulation;
 
     // Which simulation parameters apply to this row's simulation kind (others are greyed out).
-    public bool UsesRange => SimulationSettings.UsesRange(Tag.Simulation.Kind);
-    public bool UsesPeriod => SimulationSettings.UsesPeriod(Tag.Simulation.Kind);
-    public bool UsesStep => SimulationSettings.UsesStep(Tag.Simulation.Kind);
-    public bool UsesInterval => SimulationSettings.UsesInterval(Tag.Simulation.Kind);
+    public bool UsesRange => !Tag.IsClientBound && SimulationSettings.UsesRange(Tag.Simulation.Kind);
+    public bool UsesPeriod => !Tag.IsClientBound && SimulationSettings.UsesPeriod(Tag.Simulation.Kind);
+    public bool UsesStep => !Tag.IsClientBound && SimulationSettings.UsesStep(Tag.Simulation.Kind);
+    public bool UsesInterval => !Tag.IsClientBound && SimulationSettings.UsesInterval(Tag.Simulation.Kind);
+    public bool CanConfigureSimulation => !Tag.IsClientBound && !Tag.Writable;
+    public bool CanEditValue => Tag.CanEditValue;
+    private IReadOnlyList<ClientSourceOption> _sourceOptions = [];
+    public IReadOnlyList<ClientSourceOption> SourceOptions => _sourceOptions;
+    public ClientSourceOption? SelectedSource
+    {
+        get => _sourceOptions.FirstOrDefault(s => s.ClientId == Tag.ClientId && s.TagId == Tag.ClientTagId);
+        set
+        {
+            if (value == null) return;
+            Tag.ClientId = value.ClientId;
+            Tag.ClientTagId = value.TagId;
+            Error = null;
+            OnPropertyChanged();
+        }
+    }
+    public void SetSourceOptions(IReadOnlyList<ClientSourceOption> options)
+    {
+        if (ReferenceEquals(_sourceOptions, options)) return;
+        _sourceOptions = options;
+        OnPropertyChanged(nameof(SourceOptions));
+        OnPropertyChanged(nameof(SelectedSource));
+    }
 
     private void OnSimulationChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -58,8 +82,8 @@ public sealed class TagViewModel : ObservableObject, IEditableRow
     /// <summary>Set while connected to a server: a value typed into the grid is also written there.</summary>
     public Action<string>? RemoteWrite { get; set; }
 
-    public string? Error { get => _error; private set { if (SetProperty(ref _error, value)) OnPropertyChanged(nameof(HasError)); } }
-    public bool HasError => _error != null;
+    public string? Error { get => _error ?? Tag.SourceError; private set { if (SetProperty(ref _error, value)) OnPropertyChanged(nameof(HasError)); } }
+    public bool HasError => Error != null;
     public static string[] BooleanValues { get; } = ["false", "true"];
     public bool IsBoolean => Tag.DataType == TagDataType.Bool;
 
@@ -72,22 +96,27 @@ public sealed class TagViewModel : ObservableObject, IEditableRow
     public string ValueText
     {
         get => _valueText;
-        set
+        set => WriteValue(value, userEdit: true);
+    }
+
+    public void RestoreValue(string value) => WriteValue(value, userEdit: false);
+
+    private void WriteValue(string value, bool userEdit)
+    {
+        var binding = Tag.Binding;
+        if (binding == null) return;
+        if (userEdit && !CanEditValue) { Error = Tag.SourceError ?? "The remote source tag is read-only."; return; }
+        try
         {
-            var binding = Tag.Binding;
-            if (binding == null) return;
-            try
-            {
-                binding.Write(value);
-                Error = null;
-                RemoteWrite?.Invoke(value);
-            }
-            catch (Exception ex) when (ex is FormatException or InvalidCastException or OverflowException)
-            {
-                Error = ex.Message;
-            }
-            Refresh();
+            binding.Write(value);
+            Error = null;
+            if (userEdit) RemoteWrite?.Invoke(value);
         }
+        catch (Exception ex) when (ex is FormatException or InvalidCastException or OverflowException)
+        {
+            Error = ex.Message;
+        }
+        Refresh();
     }
 
     private void OnTagChanged(object? sender, PropertyChangedEventArgs e)
@@ -95,6 +124,15 @@ public sealed class TagViewModel : ObservableObject, IEditableRow
         if (e.PropertyName is nameof(SimTag.Address) or nameof(SimTag.DataType) or nameof(SimTag.WordOrder))
             Rebind();
         if (e.PropertyName == nameof(SimTag.DataType)) OnPropertyChanged(nameof(IsBoolean));
+        if (e.PropertyName is nameof(SimTag.ClientId) or nameof(SimTag.ClientTagId) or nameof(SimTag.SourceWritable) or nameof(SimTag.SourceError) or nameof(SimTag.Writable))
+        {
+            OnPropertyChanged(nameof(CanEditValue));
+            OnPropertyChanged(nameof(CanConfigureSimulation));
+            OnPropertyChanged(nameof(Error));
+            OnPropertyChanged(nameof(HasError));
+            OnPropertyChanged(nameof(SelectedSource));
+            RaiseSimulationShape();
+        }
         if (e.PropertyName == nameof(SimTag.Simulation) && !ReferenceEquals(_simulation, Tag.Simulation))
         {
             _simulation.PropertyChanged -= OnSimulationChanged;
@@ -103,7 +141,7 @@ public sealed class TagViewModel : ObservableObject, IEditableRow
             RaiseSimulationShape();
         }
         if (e.PropertyName is nameof(SimTag.Name) or nameof(SimTag.Address) or nameof(SimTag.Description)
-            or nameof(SimTag.Writable) or nameof(SimTag.Simulation) or null)
+            or nameof(SimTag.Writable) or nameof(SimTag.Simulation) or nameof(SimTag.ClientId) or nameof(SimTag.ClientTagId) or null)
             GridMetadataChanged?.Invoke(this, EventArgs.Empty);
     }
 

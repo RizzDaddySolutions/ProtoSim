@@ -97,6 +97,20 @@ public sealed class AgentTests : IAsyncLifetime
     private static long Attr(XElement e, string name) => long.Parse((string)e.Attribute(name)!);
 
     [Fact]
+    public async Task ClientBrowse_UsesProbeAndReadOnlyTypes()
+    {
+        await using var client = new MtcClient(new MtcClientSettings { AgentUrl = $"http://127.0.0.1:{_agent.LocalEndPoint!.Port}", Device = "Mill" }, new ClientContext(new TrafficLog()));
+        var tags = await client.BrowseTagsAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(TagDataType.Float64, Assert.Single(tags, t => t.Address == "Xact").DataType);
+        Assert.Equal(TagDataType.String, Assert.Single(tags, t => t.Address == "execution").DataType);
+        Assert.All(tags, t => Assert.False(t.Writable));
+        Assert.False(await client.IsTagWritableAsync(new LinkPoint("Xact", TagDataType.Float64), TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => client.IsTagWritableAsync(new LinkPoint("not-present", TagDataType.String), TestContext.Current.CancellationToken));
+        await using var missing = new MtcClient(new MtcClientSettings { AgentUrl = $"http://127.0.0.1:{_agent.LocalEndPoint!.Port}", Device = "missing" }, new ClientContext(new TrafficLog()));
+        await Assert.ThrowsAsync<HttpRequestException>(() => missing.BrowseTagsAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task ProbeDescribesComponentsAndDataItems()
     {
         var (status, root) = await GetAsync("probe");

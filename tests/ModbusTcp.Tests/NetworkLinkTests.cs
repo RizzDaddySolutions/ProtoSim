@@ -54,6 +54,20 @@ public sealed class NetworkLinkTests : IAsyncLifetime
         _link.AddPoint(new LinkPointDocument { Source = source, DataType = type, Target = "PLC/" + target, Direction = direction });
 
     [Fact]
+    public void ReadOnlyAreasAndInvalidRowsAreNotWritableOrValues()
+    {
+        Assert.False(LinkPoints.CanWrite(_plugin, new LinkPoint("IR:1", TagDataType.UInt16)));
+        Assert.False(LinkPoints.CanWrite(_plugin, new LinkPoint("DI:1", TagDataType.Bool)));
+        var bit = Assert.Single(_plugin.CreateLinkReads([new LinkPoint("HR:2.3", TagDataType.Bool)]));
+        var boolean = Assert.Single(_plugin.CreateLinkReads([new LinkPoint("HR:3", TagDataType.Bool)]));
+        var missing = new ClientResultRow("x", "missing", "");
+        Assert.Null(bit.Value!(0, missing));
+        Assert.Null(boolean.Value!(0, missing));
+        Assert.Equal(true, bit.Value!(0, missing with { Typed = (ushort)8 }));
+        Assert.Equal(false, boolean.Value!(0, missing with { Typed = (ushort)0 }));
+    }
+
+    [Fact]
     public void ContiguousPoints_AreReadWithOneRequest()
     {
         var reads = _plugin.CreateLinkReads([

@@ -1,10 +1,23 @@
 using System.Xml.Linq;
 using ProtoSim.Protocols.MTConnect;
+using ProtoSim.Core.Data;
 
 namespace ProtoSim.MTConnect.Tests;
 
 public sealed class MtcClientTests
 {
+    [Fact]
+    public void ProbeTags_RejectsMalformedAndSkipsNonScalarRepresentations()
+    {
+        var root = XElement.Parse("<MTConnectDevices><DataItem id='s' category='SAMPLE'/><DataItem id='e' category='EVENT'/><DataItem id='c' category='CONDITION'/><DataItem id='table' category='EVENT' representation='DATA_SET'/></MTConnectDevices>");
+        var tags = MtcClient.ProbeTags(root);
+        Assert.Equal(3, tags.Count);
+        Assert.Equal(TagDataType.Float64, tags[0].DataType);
+        Assert.Equal(TagDataType.String, tags[1].DataType);
+        Assert.Equal(TagDataType.String, tags[2].DataType);
+        Assert.Throws<InvalidOperationException>(() => MtcClient.ProbeTags(XElement.Parse("<MTConnectDevices><DataItem category='EVENT'/></MTConnectDevices>")));
+    }
+
     [Fact]
     public void Current_ParsesObservations()
     {

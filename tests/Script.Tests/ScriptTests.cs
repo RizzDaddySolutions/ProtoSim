@@ -169,6 +169,26 @@ public sealed class TransportTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ScriptLinkReads_UseOneExplicitCommandPerPoint()
+    {
+        var settings = Settings(ScriptTransport.Tcp);
+        settings.Rules = "READ? => {Weight:F1}";
+        await using var server = new ScriptTcpServer(settings, _model, Context());
+        await server.StartAsync(Ct);
+        var plugin = new ScriptPlugin();
+        Assert.True(plugin.SupportsLinks);
+        Assert.False(plugin.SupportsLinkWrites);
+        Assert.Throws<NotSupportedException>(() => plugin.LinkSourceAddress(settings, "Weight"));
+        Assert.Throws<FormatException>(() => plugin.CreateLinkReads([new LinkPoint("READ?\nBAD", TagDataType.Float32)]));
+        var read = Assert.Single(plugin.CreateLinkReads([new LinkPoint("READ?", TagDataType.Float32)]));
+        await using var client = new ScriptClient(new ScriptClientSettings { Host = "127.0.0.1", Port = server.LocalEndPoint!.Port }, new ClientContext(new TrafficLog()));
+        var result = await client.ExecuteAsync(read.Request, Ct);
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(12.5, read.Value!(0, Assert.Single(result.Rows)));
+        Assert.Null(read.Value!(0, new ClientResultRow("READ?", "no reply", "")));
+    }
+
+    [Fact]
     public async Task TcpAnswersSendsGreetingAndPeriodicOutput()
     {
         var settings = Settings(ScriptTransport.Tcp);

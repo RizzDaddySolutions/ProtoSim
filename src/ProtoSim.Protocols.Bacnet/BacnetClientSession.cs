@@ -72,7 +72,7 @@ public sealed class BacnetClientRequest
 }
 
 /// <summary>BACnet/IP client: discovery, object lists, ReadProperty and WriteProperty.</summary>
-public sealed class BacnetClientSession(BacnetClientSettings settings, ClientContext context) : IProtocolClient
+public sealed class BacnetClientSession(BacnetClientSettings settings, ClientContext context) : IProtocolClient, IProtocolTagBrowser
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly ConcurrentDictionary<uint, (string Address, ushort Vendor)> _devices = new();
@@ -217,6 +217,40 @@ public sealed class BacnetClientSession(BacnetClientSettings settings, ClientCon
         {
             _gate.Release();
         }
+    }
+
+    /// <summary>Reads the device object list and supported present-value metadata.</summary>
+    public async Task<IReadOnlyList<BrowsedTag>> BrowseTagsAsync(CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            var client = Open();
+            var target = _target!;
+            var device = new BacnetObjectId(BacnetObjectTypes.OBJECT_DEVICE, (uint)settings.DeviceInstance);
+            var objects = await client.ReadPropertyAsync(target, device, BacnetPropertyIds.PROP_OBJECT_LIST, 0, uint.MaxValue, cancellationToken);
+            if (objects.Count == 0 || objects.Any(v => v.Value is not BacnetObjectId)) throw new InvalidOperationException("Invalid BACnet object-list response.");
+            var tags = new List<BrowsedTag>();
+            foreach (var id in objects.Select(v => (BacnetObjectId)v.Value).Distinct())
+            {
+                if (!BacnetAddressSpec.TryParseKey(Key(id), out _, out _)) continue;
+                var names = await client.ReadPropertyAsync(target, id, BacnetPropertyIds.PROP_OBJECT_NAME, 0, uint.MaxValue, cancellationToken);
+                var values = await client.ReadPropertyAsync(target, id, BacnetPropertyIds.PROP_PRESENT_VALUE, 0, uint.MaxValue, cancellationToken);
+                if (names.Count != 1 || names[0].Value is not string name || values.Count != 1 || values[0].Value == null)
+                    throw new InvalidOperationException($"Invalid BACnet metadata or present value for {Key(id)}.");
+                var type = BacnetAddressSpec.KindOf(id.Type) switch
+                {
+                    BacnetValueKind.Analog => TagDataType.Float32,
+                    BacnetValueKind.Binary => TagDataType.Bool,
+                    BacnetValueKind.MultiState => TagDataType.UInt32,
+                    _ => TagDataType.String,
+                };
+                // Object type alone does not establish a remote device's write permissions.
+                tags.Add(new BrowsedTag(name, Key(id), type, false));
+            }
+            return tags;
+        }
+        finally { _gate.Release(); }
     }
 
     private async Task<ClientResultRow> ReadRowAsync(BacnetClient client, BacnetAddress target, BacnetObjectId id, BacnetPropertyIds prop, CancellationToken ct)

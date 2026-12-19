@@ -146,6 +146,37 @@ public sealed class EdgeNodeTests
     }
 
     [Fact]
+    public async Task HostBrowse_RequiresBirthAndTracksMetricTypes()
+    {
+        int port = FreePort();
+        var (node, model, _) = Create(port);
+        using var tag = model.Bind("Tank1:Level", TagDataType.Float32, WordOrder.ABCD);
+        await node.StartAsync(TestContext.Current.CancellationToken);
+        try
+        {
+            await WaitUntil(() => node.IsBorn);
+            await using var client = new SparkplugHostClient(new SparkplugHostSettings { Host = "127.0.0.1", Port = port, GroupId = "ProtoSim" }, new ClientContext(new TrafficLog()));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => client.BrowseTagsAsync(TestContext.Current.CancellationToken));
+            var rebirth = await client.ExecuteAsync(new SparkplugHostRequest { Operation = SparkplugHostOperation.Rebirth, GroupId = "ProtoSim", EdgeNodeId = "EdgeNode1" }, TestContext.Current.CancellationToken);
+            Assert.True(rebirth.Success, rebirth.Message);
+            BrowsedTag? found = null;
+            var deadline = DateTime.UtcNow.AddSeconds(5);
+            while (found == null && DateTime.UtcNow < deadline)
+            {
+                try { found = (await client.BrowseTagsAsync(TestContext.Current.CancellationToken)).FirstOrDefault(t => t.Address == "ProtoSim/EdgeNode1/Tank1:Level"); }
+                catch (InvalidOperationException) { }
+                if (found == null) await Task.Delay(20, TestContext.Current.CancellationToken);
+            }
+            Assert.NotNull(found);
+            Assert.Equal(TagDataType.Float32, found.DataType);
+            Assert.False(found.Writable);
+            await client.DisconnectAsync();
+            await Assert.ThrowsAsync<InvalidOperationException>(() => client.BrowseTagsAsync(TestContext.Current.CancellationToken));
+        }
+        finally { await node.DisposeAsync(); }
+    }
+
+    [Fact]
     public async Task PublishesBirthsDataAndAppliesCommands()
     {
         int port = FreePort();

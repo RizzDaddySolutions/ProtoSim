@@ -77,11 +77,27 @@ public sealed class UiLayout
     /// <summary>Device groups the user has collapsed in the left panel, by name.</summary>
     public List<string> CollapsedDeviceGroups { get; set; } = [];
 
+    public List<string> CollapsedClientGroups { get; set; } = [];
+    public bool LocalEndpointsUndocked { get; set; }
+    public bool RemoteEndpointsUndocked { get; set; }
+    public WindowPlacement? LocalEndpointsWindow { get; set; }
+    public WindowPlacement? RemoteEndpointsWindow { get; set; }
+    public double LocalEndpointsRatio { get; set; } = 0.6;
+
+    /// <summary>True when remote endpoints are docked above local endpoints (drag a panel header to change it).</summary>
+    public bool RemoteEndpointsOnTop { get; set; }
+
     /// <summary>Logic designer panels the user has hidden, by panel name.</summary>
     public List<string> LogicHiddenPanels { get; set; } = [];
 
     /// <summary>Width of the logic designer's panel column.</summary>
     public double LogicPanelWidth { get; set; } = 250;
+
+    /// <summary>Fraction of the blocks-and-tags column reserved for the block palette.</summary>
+    public double LogicPaletteRatio { get; set; } = 0.6;
+
+    public bool ProjectTagsUndocked { get; set; }
+    public WindowPlacement? ProjectTagsWindow { get; set; }
 
     /// <summary>True when the user hid the logic designer's blocks-and-tags column.</summary>
     public bool LogicSidePanelHidden { get; set; }

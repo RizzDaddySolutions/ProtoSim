@@ -251,13 +251,18 @@
                                         <DataTemplate><ComboBox Classes="grid" ItemsSource="{x:Static vm:EnumLists.DataTypes}" SelectedItem="{Binding Tag.DataType, Mode=TwoWay}" /></DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Source" Width="Auto">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate><ComboBox Classes="grid" ItemsSource="{Binding SourceOptions}" SelectedItem="{Binding SelectedSource, Mode=TwoWay}" DisplayMemberBinding="{Binding DisplayName}" MinWidth="180" MaxWidth="360" /></DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                             <DataGridTemplateColumn Header="Value" Width="Auto">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <Grid>
-                                            <TextBlock Text="{Binding ValueText}" Classes="monoCell" Margin="12,0" IsVisible="{Binding !IsBoolean}" />
-                                            <ComboBox Classes="grid" ItemsSource="{x:Static vm:TagViewModel.BooleanValues}" SelectedItem="{Binding BooleanValue, Mode=TwoWay}"
-                                                      MinWidth="90" IsVisible="{Binding IsBoolean}" ToolTip.Tip="Choose the Boolean tag value" />
+                                            <TextBox Text="{Binding ValueText, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" FontFamily="{DynamicResource MonoFont}" MinWidth="100" IsReadOnly="{Binding !CanEditValue}" IsVisible="{Binding !IsBoolean}" GotFocus="OnTagValueGotFocus" LostFocus="OnTagValueLostFocus" />
+                                            <ComboBox Classes="grid booleanValue" ItemsSource="{x:Static vm:TagViewModel.BooleanValues}" SelectedItem="{Binding BooleanValue, Mode=TwoWay}"
+                                                      MinWidth="90" IsVisible="{Binding IsBoolean}" IsEnabled="{Binding CanEditValue}" ToolTip.Tip="Choose the Boolean tag value" />
                                         </Grid>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
@@ -267,7 +272,7 @@
                                         <CheckBox Content="Writeable" IsThreeState="True" Click="OnToggleVisibleWritable"
                                                   IsChecked="{Binding DataContext.AllVisibleWritable, RelativeSource={RelativeSource AncestorType=DataGrid}, Mode=OneWay}"
                                                   IsEnabled="{Binding DataContext.HasVisibleTags, RelativeSource={RelativeSource AncestorType=DataGrid}}"
-                                                  ToolTip.Tip="Writeable = external clients (Modbus masters, OPC UA clients, …) may write the tag. Off = clients get an error when they write it. Turning it on sets the simulation to None so a client's value isn't overwritten. You can always edit values here in ProtoSim. Click to toggle for the filtered tags." />
+                                                  ToolTip.Tip="Writeable = external clients (Modbus masters, OPC UA clients, …) may write the tag. Off = clients get an error when they write it. Turning it on sets the simulation to None so a client's value isn't overwritten. Values bound to read-only remote tags cannot be edited here. Click to toggle for the filtered tags." />
                                     </DataGridTemplateColumn.Header>
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate><CheckBox Classes="gridCheck" IsChecked="{Binding Tag.Writable, Mode=TwoWay}" /></DataTemplate>
@@ -281,12 +286,12 @@
                                                   ToolTip.Tip="Toggle simulation for the filtered tags" />
                                     </DataGridTemplateColumn.Header>
                                     <DataGridTemplateColumn.CellTemplate>
-                                        <DataTemplate><CheckBox Classes="gridCheck" IsChecked="{Binding Tag.Simulation.Enabled, Mode=TwoWay}" /></DataTemplate>
+                                        <DataTemplate><CheckBox Classes="gridCheck" IsChecked="{Binding Tag.Simulation.Enabled, Mode=TwoWay}" IsEnabled="{Binding !Tag.IsClientBound}" /></DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
                                 <DataGridTemplateColumn Header="Simulation" Width="Auto">
                                     <DataGridTemplateColumn.CellTemplate>
-                                        <DataTemplate><ComboBox Classes="grid" ItemsSource="{x:Static vm:EnumLists.SimulationKinds}" SelectedItem="{Binding Tag.Simulation.Kind, Mode=TwoWay}" IsEnabled="{Binding !Tag.Writable}" /></DataTemplate>
+                                        <DataTemplate><ComboBox Classes="grid" ItemsSource="{x:Static vm:EnumLists.SimulationKinds}" SelectedItem="{Binding Tag.Simulation.Kind, Mode=TwoWay}" IsEnabled="{Binding CanConfigureSimulation}" /></DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
                             <DataGridTemplateColumn Header="Min" Width="Auto">

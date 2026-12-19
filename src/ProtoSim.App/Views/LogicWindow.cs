@@ -13,9 +13,12 @@ namespace ProtoSim.App.Views;
 public sealed class LogicWindow : Window
 {
     private readonly DispatcherTimer _placementSaveTimer;
+    private readonly MainViewModel _main;
+    private bool _skipPrompt;
 
     public LogicWindow(MainViewModel main)
     {
+        _main = main;
         Width = 1280;
         Height = 820;
         MinWidth = 760;
@@ -58,9 +61,21 @@ public sealed class LogicWindow : Window
         UiLayout.Save();
     }
 
+    public void CloseWithoutPrompt()
+    {
+        _skipPrompt = true;
+        Close();
+    }
+
     protected override void OnClosing(WindowClosingEventArgs e)
     {
         base.OnClosing(e);
+        if (e.Cancel) return;
+        if (!_skipPrompt && !_main.Logic.ConfirmProgramChange())
+        {
+            e.Cancel = true;
+            return;
+        }
         _placementSaveTimer.Stop();
         LogicView.SaveOpenLayouts();
         SavePlacement();

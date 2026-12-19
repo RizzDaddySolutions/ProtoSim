@@ -52,6 +52,12 @@ public interface ITagBinding : IDisposable
     void IDisposable.Dispose() { }
 }
 
+/// <summary>Checks dynamically changing write access before a logic output skips an unchanged value.</summary>
+public interface ILogicWriteValidation
+{
+    void EnsureWritable();
+}
+
 /// <summary>
 /// Shared by every tag bound to one value: counts the tags that forbid client writes.
 /// The value accepts client writes only while no bound tag forbids them.

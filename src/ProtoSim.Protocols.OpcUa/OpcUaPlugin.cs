@@ -54,7 +54,10 @@ public sealed class OpcUaPlugin : IProtocolPlugin
     {
         var ids = points.Select(p => LinkNodeId(p.Address)).ToList();
         // One Read for every node; rows come back in request order.
-        return [new LinkRead(new OpcUaClientRequest { Operation = OpcUaOperation.Read, NodeIds = string.Join(",", ids) }, Enumerable.Range(0, ids.Count).ToList())];
+        return [new LinkRead(new OpcUaClientRequest { Operation = OpcUaOperation.Read, NodeIds = string.Join(",", ids) }, Enumerable.Range(0, ids.Count).ToList())
+        {
+            Value = (_, row) => row.Raw.StartsWith("Good", StringComparison.Ordinal) ? row.Typed : null,
+        }];
     }
 
     public object CreateLinkWrite(LinkPoint point, object value) =>

@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Diagnostics;
 using System.Text;
 using System.Xml.Linq;
+using ProtoSim.Core.Data;
 using ProtoSim.Core.Diagnostics;
 using ProtoSim.Core.Protocols;
 
@@ -50,7 +51,7 @@ public sealed class MtcClientRequest
 }
 
 /// <summary>MTConnect client: probe, current, sample and assets requests against any agent.</summary>
-public sealed class MtcClient : IProtocolClient
+public sealed class MtcClient : IProtocolClient, IProtocolTagBrowser, IProtocolTagAccess
 {
     private readonly MtcClientSettings _settings;
     private readonly ClientContext _context;
@@ -164,6 +165,57 @@ public sealed class MtcClient : IProtocolClient
             Log.Error(Remote, $"{r.Operation} failed: {ex.Message}");
             return ClientResult.Fail(ex.Message, sw.Elapsed);
         }
+    }
+
+    /// <summary>Probes data items; scalar samples are numeric and events/conditions are text.</summary>
+    public async Task<IReadOnlyList<BrowsedTag>> BrowseTagsAsync(CancellationToken cancellationToken = default)
+    {
+        using var response = await _http.GetAsync(Url(new MtcClientRequest { Operation = MtcClientOperation.Probe }), cancellationToken);
+        response.EnsureSuccessStatusCode();
+        var text = await response.Content.ReadAsStringAsync(cancellationToken);
+        var root = XDocument.Parse(text).Root ?? throw new InvalidOperationException("Empty MTConnect probe response.");
+        if (root.Name.LocalName != "MTConnectDevices")
+            throw new InvalidOperationException($"Expected MTConnectDevices probe response, got {root.Name.LocalName}.");
+        if (!root.Elements().Any(e => e.Name.LocalName == "Devices"))
+            throw new InvalidOperationException("MTConnect probe has no Devices element.");
+        var tags = ProbeTags(root);
+        _connected = true;
+        return tags;
+    }
+
+    /// <summary>MTConnect data items are read-only; verify the requested item exists in the probe.</summary>
+    public async Task<bool> IsTagWritableAsync(LinkPoint point, CancellationToken cancellationToken = default)
+    {
+        var id = new MtcPlugin().CreateLinkReads([point])[0].RowAddresses![0];
+        var tags = await BrowseTagsAsync(cancellationToken);
+        if (!tags.Any(t => string.Equals(t.Address, id, StringComparison.Ordinal)))
+            throw new InvalidOperationException($"MTConnect data item '{id}' was not found or is not a supported scalar.");
+        return false;
+    }
+
+    internal static IReadOnlyList<BrowsedTag> ProbeTags(XElement root)
+    {
+        var tags = new List<BrowsedTag>();
+        foreach (var item in root.Descendants().Where(e => e.Name.LocalName == "DataItem"))
+        {
+            var id = (string?)item.Attribute("id");
+            var category = (string?)item.Attribute("category");
+            if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(category))
+                throw new InvalidOperationException("MTConnect probe contains a data item without an id or category.");
+            var representation = (string?)item.Attribute("representation");
+            if (representation is not (null or "VALUE")) continue;
+            TagDataType type = category switch
+            {
+                "SAMPLE" => TagDataType.Float64,
+                "EVENT" or "CONDITION" => TagDataType.String,
+                _ => throw new InvalidOperationException($"Unknown MTConnect category '{category}' for {id}."),
+            };
+            var name = (string?)item.Attribute("name");
+            var path = string.Join("/", item.Ancestors().Where(a => a.Name.LocalName is "Device" or "Component" || a.Parent?.Name.LocalName == "Components")
+                .Select(a => (string?)a.Attribute("name") ?? a.Name.LocalName).Reverse());
+            tags.Add(new BrowsedTag(string.IsNullOrEmpty(path) ? name ?? id : path + "/" + (name ?? id), id, type, false));
+        }
+        return tags;
     }
 
     internal static List<ClientResultRow> StreamRows(XElement root, bool sample)

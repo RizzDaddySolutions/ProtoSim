@@ -179,6 +179,12 @@ public sealed class RemoteClient : IDisposable
     public async Task<TagDto> WriteValueAsync(string device, string tag, string value) =>
         (await SendJsonAsync<TagDto>(HttpMethod.Put, $"api/devices/{E(device)}/tags/{E(tag)}/value", new TagValueDto { Value = value }))!;
 
+    public Task StartClientAsync(string id) => SendAsync(HttpMethod.Post, $"api/clients/{E(id)}/start");
+    public Task StopClientAsync(string id) => SendAsync(HttpMethod.Post, $"api/clients/{E(id)}/stop");
+    public Task ReadClientAsync(string id) => SendAsync(HttpMethod.Post, $"api/clients/{E(id)}/read");
+    public Task<List<ClientBrowseTagDto>> BrowseClientAsync(string id) => GetAsync<List<ClientBrowseTagDto>>($"api/clients/{E(id)}/browse");
+    public Task WriteClientTagAsync(string clientId, string tagId, string value) =>
+        SendAsync(HttpMethod.Put, $"api/clients/{E(clientId)}/tags/{E(tagId)}/value", new TagValueDto { Value = value });
     public Task<List<LinkDto>> GetLinksAsync(CancellationToken ct = default) => GetAsync<List<LinkDto>>("api/links", ct);
     public Task StartLinkAsync(string name) => SendAsync(HttpMethod.Post, $"api/links/{E(name)}/start");
     public Task StopLinkAsync(string name) => SendAsync(HttpMethod.Post, $"api/links/{E(name)}/stop");

@@ -113,6 +113,21 @@ public sealed class LoopbackTests : IAsyncLifetime
     private static readonly BacnetObjectId Csv1 = new(BacnetObjectTypes.OBJECT_CHARACTERSTRING_VALUE, 1);
 
     [Fact]
+    public async Task ClientBrowse_ReadsObjectListAndMetadata()
+    {
+        await using var client = new BacnetClientSession(new BacnetClientSettings { DeviceAddress = _target.ToString(), DeviceInstance = (int)DeviceInstance, LocalAddress = "127.0.0.1", TimeoutMs = 1000 }, new ClientContext(new TrafficLog()));
+        var tags = await client.BrowseTagsAsync(TestContext.Current.CancellationToken);
+        var ai = Assert.Single(tags, t => t.Address == "AI:1");
+        Assert.Equal("Zone Temperature", ai.Name);
+        Assert.Equal(TagDataType.Float32, ai.DataType);
+        Assert.Equal(TagDataType.Bool, Assert.Single(tags, t => t.Address == "BV:1").DataType);
+        Assert.Equal(TagDataType.UInt32, Assert.Single(tags, t => t.Address == "MSV:1").DataType);
+        Assert.All(tags, t => Assert.False(t.Writable));
+        await using var missing = new BacnetClientSession(new BacnetClientSettings { DeviceAddress = _target.ToString(), DeviceInstance = 987654, LocalAddress = "127.0.0.1", TimeoutMs = 300, Retries = 0 }, new ClientContext(new TrafficLog()));
+        await Assert.ThrowsAnyAsync<Exception>(() => missing.BrowseTagsAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task AnswersWhoIsWithIAm()
     {
         var found = new TaskCompletionSource<uint>();

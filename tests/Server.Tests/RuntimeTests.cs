@@ -182,44 +182,35 @@ public sealed class RuntimeTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Legacy_client_definitions_are_preserved_when_loading_and_saving()
+    public async Task Legacy_client_definitions_are_preserved_and_executed()
     {
         var plugin = BuiltInPlugins.CreateCatalog(null, out _).Find("modbus-tcp")!;
         var client = new ClientDocument
         {
-            PluginId = "modbus-tcp",
-            Name = "Legacy poller",
+            PluginId = "modbus-tcp", Name = "Legacy poller",
             Settings = ProjectSerializer.ToElement(plugin.CreateClientSettings()),
             Request = ProjectSerializer.ToElement(plugin.CreateClientRequest()),
-            PollIntervalMs = 1000,
-            AutoPoll = true,
+            PollIntervalMs = 1000, AutoPoll = true,
         };
-        var expected = ProjectSerializer.ToElement(client).GetRawText();
-
         await using (var rt = NewRuntime())
         {
             await rt.ReplaceAsync(new ProjectDocument { Clients = [client] });
-            Assert.Contains(rt.Warnings, warning => warning.Contains("legacy client") && warning.Contains("will not run"));
+            var session = Assert.Single(rt.Clients);
+            Assert.True(session.IsRunning);
             var loaded = await rt.ToDocumentAsync();
-            Assert.Equal(expected, ProjectSerializer.ToElement(Assert.Single(loaded.Clients)).GetRawText());
+            Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(System.Text.Json.Nodes.JsonNode.Parse(client.Request!.Value.GetRawText()), System.Text.Json.Nodes.JsonNode.Parse(Assert.Single(loaded.Clients).Request!.Value.GetRawText())));
             await rt.ApplyAsync(loaded);
-            Assert.Contains(rt.Warnings, warning => warning.Contains("legacy client"));
-            Assert.Equal(expected, ProjectSerializer.ToElement(Assert.Single((await rt.ToDocumentAsync()).Clients)).GetRawText());
+            Assert.Same(session, Assert.Single(rt.Clients));
             await rt.SaveAsync();
         }
-
         await using (var rt = NewRuntime())
         {
             await rt.OpenAsync();
-            Assert.Contains(rt.Warnings, warning => warning.Contains("legacy client"));
-            var loaded = await rt.ToDocumentAsync();
-            Assert.Equal(expected, ProjectSerializer.ToElement(Assert.Single(loaded.Clients)).GetRawText());
+            Assert.True(Assert.Single(rt.Clients).IsRunning);
             await rt.ApplyAsync(new ProjectDocument());
-            Assert.Empty((await rt.ToDocumentAsync()).Clients);
-            Assert.DoesNotContain(rt.Warnings, warning => warning.Contains("legacy client"));
+            Assert.Empty(rt.Clients);
         }
     }
-
     private static int FreePort()
     {
         var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);

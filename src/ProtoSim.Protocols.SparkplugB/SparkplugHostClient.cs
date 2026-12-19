@@ -78,13 +78,14 @@ public sealed class SparkplugHostRequest
 }
 
 /// <summary>Sparkplug B host application: decodes births, data and deaths, and sends commands.</summary>
-public sealed class SparkplugHostClient(SparkplugHostSettings settings, ClientContext context) : IProtocolClient
+public sealed class SparkplugHostClient(SparkplugHostSettings settings, ClientContext context) : IProtocolClient, IProtocolTagBrowser
 {
     private const string Ns = "spBv1.0";
 
     private sealed record MetricState(string Type, object? Value, DateTime At, long Updates);
 
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly ConcurrentDictionary<string, TagDataType> _birthTags = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, MetricState> _metrics = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, bool> _online = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, DateTime> _rebirthAsked = new(StringComparer.Ordinal);
@@ -111,6 +112,9 @@ public sealed class SparkplugHostClient(SparkplugHostSettings settings, ClientCo
     {
         if (_client is { IsConnected: true } c) return c;
         await CloseAsync(false);
+        _birthTags.Clear();
+        _online.Clear();
+        _aliases.Clear();
 
         var client = new MqttClientFactory().CreateMqttClient();
         client.ApplicationMessageReceivedAsync += e =>
@@ -148,13 +152,32 @@ public sealed class SparkplugHostClient(SparkplugHostSettings settings, ClientCo
         }
 
         string group = string.IsNullOrWhiteSpace(settings.GroupId) ? "+" : settings.GroupId.Trim();
-        await client.SubscribeAsync(new MqttClientSubscribeOptionsBuilder()
-            .WithTopicFilter($"{Ns}/{group}/#", MqttQualityOfServiceLevel.AtMostOnce).Build(), ct);
+        try
+        {
+            var subscribed = await client.SubscribeAsync(new MqttClientSubscribeOptionsBuilder()
+                .WithTopicFilter($"{Ns}/{group}/#", MqttQualityOfServiceLevel.AtMostOnce).Build(), ct);
+            if (subscribed.Items.Count != 1 || (int)subscribed.Items.First().ResultCode >= 128)
+                throw new InvalidOperationException($"Sparkplug subscription rejected: {subscribed.ReasonString}");
+        }
+        catch
+        {
+            client.Dispose();
+            throw;
+        }
         Log.Info(Remote, $"Connected Â· watching {Ns}/{group}/#");
         if (primary)
         {
-            await client.PublishAsync(new MqttApplicationMessageBuilder().WithTopic(StateTopic).WithPayload(StatePayload(true))
-                .WithRetainFlag(true).WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce).Build(), ct);
+            try
+            {
+                var published = await client.PublishAsync(new MqttApplicationMessageBuilder().WithTopic(StateTopic).WithPayload(StatePayload(true))
+                    .WithRetainFlag(true).WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce).Build(), ct);
+                if (!published.IsSuccess) throw new InvalidOperationException($"Sparkplug STATE publish rejected: {published.ReasonCode} {published.ReasonString}");
+            }
+            catch
+            {
+                client.Dispose();
+                throw;
+            }
             Log.Info(Remote, $"STATE online as primary host '{settings.HostId}'");
         }
         _client = client;
@@ -183,12 +206,15 @@ public sealed class SparkplugHostClient(SparkplugHostSettings settings, ClientCo
         switch (type)
         {
             case "NBIRTH":
+                foreach (var k in _birthTags.Keys.Where(k => k.StartsWith(nodeKey + "/", StringComparison.Ordinal) || k.StartsWith(nodeKey + ":", StringComparison.Ordinal)).ToList()) _birthTags.TryRemove(k, out _);
                 foreach (var k in _metrics.Keys.Where(k => k.StartsWith(nodeKey + "/", StringComparison.Ordinal) || k.StartsWith(nodeKey + ":", StringComparison.Ordinal)).ToList())
                     _metrics.TryRemove(k, out _);
                 foreach (var a in _aliases.Keys.Where(a => a.Node == nodeKey).ToList()) _aliases.TryRemove(a, out _);
+                foreach (var k in _online.Keys.Where(k => k.StartsWith(nodeKey + "/", StringComparison.Ordinal)).ToList()) _online[k] = false;
                 _online[nodeKey] = true;
                 break;
             case "DBIRTH":
+                foreach (var k in _birthTags.Keys.Where(k => k.StartsWith(owner + ":", StringComparison.Ordinal)).ToList()) _birthTags.TryRemove(k, out _);
                 _online[owner] = true;
                 break;
             case "NDEATH":
@@ -211,6 +237,7 @@ public sealed class SparkplugHostClient(SparkplugHostSettings settings, ClientCo
             if (name == null && m.Alias is { } a2) _aliases.TryGetValue((nodeKey, a2), out name);
             if (name == null || name == "bdSeq") continue;
             string key = $"{owner}:{name}";
+            if (birth && name != "Node Control/Rebirth" && BirthType(m.DataType) is { } tagType) _birthTags[key] = tagType;
             var at = m.Timestamp is { } ts ? DateTimeOffset.FromUnixTimeMilliseconds((long)ts).LocalDateTime : DateTime.Now;
             var value = m.IsNull ? null : m.ToClrValue();
             _metrics.AddOrUpdate(key, new MetricState(m.DataType.ToString(), value, at, 1), (_, old) => new MetricState(m.DataType.ToString(), value, at, old.Updates + 1));
@@ -243,6 +270,11 @@ public sealed class SparkplugHostClient(SparkplugHostSettings settings, ClientCo
         {
             if (IsConnected) Log.Info(Remote, "Disconnected");
             await CloseAsync(true);
+            _birthTags.Clear();
+            _metrics.Clear();
+            _online.Clear();
+            _aliases.Clear();
+            _rebirthAsked.Clear();
         }
         finally { _gate.Release(); }
     }
@@ -324,6 +356,39 @@ public sealed class SparkplugHostClient(SparkplugHostSettings settings, ClientCo
             _gate.Release();
         }
     }
+
+    /// <summary>Returns the currently observed online birth metrics; births are not retained by MQTT.</summary>
+    public async Task<IReadOnlyList<BrowsedTag>> BrowseTagsAsync(CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            await EnsureConnectedAsync(cancellationToken);
+            var tags = _birthTags.OrderBy(kv => kv.Key, StringComparer.Ordinal).Where(kv =>
+            {
+                int colon = kv.Key.IndexOf(':');
+                return colon > 0 && _online.TryGetValue(kv.Key[..colon], out var online) && online;
+            }).Select(kv => new BrowsedTag(kv.Key[(kv.Key.IndexOf(':') + 1)..], kv.Key, kv.Value, false)).ToList();
+            if (tags.Count == 0) throw new InvalidOperationException("No online Sparkplug birth metrics observed; wait for births or request a rebirth from the node.");
+            return tags;
+        }
+        finally { _gate.Release(); }
+    }
+
+    private static TagDataType? BirthType(SparkplugDataType type) => type switch
+    {
+        SparkplugDataType.Boolean => TagDataType.Bool,
+        SparkplugDataType.Int8 or SparkplugDataType.Int16 => TagDataType.Int16,
+        SparkplugDataType.UInt8 or SparkplugDataType.UInt16 => TagDataType.UInt16,
+        SparkplugDataType.Int32 => TagDataType.Int32,
+        SparkplugDataType.UInt32 => TagDataType.UInt32,
+        SparkplugDataType.Int64 => TagDataType.Int64,
+        SparkplugDataType.UInt64 => TagDataType.UInt64,
+        SparkplugDataType.Float => TagDataType.Float32,
+        SparkplugDataType.Double => TagDataType.Float64,
+        SparkplugDataType.String or SparkplugDataType.Text => TagDataType.String,
+        _ => null,
+    };
 
     private static string Id(string value, string what)
     {

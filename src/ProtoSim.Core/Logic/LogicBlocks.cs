@@ -120,10 +120,10 @@ public static class BlockLibrary
     public static IReadOnlyList<BlockDef> All { get; } =
     [
         // ---- Tags & constants ----
-        new("TAG_IN", "Tag in", "Tags", "Reads a tag from any device in the project.",
-            [], [new("Value", PortKind.Number)], [new("Tag", ParamKind.Tag, "", "Device/Tag")], () => new TagInBlock()),
-        new("TAG_OUT", "Tag out", "Tags", "Writes a tag on any device. The tag's own simulation pauses while the program runs. Writes only when the value changes.",
-            [NIn("In"), BIn("EN", 1)], [], [new("Tag", ParamKind.Tag, "", "Device/Tag")], () => new TagOutBlock()),
+        new("TAG_IN", "Tag in", "Tags", "Reads a device or client tag from the project.",
+            [], [new("Value", PortKind.Number)], [new("Tag", ParamKind.Tag, "", "Device/Tag or client tag reference")], () => new TagInBlock()),
+        new("TAG_OUT", "Tag out", "Tags", "Writes a device or writable client tag. Device simulation pauses while the program runs. Writes only when the value changes.",
+            [NIn("In"), BIn("EN", 1)], [], [new("Tag", ParamKind.Tag, "", "Device/Tag or client tag reference")], () => new TagOutBlock()),
         new("CONST", "Constant", "Tags", "A fixed number (use 1/0 for true/false).",
             [], OutN, [Num("Value", "0")], () => new ConstBlock()),
         new("CLOCK", "Clock", "Tags", "Pulses: true for Duty % of every Period.",
@@ -274,14 +274,16 @@ public static class BlockLibrary
             Error = null;
             if (!B(1)) return;
             double v = In[0];
-            if (v.Equals(_last)) return;
             try
             {
+                if (b is ILogicWriteValidation validation) validation.EnsureWritable();
+                if (v.Equals(_last)) return;
                 b.Write(ValueConverter.FromDouble(v, b.DataType));
                 _last = v;
             }
             catch (Exception ex)
             {
+                _last = double.NaN;
                 Error = ex.Message;
             }
         }

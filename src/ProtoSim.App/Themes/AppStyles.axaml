@@ -43,6 +43,8 @@
     <Style Selector="DataGridCell.errorCell"><Setter Property="Foreground" Value="#D83B3B" /></Style>
     <Style Selector="ComboBox.grid"><Setter Property="MinHeight" Value="24" /><Setter Property="Padding" Value="6,0" /><Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="BorderThickness" Value="0" /><Setter Property="Background" Value="Transparent" /></Style>
     <Style Selector="CheckBox.gridCheck"><Setter Property="MinWidth" Value="0" /><Setter Property="MinHeight" Value="0" /><Setter Property="Padding" Value="0" /><Setter Property="HorizontalAlignment" Value="Center" /></Style>
+    <Style Selector="CheckBox.leftGridCheck"><Setter Property="MinWidth" Value="0" /><Setter Property="MinHeight" Value="0" /><Setter Property="Padding" Value="0" /><Setter Property="Margin" Value="12,0,0,0" /><Setter Property="HorizontalAlignment" Value="Left" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+    <Style Selector="ComboBox.grid.booleanValue"><Setter Property="Padding" Value="10,0,8,0" /><Setter Property="HorizontalContentAlignment" Value="Left" /><Setter Property="Background" Value="{DynamicResource TextControlBackground}" /><Setter Property="BorderBrush" Value="{DynamicResource TextControlBorderBrush}" /><Setter Property="BorderThickness" Value="1" /></Style>
     <Style Selector="GridSplitter"><Setter Property="Background" Value="Transparent" /><Setter Property="MinWidth" Value="0" /></Style>
     <Style Selector="TextBlock.dim"><Setter Property="Opacity" Value="0.3" /></Style>
     <Style Selector="Border.changed"><Setter Property="Background" Value="#553B82F6" /></Style>

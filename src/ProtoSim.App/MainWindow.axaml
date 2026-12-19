@@ -15,14 +15,13 @@
         <KeyBinding Gesture="F1" Command="{Binding HelpCommand}" />
         <KeyBinding Gesture="Ctrl+L" Command="{Binding ShowLogicCommand}" />
         <KeyBinding Gesture="Ctrl+Shift+L" Command="{Binding ToggleLogicDockCommand}" />
-        <KeyBinding Gesture="Ctrl+Shift+W" Command="{Binding NetworkWizardCommand}" />
         <KeyBinding Gesture="Ctrl+B" Command="{Binding ToggleLeftPanelCommand}" />
     </Window.KeyBindings>
 
     <Window.DataTemplates>
         <DataTemplate DataType="{x:Type vm:DeviceViewModel}"><views:DeviceView /></DataTemplate>
         <DataTemplate DataType="{x:Type vm:LogicViewModel}"><views:LogicView /></DataTemplate>
-        <DataTemplate DataType="{x:Type vm:LinkViewModel}"><views:LinkView /></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:ClientViewModel}"><views:ClientView /></DataTemplate>
         <DataTemplate DataType="{x:Type vm:LogViewModel}"><views:LogView /></DataTemplate>
     </Window.DataTemplates>
 
@@ -55,16 +54,16 @@
                 <MenuItem Header="E_xit" Command="{Binding ExitCommand}" />
             </MenuItem>
             <MenuItem Header="_Simulation">
-                <MenuItem Header="Add _device" ItemsSource="{Binding AddDeviceActions}" Classes="plugins" />
-                <MenuItem Header="D_uplicate device" Command="{Binding DuplicateSelectedCommand}" />
-                <MenuItem Header="_Move device to group" x:Name="MoveToGroupMenu" SubmenuOpened="OnMoveToGroupMenuOpened"
+                <MenuItem Header="Add _local endpoint" ItemsSource="{Binding AddDeviceActions}" Classes="plugins" />
+                <MenuItem Header="D_uplicate local endpoint" Command="{Binding DuplicateSelectedCommand}" />
+                <MenuItem Header="_Move local endpoint to group" x:Name="MoveToGroupMenu" SubmenuOpened="OnMoveToGroupMenuOpened"
                           IsEnabled="{Binding SelectedDevice, Converter={StaticResource HasValue}}">
                     <MenuItem Header="(loading)" />
                 </MenuItem>
                 <MenuItem Header="_Remove selected" Command="{Binding RemoveSelectedCommand}" />
                 <Separator />
-                <MenuItem Header="_Start all devices" Command="{Binding StartAllCommand}" InputGesture="F5" />
-                <MenuItem Header="S_top all devices" Command="{Binding StopAllCommand}" InputGesture="Shift+F5" />
+                <MenuItem Header="_Start all local endpoints" Command="{Binding StartAllCommand}" InputGesture="F5" />
+                <MenuItem Header="S_top all local endpoints" Command="{Binding StopAllCommand}" InputGesture="Shift+F5" />
             </MenuItem>
             <MenuItem Header="_Logic">
                 <MenuItem Header="Logic _designer" Command="{Binding ShowLogicCommand}" InputGesture="Ctrl+L"
@@ -73,12 +72,11 @@
                           Command="{Binding ToggleLogicDockCommand}" InputGesture="Ctrl+Shift+L"
                           ToolTip.Tip="Open the designer in a window of its own instead of inside the main window" />
             </MenuItem>
-            <MenuItem Header="_Network">
-                <MenuItem Header="Network _wizard…" Command="{Binding NetworkWizardCommand}" InputGesture="Ctrl+Shift+W"
-                          ToolTip.Tip="Connect simulators on this computer or on other computers into a simulation network" />
+            <MenuItem Header="_Remote endpoints">
+                <MenuItem Header="_Add remote endpoint" ItemsSource="{Binding AddClientActions}" Classes="plugins" />
                 <Separator />
-                <MenuItem Header="_Start all links" Command="{Binding StartAllLinksCommand}" />
-                <MenuItem Header="S_top all links" Command="{Binding StopAllLinksCommand}" />
+                <MenuItem Header="_Start all remote endpoints" Command="{Binding StartAllClientsCommand}" />
+                <MenuItem Header="S_top all remote endpoints" Command="{Binding StopAllClientsCommand}" />
                 <Separator />
                 <MenuItem Header="Share devices on the _network" ToggleType="CheckBox" IsChecked="{Binding ShareOnNetwork}"
                           ToolTip.Tip="{Binding SharingStatus}" />
@@ -86,8 +84,8 @@
             <MenuItem Header="_View">
                 <MenuItem Header="_Log viewer" Command="{Binding OpenLogViewerCommand}" />
                 <Separator />
-                <MenuItem Header="_Network links panel" ToggleType="CheckBox" IsChecked="{Binding ShowLinksPanel, Mode=TwoWay}"
-                          ToolTip.Tip="Show the Network links list in the left panel" />
+                <MenuItem Header="_Remote endpoints panel" ToggleType="CheckBox" IsChecked="{Binding ShowLinksPanel, Mode=TwoWay}"
+                          ToolTip.Tip="Show the remote endpoints list in the left panel" />
                 <Separator />
                 <MenuItem Header="Theme: _System" ToggleType="CheckBox" IsChecked="{Binding IsSystemTheme, Mode=OneWay}"
                           Command="{Binding SetThemeCommand}" CommandParameter="System" />
@@ -133,15 +131,10 @@
 
             <!-- Navigation -->
             <Grid x:Name="NavGrid" Grid.Row="0" Margin="12,12,6,12" IsVisible="{Binding LeftPanelExpanded}">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="3*" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="2*" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-
-                <DockPanel Margin="4,0,0,6">
+                <Grid.RowDefinitions><RowDefinition Height="3*" /><RowDefinition Height="5" /><RowDefinition Height="2*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                <Grid x:Name="LocalNavPanel" Grid.Row="0" RowDefinitions="Auto,*">
+                    <Grid.Styles><Style Selector="MenuItem.plugins MenuItem"><Setter Property="Header" Value="{Binding DisplayName}" /><Setter Property="Command" Value="{Binding Command}" /><Setter Property="ToolTip.Tip" Value="{Binding Description}" /></Style></Grid.Styles>
+                <DockPanel x:Name="LocalNavHeader" Margin="4,0,0,6" Background="Transparent" ToolTip.Tip="Drag to undock, move or dock local endpoints">
                     <Menu DockPanel.Dock="Right" Background="Transparent">
                         <MenuItem ToolTip.Tip="Add a simulated device" ItemsSource="{Binding AddDeviceActions}" Classes="plugins">
                             <MenuItem.Header>
@@ -152,7 +145,9 @@
                             </MenuItem.Header>
                         </MenuItem>
                     </Menu>
-                    <TextBlock Text="SIMULATED DEVICES" Classes="sectionHeader" VerticalAlignment="Center" />
+                    <Button x:Name="LocalDockButton" DockPanel.Dock="Right" Click="OnLocalDockClick" Padding="6,2" MinWidth="0" MinHeight="0" ToolTip.Tip="Undock local endpoints"><PathIcon Data="M8 2h6v6h-2V5.4l-6 6L4.6 10l6-6H8z M2 4h4v2H4v6h6v-2h2v4H2z" /></Button>
+                    <PathIcon DockPanel.Dock="Left" Classes="dockGrip" Data="M4 3h2v2H4z M10 3h2v2h-2z M4 7h2v2H4z M10 7h2v2h-2z M4 11h2v2H4z M10 11h2v2h-2z" Width="10" Height="10" Margin="0,0,6,0" Opacity="0.55" VerticalAlignment="Center" />
+                    <TextBlock Text="LOCAL ENDPOINTS" Classes="sectionHeader" VerticalAlignment="Center" />
                 </DockPanel>
 
                 <Panel Grid.Row="1">
@@ -213,42 +208,64 @@
                 </Canvas>
                 </Panel>
 
-                <DockPanel Grid.Row="2" Margin="4,14,0,6" IsVisible="{Binding ShowLinksPanel}">
-                    <Button DockPanel.Dock="Right" Command="{Binding NetworkWizardCommand}" Classes="toolbar"
-                            ToolTip.Tip="Connect a simulator here or on another computer (Ctrl+Shift+W)">
-                        <StackPanel Orientation="Horizontal">
-                            <PathIcon Data="{StaticResource IconAdd}" Margin="0,0,6,0" />
-                            <TextBlock Text="Wizard" />
-                        </StackPanel>
-                    </Button>
-                    <TextBlock Text="NETWORK LINKS" Classes="sectionHeader" VerticalAlignment="Center" />
-                </DockPanel>
-
-                <ListBox Grid.Row="3" ItemsSource="{Binding Links}" SelectedItem="{Binding SelectedLink}"
-                         IsVisible="{Binding ShowLinksPanel}"
-                         Classes="nav"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate DataType="{x:Type vm:LinkViewModel}">
-                            <Grid Margin="2,4">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <Ellipse Classes="statusDot" Fill="{Binding State, Converter={StaticResource StateToBrush}}"
-                                         Margin="0,0,10,0" ToolTip.Tip="{Binding Link.LastMessage}" />
-                                <StackPanel Grid.Column="1">
-                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Classes="caption" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SourceDescription}">
-                                        <Run Text="{Binding ProtocolName, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding Summary, Mode=OneWay}" />
-                                    </TextBlock>
-                                </StackPanel>
+                </Grid>
+                <GridSplitter x:Name="NavPanelSplitter" Grid.Row="1" Height="5" ResizeDirection="Rows" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ResizeBehavior="PreviousAndNext" Background="Transparent" ToolTip.Tip="Resize endpoint panels" />
+                <Grid x:Name="RemoteNavPanel" Grid.Row="2" RowDefinitions="Auto,*">
+                    <Grid.Styles><Style Selector="MenuItem.plugins MenuItem"><Setter Property="Header" Value="{Binding DisplayName}" /><Setter Property="Command" Value="{Binding Command}" /><Setter Property="ToolTip.Tip" Value="{Binding Description}" /></Style></Grid.Styles>
+                    <DockPanel x:Name="RemoteNavHeader" Margin="4,4,0,6" Background="Transparent" ToolTip.Tip="Drag to undock, move or dock remote endpoints">
+                        <Menu DockPanel.Dock="Right" Background="Transparent">
+                            <MenuItem ItemsSource="{Binding AddClientActions}" Classes="plugins" ToolTip.Tip="Add a remote endpoint"><MenuItem.Header><StackPanel Orientation="Horizontal"><PathIcon Data="{StaticResource IconAdd}" Margin="0,0,6,0" /><TextBlock Text="Add" /></StackPanel></MenuItem.Header></MenuItem>
+                        </Menu>
+                        <Button x:Name="RemoteDockButton" DockPanel.Dock="Right" Click="OnRemoteDockClick" Padding="6,2" MinWidth="0" MinHeight="0" ToolTip.Tip="Undock remote endpoints"><PathIcon Data="M8 2h6v6h-2V5.4l-6 6L4.6 10l6-6H8z M2 4h4v2H4v6h6v-2h2v4H2z" /></Button>
+                        <PathIcon DockPanel.Dock="Left" Data="M4 3h2v2H4z M10 3h2v2h-2z M4 7h2v2H4z M10 7h2v2h-2z M4 11h2v2H4z M10 11h2v2h-2z" Width="10" Height="10" Margin="0,0,6,0" Opacity="0.55" VerticalAlignment="Center" />
+                        <TextBlock Text="REMOTE ENDPOINTS" Classes="sectionHeader" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <Panel Grid.Row="1">
+                    <ListBox x:Name="ClientList" ItemsSource="{Binding ClientNavItems}" SelectedItem="{Binding SelectedClientNavItem}" Classes="nav" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.DataTemplates>
+                        <DataTemplate DataType="{x:Type vm:DeviceGroupViewModel}">
+                            <Grid Margin="0,4,2,2" ColumnDefinitions="Auto,*,Auto" Background="Transparent"
+                                  ToolTip.Tip="Click to collapse or expand. Right-click for more.">
+                                <Grid.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="_Start endpoints in group" Click="OnStartClientGroup" />
+                                        <MenuItem Header="S_top endpoints in group" Click="OnStopClientGroup" />
+                                        <Separator />
+                                        <MenuItem Header="_Rename group…" Click="OnRenameClientGroup" />
+                                        <MenuItem Header="_Ungroup" Click="OnUngroupClients" ToolTip.Tip="Move the endpoints out of the group (nothing is deleted)" />
+                                    </ContextMenu>
+                                </Grid.ContextMenu>
+                                <Panel Width="14" Margin="0,0,6,0" VerticalAlignment="Center">
+                                    <PathIcon Data="{StaticResource IconDown}" Width="9" Height="9" IsVisible="{Binding IsExpanded}" />
+                                    <PathIcon Data="{StaticResource IconRight}" Width="9" Height="9" IsVisible="{Binding IsCollapsed}" />
+                                </Panel>
+                                <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Classes="caption" VerticalAlignment="Center" Margin="8,0,0,0"><Run Text="{Binding Running}" /><Run Text="/" /><Run Text="{Binding Count}" /><Run Text=" running" /></TextBlock>
                             </Grid>
                         </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
 
-                <StackPanel Grid.Row="4" Margin="0,12,0,0">
+                            <DataTemplate DataType="{x:Type vm:ClientViewModel}">
+                                <Grid Margin="2,4" Background="Transparent" ColumnDefinitions="Auto,Auto,*">
+                                    <Grid.ContextMenu><ContextMenu Opening="OnClientMenuOpening" /></Grid.ContextMenu>
+                                    <Border Width="18" IsVisible="{Binding Group, Converter={StaticResource HasValue}}" />
+                                    <Ellipse Grid.Column="1" Classes="statusDot" Fill="{Binding State, Converter={StaticResource StateToBrush}}" Margin="0,0,10,0" ToolTip.Tip="{Binding Error}" />
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Classes="caption" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Endpoint}"><Run Text="{Binding ProtocolName, Mode=OneWay}" /><Run Text=" &#xB7; " /><Run Text="{Binding Summary, Mode=OneWay}" /></TextBlock>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.DataTemplates>
+                    </ListBox>
+                    <Canvas x:Name="ClientDragOverlay" IsHitTestVisible="False" ClipToBounds="True">
+                        <Border x:Name="ClientDropLine" Height="3" CornerRadius="2" IsVisible="False" Background="{DynamicResource AccentFillColorDefaultBrush}" />
+                        <Border x:Name="ClientDropBox" BorderThickness="2" CornerRadius="6" IsVisible="False" BorderBrush="{DynamicResource AccentFillColorDefaultBrush}" />
+                        <Border x:Name="ClientDropHint" CornerRadius="4" Padding="8,3" IsVisible="False" Background="{DynamicResource AccentFillColorDefaultBrush}"><TextBlock x:Name="ClientDropHintText" Foreground="White" FontSize="12" /></Border>
+                    </Canvas>
+                    </Panel>
+                </Grid>
+
+                <StackPanel Grid.Row="3" Margin="0,12,0,0">
                     <StackPanel Orientation="Horizontal">
                         <Button Command="{Binding StartAllCommand}" Classes="toolbar" ToolTip.Tip="Start all devices (F5)">
                             <StackPanel Orientation="Horizontal">
@@ -262,7 +279,7 @@
                                 <TextBlock Text="Stop all" />
                             </StackPanel>
                         </Button>
-                        <Button Command="{Binding RemoveSelectedCommand}" Classes="toolbar" ToolTip.Tip="Remove the selected device or network link">
+                        <Button Command="{Binding RemoveSelectedCommand}" Classes="toolbar" ToolTip.Tip="Remove the selected endpoint or client">
                             <PathIcon Data="{StaticResource IconDelete}" />
                         </Button>
                     </StackPanel>
@@ -283,7 +300,7 @@
             </Button>
 
             <!-- Content -->
-            <ContentControl Grid.Row="0" Grid.Column="2" Content="{Binding Selected}" Margin="6,12,12,12" Focusable="False"
+            <ContentControl x:Name="MainContent" Grid.Row="0" Grid.Column="2" Content="{Binding Selected}" Margin="6,12,12,12" Focusable="False"
                             HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
             <Border Grid.Row="0" Grid.Column="2" Classes="card" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="560" Padding="32"
                     IsVisible="{Binding Selected, Converter={StaticResource HasValue}, ConverterParameter=invert}">
@@ -292,7 +309,7 @@
                               Foreground="{DynamicResource AccentFillColorDefaultBrush}" />
                     <TextBlock Text="ProtoSim" Classes="pageTitle" />
                     <TextBlock TextWrapping="Wrap" Margin="0,8,0,20" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                               Text="Simulate industrial devices that real protocol clients (SCADA, HMI, PLC programs) can connect to, pull data in from external servers and devices with clients, and connect simulators on this and other computers into a network with the network wizard. Add a device to get started." />
+                               Text="Add endpoints that industrial systems can connect to. Add protocol clients to read remote tags, then choose a client tag or the internal simulator in each endpoint tag's Source column." />
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button Content="Open project…" Padding="16,8" Command="{Binding OpenCommand}" />
                         <Button Classes="accent" Padding="16,8" ToolTip.Tip="Add a simulated device">

@@ -148,7 +148,7 @@
   <a href="#rest">REST API</a>
   <a href="#sparkplug">Sparkplug B</a>
   <h4>Reference</h4>
-  <a href="#network">Simulation network</a>
+  <a href="#network">Clients and tag sources</a>
 <a href="#projects">Project files</a>
   <a href="#server">Running on a server</a>
   <a href="#shortcuts">Keyboard shortcuts</a>
@@ -192,8 +192,9 @@
     <li><strong>Enable simulated values</strong> — the master switch for simulation. When off, every tag keeps its current value.</li>
     <li><strong>Simulated devices</strong> — the list on the left. The dot shows the state: green running, amber starting/stopping, red faulted, grey stopped. <strong>Start all</strong>, <strong>Stop all</strong> and the delete button are below the list.</li>
     <li><strong>Device groups</strong> — right-click a device and choose <strong>Move to group › New group…</strong> (or <strong>Simulation › Move device to group</strong>) to list it under a group header. Click a header to collapse or expand the group; right-click it to start or stop its devices, rename the group or ungroup them. You can also drag and drop: drag a device between others to reorder it, onto a group header to add it to that group, onto another device to put both in a new group (you're asked for its name), or below the list to take it out of its group. Groups and the order are saved with the project; which groups are collapsed is remembered on this computer.</li>
-    <li><strong>Network links</strong> — below the devices: links made with the network wizard that feed tags here from other simulators (see <a href="#network">Simulation network</a>). Green while running, red after a failed cycle.</li>
-    <li>The Simulated devices list is always shown. Hide or show Network links with <strong>View › Network links panel</strong>. Hide or show the whole left panel with the arrow button in the middle of the divider, or <kbd>Ctrl</kbd>+<kbd>B</kbd>. These choices and the panel's width are remembered.</li>
+    <li><strong>REMOTE ENDPOINTS</strong> — protocol clients with remote tag tables, connection settings, browsing where supported, and per-tag errors (see <a href="#network">Clients and tag sources</a>).</li>
+    <li><strong>LOCAL ENDPOINTS</strong> and <strong>REMOTE ENDPOINTS</strong> can each be undocked into their own window and redocked using their panel controls. Drag the divider between docked panels to change their heights, or the main vertical divider to change the navigation width. Hide or show the whole left panel with the arrow button in the middle of the divider, or <kbd>Ctrl</kbd>+<kbd>B</kbd>. The layout is remembered.</li>
+    <li><strong>Remote endpoint groups</strong> work like local groups: right-click to move an endpoint into a new or existing group, rename or ungroup a group, and start or stop its members. Drag and drop to rearrange remote endpoints.</li>
     <li><strong>Device pane</strong> — the selected device. Its state, <strong>Start</strong> and <strong>Stop</strong> sit next to its name; click the pencil (or double-click the name) to rename it. The <strong>Server</strong> tab (the device's settings) comes first; the other tabs are described below.</li>
     <li><strong>Status bar</strong> — devices running, open connections, request rate and whether simulation is on.</li>
   </ul>
@@ -220,8 +221,9 @@
     <tr><td>Name</td><td>Display name of the tag.</td></tr>
     <tr><td>Address</td><td>Where the value lives in the protocol (register, node path, topic or point). See the protocol sections.</td></tr>
     <tr><td>Type</td><td><code>Bool</code>, <code>Int16</code>, <code>UInt16</code>, <code>Int32</code>, <code>UInt32</code>, <code>Int64</code>, <code>UInt64</code>, <code>Float32</code>, <code>Float64</code>, <code>String</code> (String only for node/topic-based protocols).</td></tr>
-    <tr><td>Value</td><td>The live value. Double-click to write a new one.</td></tr>
-    <tr><td>Writeable</td><td>Whether <em>external clients</em> (Modbus masters, OPC UA clients, BACnet workstations and so on) may write the tag. It does not affect you: double-clicking a value in ProtoSim always works. Off by default; ticking it sets the tag's simulation to None. Cleared, a client write is refused with the protocol's own error (Modbus exception 02, OPC UA <code>BadNotWritable</code>, BACnet write-access-denied, SNMP <code>notWritable</code>, IEC 61499 <code>INVALID_OPERATION</code>, HTTP 403) and MQTT publishes or Sparkplug commands to it are dropped and logged. Writes from the grid, simulation, scenarios, logic and network links always work.</td></tr>
+    <tr><td>Source</td><td><strong>Internal simulator</strong> or a specific client/tag. Client sources pause the internal simulator. Missing or invalid sources show an error.</td></tr>
+    <tr><td>Value</td><td>The live value. Internal-simulator and writable remote-source tags are editable; remote read-only tags are not.</td></tr>
+    <tr><td>Writeable</td><td>Whether external protocol clients may write this endpoint tag. Off by default; ticking it sets simulation to None. A read-only remote source still forbids editing and external writes.</td></tr>
     <tr><td>Simulate</td><td>Turns simulation on or off for this tag. When off, the tag keeps whatever value it is given.</td></tr>
     <tr><td>Simulation</td><td>The simulation kind (see the next section).</td></tr>
     <tr><td>Min / Max</td><td>Value range of the simulation.</td></tr>
@@ -279,7 +281,7 @@
 <section id="logic">
   <h2>Logic designer</h2>
   <p>Choose <strong>Logic &gt; Logic designer</strong> (Ctrl+L) to build function block programs that tie devices together, so several simulators behave like one plant. For example, a tank level on a Modbus device can start a pump whose run feedback is an OPC UA tag, while a BACnet setpoint feeds a PID loop.</p>
-  <p><strong>Arranging the designer.</strong> Each block group (Tags, Logic, Compare, Math, Timers, Process) and <em>Project tags</em> is a collapsible panel beside the canvas. Click a panel's title to open or close it, drag the divider to resize the column, and use <strong>Panels</strong> to hide or show individual panels. <strong>Options &gt; Restore panels</strong> brings them all back, and <strong>Options &gt; Undock designer</strong> moves the designer to its own window. These choices are remembered.</p>
+  <p><strong>Arranging the designer.</strong> Each block group (Tags, Logic, Compare, Math, Timers, Process) and <em>Project tags</em> is a collapsible panel beside the canvas. Click a panel's title to open or close it, drag the vertical divider to resize the column, or drag the horizontal divider above <em>Project tags</em> to change its height independently. Use the button in the <em>Project tags</em> header to move it to its own resizable window or dock it again. Use <strong>Panels</strong> to hide or show individual panels. <strong>Options &gt; Restore panels</strong> brings them all back, and <strong>Options &gt; Undock designer</strong> moves the designer to its own window. These choices are remembered.</p>
   <h3>Building a program</h3>
   <ul>
     <li><strong>Add blocks</strong> by dragging them from the palette onto the canvas. Under <em>Project tags</em>, every tag of every device is listed as <code>Device/Tag</code>: drop one to get a <em>Tag in</em> block, or hold <kbd>Ctrl</kbd> while dropping to get a <em>Tag out</em> block.</li>
@@ -300,7 +302,8 @@
   <h3>Running</h3>
   <p><strong>Programs are templates.</strong> In the <em>Parameters</em> tab under the canvas, give a program parameters (Tag, Number, Bool or Text) and use them in any block setting as <code>{Name}</code>: a Tag in block reading <code>{Level}</code> or <code>{Unit}/Level</code>, or a Hysteresis On of <code>{Low}</code>. A value can use other parameters too: a Tag parameter defaulting to <code>TANK{Tank Number}.LEVEL</code> reads <code>TANK14.LEVEL</code> for Tank Number 14. In the <em>Instances</em> tab, add one row per piece of equipment; <em>Values…</em> (or double-clicking the row) opens its values as a table with what each resolves to, and the magnifier beside a Tag value opens a filterable tag list. Empty values use the parameter's default. A red dot on a row means a value or tag doesn't bind; hover it for why. Each instance has its own timers, counters, latches and PID state, so 20 pumps on 20 tanks are one program and 20 rows. <em>Live</em> in the toolbar picks the instance whose values the canvas shows. The <em>Programs</em> menu imports and exports programs as JSON or CSV and instances as CSV (one column per parameter), so they can be written in a text editor or a spreadsheet.</p>
   <p><strong>Run</strong> starts every enabled instance of every enabled program at the engine's fixed <em>Scan</em> interval (100 ms by default, set in the toolbar). Every scan runs every instance once with the same time step, and scans that run long are counted as overruns in the status. Blocks are evaluated in data-flow order. Loops are allowed: a block fed by its own output sees the previous scan's value, so a pump that drains a tank whose level controls the pump just works. While running, every port shows its value, wires carrying true turn green, values appear in the block headers, and blocks with a problem (unknown tag, bad parameter) are outlined in red with the reason in a tooltip. Edits apply straight away, and timers, counters and latches keep their state. Tags written by <em>Tag out</em> blocks stop simulating while the logic runs and resume when it stops. Bool signals are 1 and 0, and numbers flow as decimals and are converted to each tag's data type when written.</p>
-  <p>Programs are saved with the project, and <em>Run when the project opens</em> starts them automatically. Tag references use device and tag names, so renaming a device or tag means updating the blocks that use it.</p>
+  <p>Double-click the displayed value on a <em>Tag in</em> or <em>Tag out</em> block to enter a new value for the selected live instance's tag. Only writable tags can be changed; invalid values, read-only sources and rejected writes show an error. Logic or simulation may overwrite a manual edit on its next update.</p>
+  <p>Programs are saved with the project, and <em>Run when the project opens</em> starts them automatically. Remote tags are displayed as <code>Endpoint/Tag</code>, without internal IDs, while their saved identities survive renames. Local tag references use device and tag names, so renaming a local device or tag means updating the blocks that use it.</p>
 </section>
 
 <section id="record-replay">
@@ -333,8 +336,8 @@ offset_s,tag,value
 
 <section id="traffic">
   <h2>Traffic and logs</h2>
-  <p>Each device and network link has a live traffic log of received (Rx) and sent (Tx) messages with decoded summaries; Modbus also shows raw bytes in hex. Use <strong>Capture</strong> to stop or resume recording, <strong>Frames</strong> and <strong>Events</strong> to choose what is shown, <strong>Auto-scroll</strong> to follow new entries, and <strong>Clear</strong> to empty that viewer. Search matches time, type, remote address, summary or bytes. Export the visible filtered entries to <code>.log</code> or <code>.csv</code>.</p>
-  <p><strong>View &gt; Log viewer</strong> aggregates device and link logs, including entries retained from previous runs. Configure the minimum capture level (Trace includes protocol frames), file output, daily and/or size rollover, maximum file size, retention days, maximum file count and log folder there. Settings are saved per user in <code>%LocalAppData%\ProtoSim\logging.json</code>; rolling JSON Lines files are stored in the configured folder. Clear only empties the current viewer; use the retention settings or delete files yourself to remove archived logs.</p>
+  <p>Each endpoint and client has a live traffic log of received (Rx) and sent (Tx) messages with decoded summaries; Modbus also shows raw bytes in hex. Use <strong>Capture</strong> to stop or resume recording, <strong>Frames</strong> and <strong>Events</strong> to choose what is shown, <strong>Auto-scroll</strong> to follow new entries, and <strong>Clear</strong> to empty that viewer. Search matches time, type, remote address, summary or bytes. Export the visible filtered entries to <code>.log</code> or <code>.csv</code>.</p>
+  <p><strong>View &gt; Log viewer</strong> aggregates endpoint and client logs, including entries retained from previous runs. Configure the minimum capture level (Trace includes protocol frames), file output, daily and/or size rollover, maximum file size, retention days, maximum file count and log folder there. Settings are saved per user in <code>%LocalAppData%\ProtoSim\logging.json</code>; rolling JSON Lines files are stored in the configured folder. Clear only empties the current viewer; use the retention settings or delete files yourself to remove archived logs.</p>
 </section>
 
 <section id="connections">
@@ -480,7 +483,7 @@ offset_s,tag,value
     <li><strong>Query FBs</strong> lists the FB instances of a resource, or the resources of the device when <em>Resource</em> is empty.</li>
     <li><strong>Raw</strong> sends any XML command to the resource (or the device) and shows the response.</li>
   </ul>
-  <p>Network links read pins through watches and write <em>Read + write</em> points back with <code>WRITE</code>.</p>
+  <p>Clients read pins through watches and write writable points with <code>WRITE</code>.</p>
   <h3>Simulated device</h3>
   <p>Answers <code>WRITE</code> (event inputs: a numeric tag counts triggers, a Bool tag toggles), watches, <code>QUERY FB</code>, and START/STOP/RESET as no-ops. Deployment commands such as <code>CREATE FB</code> get <code>UNSUPPORTED_CMD</code>. Other errors: <code>NO_SUCH_OBJECT</code>, <code>INVALID_DST</code> (unknown resource), <code>UNSUPPORTED_TYPE</code> (bad value) and <code>INVALID_OPERATION</code> (tag not Writeable). Injected errors map the fault error code to a reason (1 UNSUPPORTED_CMD, 2 NO_SUCH_OBJECT, 3 UNSUPPORTED_TYPE, 4 INVALID_STATE, 6 NOT_READY).</p>
   <h3>EcoStruxure Automation Expert</h3>
@@ -590,34 +593,25 @@ offset_s,tag,value
 </section>
 
 <section id="network">
-  <h2>Simulation network</h2>
-  <p>Simulators can talk to each other the way controllers in a real plant do: a line PLC reads a tank's level from an OPC UA server, a SCADA node reads several PLCs, a BMS writes a setpoint back. The simulators can be devices in one ProtoSim, or in ProtoSim instances on other computers (for example one per Raspberry Pi or per PC on the plant network).</p>
-  <p>A <strong>network link</strong> is a protocol client that polls points on a source device and copies them into tags of a device in this project. It speaks the source's own protocol, so the traffic is real and shows in both devices' traffic logs.</p>
-
-  <h3>The network wizard</h3>
-  <p>Open it with <strong>Network › Network wizard…</strong>, the <strong>Wizard</strong> button above <em>Network links</em>, or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>W</kbd>.</p>
+  <h2>Clients and tag sources</h2>
   <ol>
-    <li><strong>Source</strong> — pick a device in this project, a device in ProtoSim on another computer, or any server or real device.
-      <ul>
-        <li><em>Another computer</em>: the wizard searches the local network and lists every ProtoSim instance that shares its devices, with their devices and tags. Computers on another subnet don't hear the search; type their names or IP addresses in <em>Also ask</em>.</li>
-        <li><em>Any server</em>: pick the protocol, fill in the connection settings, and type the addresses on the next page.</li>
-      </ul></li>
-    <li><strong>Values</strong> — tick the tags to bring over. <em>Read</em> copies the source value into the tag here. <em>Read + write</em> also sends changes made here (by a client, logic, a scenario or simulation) back to the source; the source tag must be <strong>Writeable</strong>, and inputs (DNP3, BACnet inputs, Modbus input registers and discrete inputs, MTConnect) can only be read.</li>
-    <li><strong>Target</strong> — pick the device that receives the values. <em>Create new tags</em> adds a tag per value with a free address the wizard suggests (you can change it), named after the source tag; or copy into tags that already exist. Each target is checked before you continue.</li>
-    <li><strong>Finish</strong> — name the link, set the poll interval, and start it (and the source device, if it is stopped).</li>
+    <li>Choose <strong>REMOTE ENDPOINTS › + Add</strong> and a protocol, then configure the first tab, <strong>Connection</strong>. Click the pencil beside the name to rename it.</li>
+    <li>Add remote addresses in the client's tag grid. Datatypes are read-only; only protocol-relevant columns appear. Use <strong>Read / validate tags</strong> once or <strong>Start</strong> for polling. Invalid addresses, unavailable values and protocol failures appear in the Error column.</li>
+    <li>For OPC UA, BACnet, SNMP, MTConnect and Sparkplug B, use <strong>Browse remote device</strong>, select a tag, and choose <strong>Add selected tag</strong>. Sparkplug requires observed birth messages. Modbus and other protocols without browsing use manual addresses.</li>
+    <li>In an endpoint's tag grid, choose a client/tag in <strong>Source</strong>, or choose <strong>Internal simulator</strong>. Bound tags pause simulation and copy the remote value. Writable sources accept edits and send them back; read-only sources disable grid editing.</li>
   </ol>
-
-  <h3>The link page</h3>
-  <p>Select a link under <em>Network links</em> to see every point with its last value and status, the cycle count, failures and write-backs, and the client's traffic. Start and stop it, edit the connection while stopped, change directions, add or remove points, and choose whether it starts when the project opens. Read-only points pause their tag's own simulation while the link runs. Links are saved with the project.</p>
+  <p>OPC UA access rights are queried remotely; protocol input points and MTConnect are read-only. Protocols without per-tag access metadata (including Modbus) use the client's explicit <strong>Allow writes</strong> declaration, initially off for manually added tags. The remote device still enforces write permissions, and rejected writes appear as errors.</p>
+  <p>Remote tags appear alongside local tags in the logic designer's project-tag directory. Use tag-input blocks to read them and tag-output blocks for writable remote tags. Unavailable values and rejected writes produce logic errors.</p>
+  <p>Clients, groups, tag tables, source bindings, polling and auto-start choices are saved in the project and run on the headless server too. Old network links are migrated automatically; the wizard and network-link panel have been removed. Missing sources remain errors until reassigned.</p>
 
   <h3>Addresses</h3>
-  <p>Link points use the client's address syntax. For devices in ProtoSim the wizard fills them in:</p>
+  <p>Client tags use the remote protocol's address syntax:</p>
   <table>
     <tr><th>Protocol</th><th>Point address</th></tr>
-    <tr><td>Modbus TCP / RTU</td><td>The tag address (<code>HR:0</code>, <code>40001</code>, <code>CO:5</code>, <code>HR:10.3</code>), optionally with a unit ID: <code>U2:HR:0</code>. Neighbouring values are read with one request.</td></tr>
-    <tr><td>OPC UA</td><td>A node ID such as <code>ns=2;s=BOB.MARY.PV</code>, or just the path <code>BOB.MARY.PV</code> (ProtoSim's namespace). All nodes are read with one Read.</td></tr>
+    <tr><td>Modbus TCP / RTU</td><td>The tag address (<code>HR:0</code>, <code>40001</code>, <code>CO:5</code>, <code>HR:10.3</code>), optionally with a unit ID: <code>U2:HR:0</code>.</td></tr>
+    <tr><td>OPC UA</td><td>A node ID such as <code>ns=2;s=BOB.MARY.PV</code>, or just the path <code>BOB.MARY.PV</code> (ProtoSim's namespace).</td></tr>
     <tr><td>MQTT</td><td>The topic. Writes publish the value as text.</td></tr>
-    <tr><td>Sparkplug B</td><td><code>group/edge node:metric</code> or <code>group/edge node/device:metric</code>. The link asks for a rebirth if it hasn't seen the node's births.</td></tr>
+    <tr><td>Sparkplug B</td><td><code>group/edge node:metric</code> or <code>group/edge node/device:metric</code>. The client asks for a rebirth if it hasn't seen the node's births.</td></tr>
     <tr><td>REST API</td><td>The tag path (<code>sensors/temperature</code>). For other APIs, <code>path#json.path</code> picks a value out of the response (read-only).</td></tr>
     <tr><td>SNMP</td><td>The OID, with an optional <code>:syntax</code> for writes (<code>1.3.6.1.4.1.99999.1.1.0:gauge32</code>).</td></tr>
     <tr><td>BACnet/IP</td><td>The object, such as <code>AV:3</code>; reads and writes its present value (priority 16).</td></tr>
@@ -626,26 +620,26 @@ offset_s,tag,value
   </table>
 
   <h3>Sharing devices with other computers</h3>
-  <p><strong>Network › Share devices on the network</strong> (on by default) lets wizards on other computers find this ProtoSim. It answers searches on UDP port <code>47900</code> and serves the list of devices and tags on a TCP port of its own. Windows Firewall may ask to allow ProtoSim the first time; allow it on private networks. Turn sharing off on networks you don't trust: other computers can then no longer find this instance (its devices still answer clients that know their addresses).</p>
+  <p><strong>Clients › Share devices on the network</strong> (on by default) retains discovery compatibility with older ProtoSim instances. It answers searches on UDP port <code>47900</code> and serves the list of devices and tags on a TCP port of its own. Windows Firewall may ask to allow ProtoSim the first time; allow it on private networks. Turn sharing off on networks you don't trust: other computers can then no longer find this instance (its devices still answer clients that know their addresses).</p>
   <div class="note">The device list includes each device's connection settings, including any user names, passwords and community strings that clients need, so that a link on another computer can connect. REST API devices only listen on this computer, so they are not shared. BACnet/IP devices on computers with several network adapters need <em>Local IP address</em> set in their settings.</div>
 </section>
 
 <section id="projects">
   <h2>Project files</h2>
-  <p>Projects are saved as <code>.psim</code> files (JSON). A project holds devices, settings, tags, raw Modbus memory, network links and logic programs. Legacy client sessions are retained in project files but no longer run. To open a project at startup, pass its path on the command line: <code>ProtoSim.exe project.psim</code>.</p>
-  <p>If you close ProtoSim with unsaved changes to the project's configuration (devices, settings, tags, network links or logic), it asks what to do with them:</p>
+  <p>Projects are saved as <code>.psim</code> files (JSON). A project holds endpoints, settings, tags, raw Modbus memory, clients, source bindings and logic programs. Old links and client mappings migrate to client tables and endpoint source references. To open a project at startup, pass its path on the command line: <code>ProtoSim.exe project.psim</code>.</p>
+  <p>If you close ProtoSim with unsaved changes to the project's configuration (endpoints, settings, tags, clients, source bindings or logic), it asks what to do with them:</p>
   <ul>
     <li><strong>Save</strong> saves the project, asking for a file name if it hasn't been saved before, and then closes.</li>
     <li><strong>Discard</strong> closes without saving the changes.</li>
     <li><strong>Cancel</strong> keeps ProtoSim open. Cancelling the file dialog after Save does the same.</li>
   </ul>
-  <p>Tag values alone don't count as changes, because values of tags that aren't simulated are remembered anyway. While connected to a server there is nothing to ask, because the server saves every change itself.</p>
+  <p>When switching logic programs or closing the separate designer, ProtoSim also asks about unsaved changes to the current program. Discard restores that program and its instances without discarding other project edits. Saving writes the whole project. Tag values alone don't count as changes, because values of tags that aren't simulated are remembered anyway. While connected to a server, edits are sent automatically rather than discarded from a local snapshot; ProtoSim reports a failed send and keeps the window open.</p>
   <div class="note">Projects from earlier versions open unchanged. Tags that use the <em>None</em> simulation kind keep their value, and tags saved before the <strong>Writeable</strong> column existed are not writeable.</div>
 </section>
 
 <section id="server">
   <h2>Running on a server</h2>
-  <p><code>protosim-server</code> runs a ProtoSim project (devices, clients, network links and logic) without a screen, as a systemd service on Linux, a Windows service, or in a terminal. It serves a configuration API over HTTPS, protected by an access token and a self-signed certificate.</p>
+  <p><code>protosim-server</code> runs a ProtoSim project (endpoints, clients, source bindings and logic) without a screen, as a systemd service on Linux, a Windows service, or in a terminal. It serves a configuration API over HTTPS, protected by an access token and a self-signed certificate.</p>
   <p>To work with it, choose <strong>File › Connect to server…</strong>, pick <em>New server…</em> and enter the server's address and access token. Servers you've connected to are remembered in the list, most recent first: pick one and press <strong>Connect</strong> (its token is remembered, so it isn't asked again unless the server refuses it). The delete button next to the list forgets a server, its token and its trusted certificate. The start page (shown when no device is open) has the same choice: a <strong>Connect to server…</strong> button, or, once you've connected to servers before, their list with a <strong>Connect</strong> button that connects straight away, opening the window only when it needs to ask something. The first time, ProtoSim shows the server's certificate fingerprint: trust it only if it matches what <code>protosim-server info</code> shows on the server. ProtoSim remembers it and refuses any other certificate from that server. The window stays the same but shows the server's project: values, traffic, connections and statistics update live, and every edit, Start, Stop, value write, scenario run and replay goes to the server. Nothing runs on your computer while connected.</p>
   <ul>
     <li><strong>File › Open</strong> uploads a project file to the server, <strong>File › New</strong> clears the server's project, and <strong>File › Save As</strong> keeps a local copy.</li>
@@ -665,7 +659,7 @@ offset_s,tag,value
     <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></td><td>Save as</td></tr>
     <tr><td><kbd>F5</kbd></td><td>Start all devices</td></tr>
     <tr><td><kbd>Shift</kbd>+<kbd>F5</kbd></td><td>Stop all devices</td></tr>
-    <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>W</kbd></td><td>Network wizard</td></tr>
+
     <tr><td><kbd>Ctrl</kbd>+<kbd>B</kbd></td><td>Show or collapse the left panel</td></tr>
     <tr><td><kbd>F1</kbd></td><td>Open this help</td></tr>
   </table>

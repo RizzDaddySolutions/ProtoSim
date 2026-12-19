@@ -21,11 +21,14 @@ internal static class Api
 
     private static IResult Ok<T>(T value) => Results.Json(value, RemoteJson.Options);
 
+    /// <summary>Numbered traffic of each client session, filled when the browser asks for it.</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Core.Protocols.ClientSession, LogBuffer> ClientLogs = new();
+
     /// <summary>Runs a configuration change under the runtime's lock and turns bad input into 400 responses.</summary>
     private static async Task<IResult> Change(SimulatorRuntime rt, Func<Task<IResult>> action)
     {
         try { return await rt.LockedAsync(action); }
-        catch (Exception ex) when (ex is ArgumentException or FormatException or InvalidOperationException or JsonException or NotSupportedException)
+        catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException or InvalidOperationException or JsonException or NotSupportedException)
         {
             return Problem(ex.Message);
         }
@@ -66,6 +69,8 @@ internal static class Api
             LogicScanMs = rt.LogicScanMs,
             Devices = rt.Devices.Count,
             DevicesRunning = rt.Devices.Count(d => d.IsRunning),
+            Clients = rt.Clients.Count,
+            ClientsRunning = rt.Clients.Count(c => c.IsRunning),
             Links = rt.Links.Count,
             LinksRunning = rt.Links.Count(l => l.IsRunning),
             StartedUtc = started,
@@ -73,6 +78,11 @@ internal static class Api
         }));
 
         api.MapGet("/plugins", () => Ok(rt.Catalog.Plugins.Select(p => p.ToDto()).ToList()));
+
+        // Protocol settings, client capabilities and enums, so the browser client can build its editors.
+        var schema = new Lazy<SchemaDto>(() => Schema.Build(rt.Catalog));
+        api.MapGet("/schema", () => Ok(schema.Value));
+        api.MapGet("/logic/blocks", () => Ok(Schema.Blocks()));
 
         api.MapPut("/simulation", (SimulationSwitchDto body) =>
         {
@@ -172,6 +182,12 @@ internal static class Api
             return Results.NoContent();
         }));
 
+        api.MapPost("/devices/{name}/duplicate", (string name) => Change(rt, () =>
+        {
+            if (rt.FindDevice(name) is not { } d) return Task.FromResult(NotFound($"device '{name}'"));
+            return Task.FromResult(Ok(rt.DuplicateDevice(d).ToDetailDto()));
+        }));
+
         api.MapPost("/devices/{name}/start", (string name) => Change(rt, async () =>
         {
             if (rt.FindDevice(name) is not { } d) return NotFound($"device '{name}'");
@@ -252,8 +268,13 @@ internal static class Api
             int from = Math.Clamp(start ?? 0, 0, a.Count);
             int n = Math.Clamp(count ?? 100, 0, Math.Min(2000, a.Count - from));
             var values = new ushort[n];
-            for (int i = 0; i < n; i++) values[i] = a.Read(from + i);
-            return Ok(new AreaValuesDto { Start = from, Values = values });
+            var addresses = new List<string>(n);
+            for (int i = 0; i < n; i++)
+            {
+                values[i] = a.Read(from + i);
+                addresses.Add(a.FormatAddress(from + i));
+            }
+            return Ok(new AreaValuesDto { Start = from, Values = values, Addresses = addresses });
         });
 
         api.MapPut("/devices/{name}/areas/{area}", (string name, string area, AreaValuesDto body) =>
@@ -268,6 +289,57 @@ internal static class Api
             }
             return Results.NoContent();
         });
+
+        // ---- Device capabilities (Data, API clients and Database tabs) ----
+
+        api.MapGet("/devices/{name}/capabilities", (string name) => Change(rt, () =>
+            Task.FromResult(rt.FindDevice(name) is { } d ? Ok(Schema.Capabilities(d)) : NotFound($"device '{name}'"))));
+
+        api.MapPost("/devices/{name}/credentials/{clientId}/token", (string name, string clientId) => Change(rt, () =>
+        {
+            if (rt.FindDevice(name) is not { } d) return Task.FromResult(NotFound($"device '{name}'"));
+            if (d.DataModel is not Core.Protocols.ICredentialProvider provider) return Task.FromResult(Problem($"'{d.Name}' doesn't issue access tokens."));
+            if (provider.Clients.FirstOrDefault(c => c.ClientId == clientId) is not { } client) return Task.FromResult(NotFound($"API client '{clientId}' on '{name}'"));
+            if (!client.Enabled) return Task.FromResult(Problem($"API client '{clientId}' is disabled."));
+            var token = provider.IssueToken(client);
+            return Task.FromResult(Ok(new { token.AccessToken, token.ClientId, token.Scope, token.IssuedUtc, token.ExpiresUtc }));
+        }));
+
+        api.MapPost("/devices/{name}/credentials/revoke", (string name) => Change(rt, () =>
+        {
+            if (rt.FindDevice(name) is not { } d) return Task.FromResult(NotFound($"device '{name}'"));
+            if (d.DataModel is not Core.Protocols.ICredentialProvider provider) return Task.FromResult(Problem($"'{d.Name}' doesn't issue access tokens."));
+            provider.RevokeAllTokens();
+            return Task.FromResult(Results.NoContent());
+        }));
+
+        api.MapGet("/devices/{name}/database", (string name) => Change(rt, () =>
+        {
+            if (rt.FindDevice(name) is not { } d) return Task.FromResult(NotFound($"device '{name}'"));
+            if (d.DataModel is not Core.Protocols.IJsonDatabaseHost db) return Task.FromResult(Problem($"'{d.Name}' has no database."));
+            return Task.FromResult(Results.File(System.Text.Encoding.UTF8.GetBytes(db.ExportJson()), "application/json", $"{d.Name}-database.json"));
+        }));
+
+        api.MapPut("/devices/{name}/database", async (string name, HttpRequest request) =>
+        {
+            using var reader = new StreamReader(request.Body);
+            var json = await reader.ReadToEndAsync();
+            return await Change(rt, () =>
+            {
+                if (rt.FindDevice(name) is not { } d) return Task.FromResult(NotFound($"device '{name}'"));
+                if (d.DataModel is not Core.Protocols.IJsonDatabaseHost db) return Task.FromResult(Problem($"'{d.Name}' has no database."));
+                db.ImportJson(json);
+                return Task.FromResult(Results.NoContent());
+            });
+        });
+
+        api.MapPost("/devices/{name}/database/recreate", (string name) => Change(rt, () =>
+        {
+            if (rt.FindDevice(name) is not { } d) return Task.FromResult(NotFound($"device '{name}'"));
+            if (d.DataModel is not Core.Protocols.IJsonDatabaseHost db) return Task.FromResult(Problem($"'{d.Name}' has no database."));
+            db.Recreate();
+            return Task.FromResult(Results.NoContent());
+        }));
 
         // ---- Tags ----
 
@@ -314,10 +386,60 @@ internal static class Api
         api.MapPut("/devices/{name}/tags/{tag}/value", (string name, string tag, TagValueDto body) =>
         {
             if (rt.FindDevice(name) is not { } d) return NotFound($"device '{name}'");
-            if (d.FindTag(tag) is not { } t) return NotFound($"tag '{tag}' on '{name}'");
+            if ((d.FindTag(tag) ?? d.FindTag(Uri.UnescapeDataString(tag))) is not { } t) return NotFound($"tag '{tag}' on '{name}'");
             return RuntimeDevice.TryWrite(t, body.Value, out var error) ? Ok(t.ToDto(d)) : Problem(error!);
         });
 
+        // ---- Client sessions ----
+
+        api.MapPost("/clients/{id}/start", (string id) => Change(rt, () =>
+        {
+            if ((rt.FindClient(id) ?? rt.FindClient(Uri.UnescapeDataString(id))) is not { } client) return Task.FromResult(NotFound($"client '{id}'"));
+            client.Start();
+            return Task.FromResult(Results.NoContent());
+        }));
+        api.MapPost("/clients/{id}/stop", (string id) => Change(rt, async () =>
+        {
+            if ((rt.FindClient(id) ?? rt.FindClient(Uri.UnescapeDataString(id))) is not { } client) return NotFound($"client '{id}'");
+            await client.StopAsync();
+            return Results.NoContent();
+        }));
+        api.MapPost("/clients/{id}/read", (string id, CancellationToken ct) => Change(rt, async () =>
+        {
+            if ((rt.FindClient(id) ?? rt.FindClient(Uri.UnescapeDataString(id))) is not { } client) return NotFound($"client '{id}'");
+            await client.ReadAsync(ct);
+            rt.SynchronizeClientBindings();
+            return Results.NoContent();
+        }));
+        api.MapGet("/clients/{id}/browse", (string id, CancellationToken ct) => Change(rt, async () =>
+        {
+            if ((rt.FindClient(id) ?? rt.FindClient(Uri.UnescapeDataString(id))) is not { } client) return NotFound($"client '{id}'");
+            var tags = await client.BrowseAsync(ct);
+            return Ok(tags.Select(t => new ClientBrowseTagDto { Name = t.Name, Address = t.Address, DataType = t.DataType.ToString(), Writable = t.Writable }).ToList());
+        }));
+        api.MapPut("/clients/{id}/tags/{tagId}/value", (string id, string tagId, TagValueDto body, CancellationToken ct) => Change(rt, async () =>
+        {
+            if ((rt.FindClient(id) ?? rt.FindClient(Uri.UnescapeDataString(id))) is not { } client) return NotFound($"client '{id}'");
+            if ((client.Tags.FirstOrDefault(t => t.Id == tagId) ?? client.Tags.FirstOrDefault(t => t.Id == Uri.UnescapeDataString(tagId))) is not { } tag) return NotFound($"client tag '{tagId}'");
+            tag.RequestWrite(body.Value);
+            await client.ReadAsync(ct);
+            rt.SynchronizeClientBindings();
+            return tag.Error is { } error ? Problem(error) : Results.NoContent();
+        }));
+        api.MapGet("/clients/{id}/log", (string id, long? after) =>
+        {
+            if ((rt.FindClient(id) ?? rt.FindClient(Uri.UnescapeDataString(id))) is not { } client) return NotFound($"client '{id}'");
+            var buffer = ClientLogs.GetValue(client, _ => new LogBuffer());
+            buffer.DrainFrom(client.TrafficLog);
+            return Ok(buffer.Since(after ?? 0).Select(e => new LogEntryDto
+            {
+                Seq = e.Seq,
+                Timestamp = e.Entry.Timestamp,
+                Direction = e.Entry.Direction.ToString(),
+                Remote = e.Entry.Remote,
+                Summary = e.Entry.Summary,
+            }).ToList());
+        });
         // ---- Network links ----
 
         api.MapGet("/links", () => Ok(rt.Links.Select(l => l.ToDto()).ToList()));

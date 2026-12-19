@@ -85,6 +85,19 @@ public sealed class AgentTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ManagerBrowse_WalksAndMapsWireTypes()
+    {
+        await using var manager = new SnmpManager(new SnmpManagerSettings { Host = "127.0.0.1", Port = _agent.LocalEndPoint!.Port }, new ClientContext(new TrafficLog()));
+        var tags = await manager.BrowseTagsAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(TagDataType.Int32, Assert.Single(tags, t => t.Address == $"{Base}.2.0").DataType);
+        Assert.Equal(TagDataType.UInt32, Assert.Single(tags, t => t.Address == $"{Base}.3.0").DataType);
+        Assert.Equal(TagDataType.String, Assert.Single(tags, t => t.Address == $"{Base}.4.0").DataType);
+        Assert.All(tags, t => Assert.False(t.Writable));
+        await using var denied = new SnmpManager(new SnmpManagerSettings { Host = "127.0.0.1", Port = _agent.LocalEndPoint!.Port, ReadCommunity = "wrong", TimeoutMs = 200 }, new ClientContext(new TrafficLog()));
+        await Assert.ThrowsAnyAsync<Exception>(() => denied.BrowseTagsAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task GetReturnsSystemGroupAndTags()
     {
         var pdu = await SendAsync(new GetRequestMessage(1, VersionCode.V2, new OctetString("public"),

@@ -29,6 +29,8 @@ public sealed class ServerInfoDto
     public int LogicScanMs { get; set; }
     public int Devices { get; set; }
     public int DevicesRunning { get; set; }
+    public int Clients { get; set; }
+    public int ClientsRunning { get; set; }
     public int Links { get; set; }
     public int LinksRunning { get; set; }
     public DateTime StartedUtc { get; set; }
@@ -194,6 +196,35 @@ public sealed class TagStateDto
 {
     public string Name { get; set; } = string.Empty;
     public string? Value { get; set; }
+    public bool SourceWritable { get; set; }
+    public string? SourceError { get; set; }
+
+    /// <summary>Why the tag's address can't be used, or null.</summary>
+    public string? Error { get; set; }
+}
+
+public sealed class ClientBrowseTagDto
+{
+    public string Name { get; set; } = string.Empty;
+    public string Address { get; set; } = string.Empty;
+    public string DataType { get; set; } = string.Empty;
+    public bool Writable { get; set; }
+}
+
+public sealed class ClientTagStateDto
+{
+    public string Id { get; set; } = string.Empty;
+    public string? Value { get; set; }
+    public string? Error { get; set; }
+    public bool Writable { get; set; }
+}
+
+public sealed class ClientStateDto
+{
+    public string Id { get; set; } = string.Empty;
+    public bool Running { get; set; }
+    public string? Error { get; set; }
+    public List<ClientTagStateDto> Tags { get; set; } = [];
 }
 
 public sealed class DeviceStateDto
@@ -264,6 +295,7 @@ public sealed class RuntimeStateDto
     public long Revision { get; set; }
     public List<DeviceStateDto> Devices { get; set; } = [];
     public List<LinkStateDto> Links { get; set; } = [];
+    public List<ClientStateDto> Clients { get; set; } = [];
     /// <summary>Live values of every enabled logic program instance while logic runs, by instance id.</summary>
     public Dictionary<string, ProgramStateDto> Logic { get; set; } = [];
     /// <summary>The logic engine's scan cycle; null from servers that predate the fixed scan rate.</summary>
@@ -300,6 +332,9 @@ public sealed class AreaValuesDto
 {
     public int Start { get; set; }
     public ushort[] Values { get; set; } = [];
+
+    /// <summary>Display addresses of the values (e.g. "40001"), in responses only.</summary>
+    public List<string>? Addresses { get; set; }
 }
 
 /// <summary>A recording (the offset_s,tag,value CSV) to play back into a device's tags on the server.</summary>

@@ -12,10 +12,10 @@ public sealed class ProjectDocument : IJsonOnDeserialized
     public int Version { get; set; } = 1;
     public List<DeviceDocument> Devices { get; set; } = [];
 
-    /// <summary>Legacy client sessions retained for project compatibility; they are not executed.</summary>
+    /// <summary>Protocol clients and their remote tag tables.</summary>
     public List<ClientDocument> Clients { get; set; } = [];
 
-    /// <summary>Network links that feed project tags from other simulators, here or on other computers.</summary>
+    /// <summary>Legacy network links, read only for migration to clients and endpoint source references.</summary>
     public List<Network.LinkDocument> Links { get; set; } = [];
 
     /// <summary>Function block programs that wire tags across devices. They run through <see cref="LogicInstances"/>.</summary>
@@ -78,6 +78,8 @@ public sealed class TagDocument
     public WordOrder WordOrder { get; set; }
     public string Description { get; set; } = string.Empty;
     public SimulationSettings Simulation { get; set; } = new();
+    public string? ClientId { get; set; }
+    public string? ClientTagId { get; set; }
 
     /// <summary>Whether external clients may write the tag. Off by default, also in files from before the setting existed.</summary>
     public bool Writable { get; set; }
@@ -104,6 +106,8 @@ public sealed class TagDocument
             Description = t.Description,
             Simulation = t.Simulation.Clone(),
             Writable = t.Writable,
+            ClientId = t.ClientId,
+            ClientTagId = t.ClientTagId,
             Value = value,
         };
     }
@@ -117,13 +121,18 @@ public sealed class TagDocument
         Description = Description,
         Simulation = Simulation.Clone(),
         Writable = Writable,
+        ClientId = ClientId,
+        ClientTagId = ClientTagId,
     };
 }
 
 public sealed class ClientDocument
 {
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public List<ClientTagDocument> Tags { get; set; } = [];
     public string PluginId { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
+    public string Group { get; set; } = string.Empty;
     public JsonElement? Settings { get; set; }
     public JsonElement? Request { get; set; }
     public int PollIntervalMs { get; set; } = 1000;

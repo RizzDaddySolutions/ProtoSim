@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using Opc.Ua;
 using ProtoSim.Core.Data;
 using ProtoSim.Core.Diagnostics;
 using ProtoSim.Core.Protocols;
@@ -147,6 +148,57 @@ public sealed class LoopbackTests(ServerFixture fx) : IClassFixture<ServerFixtur
 {
     private static OpcUaClientRequest Req(OpcUaOperation op, string nodes = "", string values = "") =>
         new() { Operation = op, NodeIds = nodes, Values = values, SamplingIntervalMs = 100 };
+
+    [Fact]
+    public async Task NativeBrowseAndAccess_UseRemoteMetadata()
+    {
+        using var locked = fx.Model.Bind("Browser/Locked", TagDataType.Int32, WordOrder.ABCD);
+        locked.RemoteWritable = false;
+        using var writable = fx.Model.Bind("Browser/Writable", TagDataType.Float32, WordOrder.ABCD);
+        writable.RemoteWritable = true;
+        await using var client = fx.NewClient();
+        var ct = TestContext.Current.CancellationToken;
+        var tags = await client.BrowseTagsAsync(ct);
+        var a = Assert.Single(tags, t => t.Address == "ns=2;s=Browser/Locked");
+        var b = Assert.Single(tags, t => t.Address == "ns=2;s=Browser/Writable");
+        Assert.Equal(TagDataType.Int32, a.DataType);
+        Assert.False(a.Writable);
+        Assert.Equal(TagDataType.Float32, b.DataType);
+        Assert.True(b.Writable);
+        Assert.False(await client.IsTagWritableAsync(new LinkPoint(a.Address, a.DataType), ct));
+        Assert.True(await client.IsTagWritableAsync(new LinkPoint(b.Address, b.DataType), ct));
+        var error = await Assert.ThrowsAsync<ServiceResultException>(() => client.IsTagWritableAsync(new LinkPoint("ns=2;s=missing", TagDataType.Int32), ct));
+        Assert.Equal(StatusCodes.BadNodeIdUnknown, error.StatusCode.Code);
+    }
+
+    [Fact]
+    public async Task RemoteAccess_ServiceFailureThrows()
+    {
+        await using var client = fx.NewClient();
+        var ct = TestContext.Current.CancellationToken;
+        await client.ConnectAsync(ct);
+        fx.Faults.ErrorResponsePercent = 100;
+        try
+        {
+            var error = await Assert.ThrowsAsync<ServiceResultException>(() => client.IsTagWritableAsync(new LinkPoint("Plant/Tank1/Level", TagDataType.Float64), ct));
+            Assert.Equal(StatusCodes.BadInternalError, error.StatusCode.Code);
+        }
+        finally { fx.Faults.ErrorResponsePercent = 0; }
+    }
+
+    [Fact]
+    public async Task LinkRead_DoesNotConvertBadRowsToValues()
+    {
+        await using var client = fx.NewClient();
+        var plan = Assert.Single(new OpcUaPlugin().CreateLinkReads([new("ns=2;s=Plant/Tank1/Level", TagDataType.Float64), new("ns=2;s=missing", TagDataType.String)]));
+        var result = await client.ExecuteAsync(plan.Request, TestContext.Current.CancellationToken);
+        Assert.True(result.Success, result.Message);
+        Assert.NotNull(plan.Value!(0, result.Rows[0]));
+        Assert.StartsWith("Bad", result.Rows[1].Raw);
+        Assert.Null(plan.Value!(1, result.Rows[1]));
+        Assert.Null(plan.Value!(1, new ClientResultRow("missing", "Uncertain · Int32", "42") { Typed = 42 }));
+        Assert.Null(plan.Value!(1, new ClientResultRow("array", "Good · Int32", "[1, 2]")));
+    }
 
     [Fact]
     public async Task Browse_ShowsTagHierarchy()

@@ -7,7 +7,9 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using ProtoSim.App.Mvvm;
 using ProtoSim.Core;
+using ProtoSim.Core.Data;
 using ProtoSim.Core.Logic;
+using ProtoSim.Core.Protocols;
 using ProtoSim.Core.Simulation;
 using ProtoSim.App.Services;
 using ProtoSim.Remote.Contracts;
@@ -20,22 +22,86 @@ namespace ProtoSim.App.ViewModels;
 public sealed class ProjectTagDirectory : ITagDirectory
 {
     private volatile Dictionary<string, SimTag> _map = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ClientLogicTags _clients = new();
     private string _signature = string.Empty;
+    private List<object> _tagIdentities = [];
+    private Dictionary<string, string> _referenceByLabel = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<SimTag, string> _labels = [];
+    private Dictionary<SimTag, (DeviceViewModel Device, TagViewModel Tag)> _localTags = [];
+    private Dictionary<SimTag, (ClientSession Client, ClientTag Tag)> _remoteTags = [];
 
     public static string Reference(DeviceViewModel device, SimTag tag) => $"{device.Name}/{tag.Name}";
 
-    public SimTag? Find(string reference) => _map.GetValueOrDefault(reference.Trim());
+    public string StoredReference(string label) => _referenceByLabel.GetValueOrDefault(label, label);
 
-    /// <summary>Tag references for pickers, by device then tag name.</summary>
+    public string DisplayReference(string reference) => Find(reference) is { } tag
+        ? _labels.GetValueOrDefault(tag, reference) : reference;
+
+    public SimTag? Find(string reference)
+    {
+        reference = StoredReference(reference.Trim());
+        return _clients.Find(reference) ?? _map.GetValueOrDefault(reference);
+    }
+
+    public string EditableValue(string reference)
+    {
+        var tag = Find(reference) ?? throw new InvalidOperationException("The tag is unavailable.");
+        if (_remoteTags.TryGetValue(tag, out var remote))
+        {
+            if (!remote.Tag.CanWrite) throw new InvalidOperationException(remote.Tag.Error ?? "The remote tag is read-only.");
+            return remote.Tag.ValueText;
+        }
+        if (!tag.Writable || !tag.CanEditValue)
+            throw new InvalidOperationException(tag.SourceError ?? "The tag is read-only.");
+        return ValueConverter.Format((tag.Binding ?? throw new InvalidOperationException("The tag address is invalid.")).Read());
+    }
+
+    public async Task WriteValueAsync(string reference, string value)
+    {
+        if (RemoteSession.Current is { } session) await session.FlushAsync();
+        EditableValue(reference);
+        var tag = Find(reference)!;
+        var converted = ValueConverter.Coerce(value, tag.DataType);
+        if (_remoteTags.TryGetValue(tag, out var remote))
+        {
+            if (RemoteSession.Current is { } server)
+                await server.Client.WriteClientTagAsync(remote.Client.Id, remote.Tag.Id, ValueConverter.Format(converted));
+            else
+            {
+                remote.Tag.RequestWrite(converted);
+                await remote.Client.ReadAsync();
+                if (remote.Tag.HasError) throw new InvalidOperationException(remote.Tag.Error);
+            }
+        }
+        else if (_localTags.TryGetValue(tag, out var local))
+        {
+            if (RemoteSession.Current is { } server)
+                await server.Client.WriteValueAsync(local.Device.Name, tag.Name, ValueConverter.Format(converted));
+            else tag.Binding!.Write(converted);
+            local.Tag.Refresh();
+        }
+        else throw new InvalidOperationException("The tag is unavailable.");
+    }
+
+    /// <summary>Tag references for pickers, by device or client then tag name.</summary>
     public IReadOnlyList<string> References { get; private set; } = [];
+    public int Revision { get; private set; }
 
-    /// <summary>Rebuilds the map when devices or tags changed. Returns true when it did.</summary>
-    public bool Refresh(IEnumerable<DeviceViewModel> devices)
+    /// <summary>Rebuilds the map when devices, clients or tags changed. Returns true when it did.</summary>
+    public bool Refresh(IEnumerable<DeviceViewModel> devices, IEnumerable<ClientSession>? clients = null)
     {
         var list = devices.ToList();
-        var signature = string.Join("\n", list.Select(d => d.Name + "|" + string.Join("|", d.Tags.Select(t => t.Tag.Name + "@" + t.Tag.Address))));
-        if (signature == _signature) return false;
+        var clientList = (clients ?? []).ToList();
+        var identities = list.SelectMany(d => new object[] { d }.Concat(d.Tags.Cast<object>()))
+            .Concat(clientList.SelectMany(c => new object[] { c }.Concat(c.Tags.Cast<object>()))).ToList();
+        var signature = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            Devices = list.Select(d => new { d.Name, Tags = d.Tags.Select(t => new { t.Tag.Name, t.Tag.Address }) }),
+            Clients = clientList.Select(c => new { c.Id, c.Name, Tags = c.Tags.Select(t => new { t.Id, t.Name, t.Address, t.DataType }) }),
+        });
+        if (signature == _signature && identities.SequenceEqual(_tagIdentities)) return false;
         _signature = signature;
+        _tagIdentities = identities;
 
         var map = new Dictionary<string, SimTag>(StringComparer.OrdinalIgnoreCase);
         var refs = new List<string>();
@@ -49,8 +115,32 @@ public sealed class ProjectTagDirectory : ITagDirectory
             foreach (var t in d.Tags.Select(t => t.Tag)) map.TryAdd($"{d.Name}/{t.Address}", t);
         }
         TagNames.AddUnique(map, list.SelectMany(d => d.Tags.Select(t => t.Tag)));
+        _clients.Refresh(clientList);
+        var referenceByLabel = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var labels = new Dictionary<SimTag, string>();
+        var remoteTags = new Dictionary<SimTag, (ClientSession Client, ClientTag Tag)>();
+        var used = map.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var client in clientList)
+        foreach (var tag in client.Tags)
+        {
+            var reference = ClientLogicTags.Reference(client, tag);
+            if (_clients.Find(reference) is not { } facade) continue;
+            var label = $"{client.Name}/{tag.Name}";
+            var unique = label;
+            for (int n = 2; !used.Add(unique); n++) unique = $"{label} ({n})";
+            referenceByLabel.Add(unique, reference);
+            labels[facade] = unique;
+            remoteTags[facade] = (client, tag);
+            refs.Add(unique);
+        }
+        _referenceByLabel = referenceByLabel;
+        _labels = labels;
+        _remoteTags = remoteTags;
+        _localTags = list.SelectMany(d => d.Tags.Select(t => (Device: d, Tag: t)))
+            .ToDictionary(t => t.Tag.Tag);
         _map = map;
         References = refs;
+        Revision++;
         return true;
     }
 }
@@ -82,6 +172,10 @@ public sealed class LogicViewModel : ObservableObject
     private int _scanMs = LogicSetup.DefaultScanMs;
     private string _tagFilter = string.Empty;
     private IReadOnlyList<PaletteItemViewModel> _tagItems = [];
+    private int _tagRevision;
+    private readonly Dictionary<string, (LogicProgram Program, List<LogicInstance> Instances, string Signature)> _savedPrograms = [];
+
+    public Func<Task<bool>>? SaveProjectAsync { get; set; }
 
     public LogicViewModel(ProjectTagDirectory directory)
     {
@@ -165,6 +259,77 @@ public sealed class LogicViewModel : ObservableObject
 
     public int InstanceCount => Programs.Sum(p => p.Instances.Count);
 
+    private static string ProgramSignature(LogicProgram program, List<LogicInstance> instances) =>
+        System.Text.Json.JsonSerializer.Serialize(new { Program = program, Instances = instances });
+
+    public void MarkProgramsSaved() => MarkProgramsSaved(ToModels(), InstanceModels());
+
+    public void MarkProgramsSaved(IEnumerable<LogicProgram> programs, IEnumerable<LogicInstance> instances)
+    {
+        _savedPrograms.Clear();
+        var byProgram = instances.ToLookup(i => i.ProgramId, StringComparer.Ordinal);
+        foreach (var program in programs)
+        {
+            var model = program.Clone();
+            var savedInstances = byProgram[program.Id].Select(i => i.Clone()).ToList();
+            _savedPrograms[program.Id] = (model, savedInstances, ProgramSignature(model, savedInstances));
+        }
+    }
+
+    public void ForgetSavedPrograms() => _savedPrograms.Clear();
+
+    public bool ConfirmProgramChange()
+    {
+        var program = SelectedProgram;
+        if (program == null) return true;
+        if (RemoteSession.Current is { } remote)
+        {
+            try { Modal.Wait(FlushRemoteAsync(remote)); return true; }
+            catch (Exception ex)
+            {
+                Views.MessageDialog.Show(RemoteSession.Describe(ex), "Couldn't send changes to server", MessageBoxButton.OK, MessageBoxImage.Error);
+                return false;
+            }
+        }
+        if (_savedPrograms.TryGetValue(program.Id, out var saved) &&
+            saved.Signature == ProgramSignature(program.ToModel(), program.ToInstanceModels())) return true;
+        var answer = Views.MessageDialog.Show($"The program '{program.Name}' has unsaved changes. Save the project before continuing?",
+            "Unsaved logic changes", MessageBoxButton.SaveDiscardCancel, MessageBoxImage.Warning);
+        if (answer == MessageBoxResult.Cancel || answer == MessageBoxResult.None) return false;
+        if (answer == MessageBoxResult.Yes)
+        {
+            try { return SaveProjectAsync != null && Modal.Wait(SaveProjectAsync()); }
+            catch (Exception ex)
+            {
+                Views.MessageDialog.Show(RemoteSession.Describe(ex), "Couldn't save project", MessageBoxButton.OK, MessageBoxImage.Error);
+                return false;
+            }
+        }
+        int index = Programs.IndexOf(program);
+        if (index < 0) return true;
+        program.Changed -= OnProgramChanged;
+        if (_savedPrograms.TryGetValue(program.Id, out saved))
+        {
+            var restored = new ProgramViewModel(saved.Program.Clone(), saved.Instances.Select(i => i.Clone()), this);
+            restored.Changed += OnProgramChanged;
+            Programs[index] = restored;
+            SelectedProgram = restored;
+        }
+        else
+        {
+            Programs.RemoveAt(index);
+            SelectedProgram = null;
+        }
+        OnProgramChanged();
+        return true;
+    }
+
+    private static async Task<bool> FlushRemoteAsync(RemoteSession remote)
+    {
+        await remote.FlushAsync();
+        return true;
+    }
+
     /// <summary>The engine's fixed scan interval in milliseconds; every instance runs once per scan.</summary>
     public int ScanMs
     {
@@ -223,6 +388,7 @@ public sealed class LogicViewModel : ObservableObject
 
     /// <summary>Finds tags for binding checks.</summary>
     internal ITagDirectory Directory => _directory;
+    internal ProjectTagDirectory ProjectTags => _directory;
 
     /// <summary>Project tags in the palette, filtered by <see cref="TagFilter"/>.</summary>
     public IReadOnlyList<PaletteItemViewModel> TagItems { get => _tagItems; private set => SetProperty(ref _tagItems, value); }
@@ -238,7 +404,7 @@ public sealed class LogicViewModel : ObservableObject
         var tagIn = BlockLibrary.Find("TAG_IN")!;
         TagItems = _directory.References
             .Where(r => _tagFilter.Length == 0 || r.Contains(_tagFilter, StringComparison.OrdinalIgnoreCase))
-            .Select(r => new PaletteItemViewModel(r, "Drag onto the canvas: a Tag in block. Hold Ctrl while dropping for a Tag out block.", tagIn, r))
+            .Select(r => new PaletteItemViewModel(r, "Drag onto the canvas: a Tag in block. Hold Ctrl while dropping for a Tag out block.", tagIn, _directory.StoredReference(r)))
             .ToList();
     }
 
@@ -272,6 +438,7 @@ public sealed class LogicViewModel : ObservableObject
 
     private void AddNewProgram()
     {
+        if (!ConfirmProgramChange()) return;
         if (AskProgramName("New program", UniqueName(), null) is not { } name) return;
         var program = new LogicProgram { Name = name };
         // A new program runs straight away through one instance; add parameters and more instances to reuse it.
@@ -280,7 +447,7 @@ public sealed class LogicViewModel : ObservableObject
 
     private void DuplicateProgram()
     {
-        if (SelectedProgram is not { } source) return;
+        if (SelectedProgram == null || !ConfirmProgramChange() || SelectedProgram is not { } source) return;
         var copy = source.ToModel().Clone();
         copy.Id = LogicBlock.NewId();
         copy.Name = UniqueName(source.Name);
@@ -354,10 +521,12 @@ public sealed class LogicViewModel : ObservableObject
     }
 
     /// <summary>Called by the UI timer.</summary>
-    public void Refresh(IEnumerable<DeviceViewModel> devices, bool isSelected)
+    public void Refresh(IEnumerable<DeviceViewModel> devices, bool isSelected, IEnumerable<ClientSession>? clients = null)
     {
-        if (_directory.Refresh(devices))
+        _directory.Refresh(devices, clients);
+        if (_tagRevision != _directory.Revision)
         {
+            _tagRevision = _directory.Revision;
             OnPropertyChanged(nameof(TagReferences));
             RebuildTagItems();
             foreach (var p in Programs) p.OnTagReferencesChanged();
@@ -406,6 +575,7 @@ public sealed class LogicViewModel : ObservableObject
                 Views.MessageDialog.Show("The file contains no programs or instances.", "Import logic", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
+            if (!ConfirmProgramChange()) return;
             var programs = ToModels();
             var instances = InstanceModels();
             var result = LogicExchange.Merge(programs, instances, package);
@@ -480,6 +650,7 @@ public sealed class LogicViewModel : ObservableObject
         SelectedProgram = Programs.FirstOrDefault();
         ScanMs = scanMs;
         AutoRun = autoRun;
+        MarkProgramsSaved();
     }
 
     private void Rebuild(IEnumerable<LogicProgram> programs, IEnumerable<LogicInstance> instances)
@@ -498,6 +669,7 @@ public sealed class LogicViewModel : ObservableObject
         foreach (var p in Programs) p.Changed -= OnProgramChanged;
         Programs.Clear();
         SelectedProgram = null;
+        _savedPrograms.Clear();
         AutoRun = false;
         ScanMs = LogicSetup.DefaultScanMs;
         OnPropertyChanged(nameof(InstanceCount));
@@ -599,6 +771,8 @@ public sealed class ProgramViewModel : ObservableObject
     internal void OnTagReferencesChanged()
     {
         OnPropertyChanged(nameof(TagChoices));
+        foreach (var parameter in Parameters) parameter.RefreshTagName();
+        foreach (var block in Blocks) block.OnParamsReplaced();
         foreach (var i in Instances) i.Recheck();
     }
 
@@ -784,6 +958,8 @@ public sealed class ParameterViewModel : ObservableObject
 
     public LogicParameter Model { get; }
 
+    internal void RefreshTagName() => OnPropertyChanged(nameof(Default));
+
     public string Name
     {
         get => Model.Name;
@@ -820,10 +996,11 @@ public sealed class ParameterViewModel : ObservableObject
 
     public string Default
     {
-        get => Model.Default;
+        get => Kind == LogicParameterKind.Tag ? _program.Owner.ProjectTags.DisplayReference(Model.Default) : Model.Default;
         set
         {
             value = (value ?? string.Empty).Trim();
+            if (Kind == LogicParameterKind.Tag) value = _program.Owner.ProjectTags.StoredReference(value);
             if (Model.Default == value) return;
             Model.Default = value;
             OnPropertyChanged();
@@ -971,22 +1148,24 @@ public sealed class ArgumentViewModel : ObservableObject
     public string KindText => Parameter.Kind.ToString();
     public string Description => Parameter.Description;
     public bool IsTag => Parameter.Kind == LogicParameterKind.Tag;
-    public string Placeholder => Parameter.Default.Length > 0 ? Parameter.Default : "(no default)";
+    public string Placeholder => Parameter.Default.Length > 0
+        ? (IsTag ? _instance.Program.Owner.ProjectTags.DisplayReference(Parameter.Default) : Parameter.Default) : "(no default)";
 
     public string Value
     {
-        get => _instance.Argument(Parameter.Name);
+        get => IsTag ? _instance.Program.Owner.ProjectTags.DisplayReference(_instance.Argument(Parameter.Name)) : _instance.Argument(Parameter.Name);
         set
         {
             value = (value ?? string.Empty).Trim();
-            if (Value == value) return;
+            if (IsTag) value = _instance.Program.Owner.ProjectTags.StoredReference(value);
+            if (_instance.Argument(Parameter.Name) == value) return;
             _instance.SetArgument(Parameter.Name, value);
             OnPropertyChanged();
         }
     }
 
     /// <summary>What the value resolves to with other parameters filled in, e.g. TANK14.LEVEL.</summary>
-    public string Resolved => _check?.Value ?? string.Empty;
+    public string Resolved => IsTag ? _instance.Program.Owner.ProjectTags.DisplayReference(_check?.Value ?? string.Empty) : _check?.Value ?? string.Empty;
 
     /// <summary>True when the resolved value differs from what was typed, so it's worth showing.</summary>
     public bool ShowsResolved => _check is { } c && c.Value.Length > 0 && c.Value != c.Text;
@@ -1000,6 +1179,8 @@ public sealed class ArgumentViewModel : ObservableObject
     internal void Apply(ParameterCheck? check)
     {
         _check = check;
+        OnPropertyChanged(nameof(Value));
+        OnPropertyChanged(nameof(Placeholder));
         OnPropertyChanged(nameof(Resolved));
         OnPropertyChanged(nameof(ShowsResolved));
         OnPropertyChanged(nameof(Problem));
@@ -1079,6 +1260,19 @@ public sealed class BlockViewModel : ObservableObject
 
     public string Title => string.IsNullOrWhiteSpace(Model.Label) ? Def.DisplayName : Model.Label;
 
+    public string ResolvedTagReference
+    {
+        get
+        {
+            if (Def.Type is not ("TAG_IN" or "TAG_OUT")) return string.Empty;
+            var values = LogicBinding.Values(Program.ToModel(), Program.LiveInstance?.ToModel(Program.Id));
+            return LogicBinding.Substitute(Model.Param("Tag", ""), values);
+        }
+    }
+
+    public string EditableTagValue() => Program.Owner.ProjectTags.EditableValue(ResolvedTagReference);
+    public Task WriteTagValueAsync(string value) => Program.Owner.ProjectTags.WriteValueAsync(ResolvedTagReference, value);
+
     public string Label
     {
         get => Model.Label;
@@ -1092,7 +1286,7 @@ public sealed class BlockViewModel : ObservableObject
         {
             var values = LogicBinding.Values(Program.ToModel(), Program.LiveInstance?.ToModel(Program.Id));
             string Display(string value) => Program.Owner.IsRunning ? LogicBinding.Substitute(value, values) : value;
-            if (Model.Params.TryGetValue("Tag", out var tag)) return string.IsNullOrWhiteSpace(tag) ? "(choose a tag)" : Display(tag);
+            if (Model.Params.TryGetValue("Tag", out var tag)) return string.IsNullOrWhiteSpace(tag) ? "(choose a tag)" : Program.Owner.ProjectTags.DisplayReference(Display(tag));
             var shown = Def.Parameters.Where(p => p.Kind is ParamKind.Number or ParamKind.Choice)
                 .Select(p => $"{p.Name} {Display(Model.Param(p.Name, p.Default))}").Take(3);
             return string.Join(" · ", shown);
@@ -1105,7 +1299,7 @@ public sealed class BlockViewModel : ObservableObject
         {
             if (!Model.Params.TryGetValue("Tag", out var tag) || string.IsNullOrWhiteSpace(tag)) return Error ?? Def.Description;
             var values = LogicBinding.Values(Program.ToModel(), Program.LiveInstance?.ToModel(Program.Id));
-            var resolved = LogicBinding.Substitute(tag, values);
+            var resolved = Program.Owner.ProjectTags.DisplayReference(LogicBinding.Substitute(tag, values));
             return Error is { Length: > 0 } error ? $"{resolved}\n{error}" : resolved;
         }
     }
@@ -1285,7 +1479,11 @@ public sealed class ParamViewModel : ObservableObject
     public IReadOnlyList<string> Choices => Def.Choices ?? [];
     public IReadOnlyList<string> TagReferences => _block.Program.TagChoices;
 
-    internal void OnReplaced() => OnPropertyChanged(nameof(Value));
+    internal void OnReplaced()
+    {
+        OnPropertyChanged(nameof(Value));
+        OnPropertyChanged(nameof(TagReferences));
+    }
 
     /// <summary>Opens the tag list (the program's Tag parameters first) and puts the choice in <see cref="Value"/>.</summary>
     public void PickTag()
@@ -1295,10 +1493,11 @@ public sealed class ParamViewModel : ObservableObject
 
     public string Value
     {
-        get => _block.Model.Param(Def.Name, Def.Default);
+        get => IsTag ? _block.Program.Owner.ProjectTags.DisplayReference(_block.Model.Param(Def.Name, Def.Default)) : _block.Model.Param(Def.Name, Def.Default);
         set
         {
             value = (value ?? string.Empty).Trim();
+            if (IsTag) value = _block.Program.Owner.ProjectTags.StoredReference(value);
             // A number setting may also be a program parameter, e.g. {HighLimit}.
             if (IsNumber && !value.Contains('{') && !double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
             {
@@ -1306,7 +1505,7 @@ public sealed class ParamViewModel : ObservableObject
                 return;
             }
             Error = null;
-            if (Value == value) return;
+            if (_block.Model.Param(Def.Name, Def.Default) == value) return;
             _block.Model.Params[Def.Name] = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(BoolValue));

@@ -40,7 +40,7 @@ public static class TagFiles
 public static class TagCsv
 {
     private static readonly string[] Columns =
-        ["Name", "Address", "DataType", "Simulate", "Simulation", "Min", "Max", "PeriodSeconds", "Step", "IntervalMs", "Writeable", "Description"];
+        ["Name", "Address", "DataType", "Simulate", "Simulation", "Min", "Max", "PeriodSeconds", "Step", "IntervalMs", "Writeable", "Description", "ClientId", "ClientTagId"];
 
     public static void Write(string path, IEnumerable<SimTag> tags)
     {
@@ -53,7 +53,7 @@ public static class TagCsv
             sb.AppendLine(string.Join(",",
                 Quote(t.Name), Quote(t.Address), t.DataType, s.Enabled, s.Kind,
                 s.Min.ToString(inv), s.Max.ToString(inv), s.PeriodSeconds.ToString(inv), s.Step.ToString(inv),
-                s.IntervalMs.ToString(inv), t.Writable, Quote(t.Description)));
+                s.IntervalMs.ToString(inv), t.Writable, Quote(t.Description), Quote(t.ClientId ?? string.Empty), Quote(t.ClientTagId ?? string.Empty)));
         }
         File.WriteAllText(path, sb.ToString(), Encoding.UTF8);
     }
@@ -85,6 +85,8 @@ public static class TagCsv
                 // Older files have a WordOrder column; Modbus devices now take the order from their settings.
                 WordOrder = En("WordOrder", WordOrder.ABCD),
                 Description = Get("Description"),
+                ClientId = string.IsNullOrEmpty(Get("ClientId")) ? null : Get("ClientId"),
+                ClientTagId = string.IsNullOrEmpty(Get("ClientTagId")) ? null : Get("ClientTagId"),
                 Writable = bool.TryParse(Get("Writeable"), out var writable) && writable,
                 Simulation = new SimulationSettings
                 {
@@ -151,6 +153,8 @@ public static class TagJson
         public TagDataType DataType { get; set; } = TagDataType.UInt16;
         public bool Writeable { get; set; }
         public string Description { get; set; } = string.Empty;
+        public string? ClientId { get; set; }
+        public string? ClientTagId { get; set; }
         public SimulationEntry Simulation { get; set; } = new();
 
         /// <summary>Accepted for files written by hand with the code's spelling.</summary>
@@ -183,6 +187,8 @@ public static class TagJson
             DataType = t.DataType,
             Writeable = t.Writable,
             Description = t.Description,
+            ClientId = t.ClientId,
+            ClientTagId = t.ClientTagId,
             Simulation = new SimulationEntry
             {
                 Enabled = t.Simulation.Enabled,
@@ -222,6 +228,8 @@ public static class TagJson
             DataType = e.DataType,
             Description = e.Description ?? string.Empty,
             Writable = e.Writeable,
+            ClientId = e.ClientId,
+            ClientTagId = e.ClientTagId,
             Simulation = new SimulationSettings
             {
                 Enabled = e.Simulation?.Enabled ?? false,

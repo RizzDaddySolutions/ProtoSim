@@ -1,4 +1,5 @@
 using ProtoSim.Core.Logic;
+using ProtoSim.Core.Protocols;
 using ProtoSim.Core.Simulation;
 
 namespace ProtoSim.Runtime;
@@ -7,12 +8,13 @@ namespace ProtoSim.Runtime;
 public sealed class RuntimeTagDirectory : ITagDirectory
 {
     private volatile Dictionary<string, SimTag> _map = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ClientLogicTags _clients = new();
 
-    public SimTag? Find(string reference) => _map.GetValueOrDefault(reference.Trim());
+    public SimTag? Find(string reference) => _clients.Find(reference.Trim()) ?? _map.GetValueOrDefault(reference.Trim());
 
     public IReadOnlyList<string> References { get; private set; } = [];
 
-    public void Refresh(IEnumerable<RuntimeDevice> devices)
+    public void Refresh(IEnumerable<RuntimeDevice> devices, IEnumerable<ClientSession>? clients = null)
     {
         var map = new Dictionary<string, SimTag>(StringComparer.OrdinalIgnoreCase);
         var refs = new List<string>();
@@ -24,7 +26,8 @@ public sealed class RuntimeTagDirectory : ITagDirectory
             foreach (var t in tags) map.TryAdd($"{d.Name}/{t.Address}", t);
         }
         TagNames.AddUnique(map, devices.SelectMany(d => d.Tags));
+        _clients.Refresh(clients ?? []);
         _map = map;
-        References = refs;
+        References = [.. refs, .. _clients.References];
     }
 }

@@ -43,7 +43,7 @@ internal static class State
                 ReplayLoop = d.Replayer?.Loop ?? false,
                 ReplayLoops = d.Replayer?.Loops ?? 0,
                 ReplayErrors = d.Replayer?.Errors ?? 0,
-                Tags = d.Tags.Select(t => new TagStateDto { Name = t.Name, Value = RuntimeDevice.ReadText(t) }).ToList(),
+                Tags = d.Tags.Select(t => new TagStateDto { Name = t.Name, Value = RuntimeDevice.ReadText(t), SourceWritable = t.SourceWritable, SourceError = t.SourceError, Error = d.TagError(t) }).ToList(),
             };
             if (string.Equals(d.Name, device, StringComparison.OrdinalIgnoreCase))
             {
@@ -54,6 +54,14 @@ internal static class State
                 }).ToList();
             }
             state.Devices.Add(ds);
+        }
+        foreach (var c in rt.Clients)
+        {
+            state.Clients.Add(new ClientStateDto
+            {
+                Id = c.Id, Running = c.IsRunning, Error = c.Error,
+                Tags = c.Tags.Select(t => new ClientTagStateDto { Id = t.Id, Value = t.Value == null ? null : t.ValueText, Error = t.Error, Writable = t.Writable }).ToList(),
+            });
         }
         foreach (var l in rt.Links)
         {

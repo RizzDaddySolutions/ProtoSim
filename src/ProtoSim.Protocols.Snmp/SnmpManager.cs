@@ -66,7 +66,7 @@ public sealed class SnmpManagerRequest
 }
 
 /// <summary>SNMP manager (v1/v2c): Get, Walk and Set.</summary>
-public sealed class SnmpManager(SnmpManagerSettings settings, ClientContext context) : IProtocolClient
+public sealed class SnmpManager(SnmpManagerSettings settings, ClientContext context) : IProtocolClient, IProtocolTagBrowser
 {
     private bool _reachable;
 
@@ -171,6 +171,32 @@ public sealed class SnmpManager(SnmpManagerSettings settings, ClientContext cont
             Log.Error(Remote, $"{r.Operation} failed: {ex.Message}");
             return ClientResult.Fail(ex.Message, sw.Elapsed);
         }
+    }
+
+    /// <summary>Walks the internet OID tree; SNMP does not expose write access through a walk.</summary>
+    public async Task<IReadOnlyList<BrowsedTag>> BrowseTagsAsync(CancellationToken cancellationToken = default)
+    {
+        var ep = await EndpointAsync(cancellationToken);
+        var variables = new List<Variable>();
+        await Task.Run(() => Messenger.Walk(Version, ep, new OctetString(settings.ReadCommunity),
+            new ObjectIdentifier("1.3.6.1"), variables, settings.TimeoutMs, WalkMode.WithinSubtree), cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        _reachable = true;
+        var tags = new List<BrowsedTag>();
+        foreach (var v in variables)
+        {
+            TagDataType? type = v.Data switch
+            {
+                Integer32 => TagDataType.Int32,
+                Counter32 or Gauge32 or TimeTicks => TagDataType.UInt32,
+                Counter64 => TagDataType.UInt64,
+                OctetString or IP or ObjectIdentifier => TagDataType.String,
+                NoSuchObject or NoSuchInstance or EndOfMibView => throw new InvalidOperationException($"Walk returned {v.Data.TypeCode} for {v.Id}."),
+                _ => null,
+            };
+            if (type != null) tags.Add(new BrowsedTag(v.Id.ToString(), v.Id.ToString(), type.Value, false));
+        }
+        return tags;
     }
 
     private static string Text(ISnmpData d) => d switch

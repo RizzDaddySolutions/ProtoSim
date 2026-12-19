@@ -89,8 +89,12 @@
         </Menu>
 
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="12,8,12,8" VerticalAlignment="Center">
-            <ComboBox ItemsSource="{Binding Programs}" SelectedItem="{Binding SelectedProgram}" DisplayMemberBinding="{Binding Name}"
-                      MinWidth="170" Height="32" Margin="0,0,6,0" VerticalAlignment="Center" />
+            <Border x:Name="DesignerGrip" Background="Transparent" Padding="2,6,8,6" VerticalAlignment="Center"
+                    ToolTip.Tip="Drag to undock the designer into its own window, or drop it on the main window to dock it">
+                <PathIcon Data="M4 3h2v2H4z M10 3h2v2h-2z M4 7h2v2H4z M10 7h2v2h-2z M4 11h2v2H4z M10 11h2v2h-2z" Width="12" Height="12" Opacity="0.6" />
+            </Border>
+            <ComboBox x:Name="ProgramSelector" ItemsSource="{Binding Programs}" SelectedItem="{Binding SelectedProgram, Mode=OneWay}" DisplayMemberBinding="{Binding Name}"
+                      SelectionChanged="OnProgramSelectionChanged" MinWidth="170" Height="32" Margin="0,0,6,0" VerticalAlignment="Center" />
             <Button Command="{Binding RenameProgramCommand}" Classes="logic" ToolTip.Tip="Rename this program">
                 <PathIcon Data="{StaticResource IconEdit}" />
             </Button>
@@ -130,19 +134,29 @@
 
         <Grid x:Name="Body" ColumnDefinitions="250,5,*">
             <!-- Panels: one per block category plus the project tags. Show or hide them from the Panels menu. -->
-            <ScrollViewer x:Name="PanelColumn" HorizontalScrollBarVisibility="Disabled">
-                <StackPanel x:Name="PanelStack" Spacing="4" Margin="0,0,2,0">
-                    <Expander x:Name="ProjectTagsPanel" Header="Project tags" IsExpanded="True" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-                        <DockPanel>
-                            <TextBox DockPanel.Dock="Top" Text="{Binding TagFilter}" MinHeight="30" Margin="0,0,0,4" PlaceholderText="Filter tags" />
-                            <TextBlock DockPanel.Dock="Top" x:Name="DropHint" Text="Drop = Tag in · Ctrl+drop = Tag out" Classes="caption" Margin="2,0,0,4" />
-                            <ScrollViewer MaxHeight="320" HorizontalScrollBarVisibility="Disabled">
-                                <ItemsControl ItemsSource="{Binding TagItems}" ItemTemplate="{StaticResource PaletteItemTemplate}" />
-                            </ScrollViewer>
-                        </DockPanel>
-                    </Expander>
-                </StackPanel>
-            </ScrollViewer>
+            <Grid x:Name="PanelColumn" RowDefinitions="*,5,*">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel x:Name="PanelStack" Spacing="4" Margin="0,0,2,0" />
+                </ScrollViewer>
+                <GridSplitter x:Name="ProjectTagsSplitter" Grid.Row="1" ResizeDirection="Rows" Cursor="SizeNorthSouth" Background="{DynamicResource DividerStrokeColorDefaultBrush}"
+                              ToolTip.Tip="Drag to resize Project tags" DragCompleted="OnProjectTagsSplitterDragCompleted" />
+                <Expander x:Name="ProjectTagsPanel" Grid.Row="2" IsExpanded="True" Padding="0,5,0,0" Margin="0,5,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalAlignment="Top" VerticalContentAlignment="Stretch">
+                    <Expander.Header>
+                        <StackPanel Orientation="Horizontal" Spacing="8" Background="Transparent" ToolTip.Tip="Drag to undock, move or dock Project tags">
+                            <PathIcon Data="M4 3h2v2H4z M10 3h2v2h-2z M4 7h2v2H4z M10 7h2v2h-2z M4 11h2v2H4z M10 11h2v2h-2z" Width="10" Height="10" Opacity="0.55" VerticalAlignment="Center" />
+                            <TextBlock Text="Project tags" VerticalAlignment="Center" />
+                            <Button Content="&#x2195;" Padding="4,0" Click="OnProjectTagsDockClick" ToolTip.Tip="Dock or undock Project tags" />
+                        </StackPanel>
+                    </Expander.Header>
+                    <DockPanel>
+                        <TextBox DockPanel.Dock="Top" Text="{Binding TagFilter}" MinHeight="30" Margin="0,0,0,4" PlaceholderText="Filter tags" />
+                        <TextBlock DockPanel.Dock="Top" x:Name="DropHint" Text="Drop = Tag in · Ctrl+drop = Tag out" Classes="caption" Margin="2,0,0,4" />
+                        <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding TagItems}" ItemTemplate="{StaticResource PaletteItemTemplate}" />
+                        </ScrollViewer>
+                    </DockPanel>
+                </Expander>
+            </Grid>
             <GridSplitter x:Name="PanelSplitter" Grid.Column="1" ResizeDirection="Columns" DragCompleted="OnPanelSplitterDragCompleted" />
 
             <Grid Grid.Column="2" x:Name="CanvasColumn" RowDefinitions="*,5,220">
@@ -317,9 +331,9 @@
                                                             <Grid Height="22" Width="86" ToolTip.Tip="{Binding ToolTip}">
                                                                 <Ellipse Classes="port" Classes.on="{Binding IsOn}" HorizontalAlignment="Left" Margin="-6.5,0,0,0" Tag="port"
                                                                          PointerPressed="OnPortPressed" />
-                                                                <StackPanel Orientation="Horizontal" Margin="10,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                                                                <StackPanel Orientation="Horizontal" Margin="10,0,0,0" VerticalAlignment="Center">
                                                                     <TextBlock Text="{Binding Name}" Classes="portName" />
-                                                                    <TextBlock Text="{Binding ValueText}" Classes="portValue" Margin="5,0,0,0" />
+                                                                    <TextBlock Text="{Binding ValueText}" Classes="portValue" Margin="5,0,0,0" DoubleTapped="OnTagValueDoubleTapped" />
                                                                 </StackPanel>
                                                             </Grid>
                                                         </DataTemplate>
@@ -329,8 +343,8 @@
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate DataType="{x:Type vm:PortViewModel}">
                                                             <Grid Height="22" Width="86" ToolTip.Tip="{Binding ToolTip}">
-                                                                <StackPanel Orientation="Horizontal" Margin="0,0,10,0" HorizontalAlignment="Right" VerticalAlignment="Center" IsHitTestVisible="False">
-                                                                    <TextBlock Text="{Binding ValueText}" Classes="portValue" Margin="0,0,5,0" />
+                                                                <StackPanel Orientation="Horizontal" Margin="0,0,10,0" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                                    <TextBlock Text="{Binding ValueText}" Classes="portValue" Margin="0,0,5,0" DoubleTapped="OnTagValueDoubleTapped" />
                                                                     <TextBlock Text="{Binding Name}" Classes="portName" />
                                                                 </StackPanel>
                                                                 <Ellipse Classes="port" Classes.on="{Binding IsOn}" HorizontalAlignment="Right" Margin="0,0,-6.5,0" Tag="port"

@@ -29,7 +29,31 @@ public sealed class ScriptPlugin : IProtocolPlugin
         var s = (ScriptClientSettings)clientSettings;
         return s.Transport == ScriptTransport.Serial ? $"{s.PortName} {s.BaudRate}" : $"{s.Transport.ToString().ToUpperInvariant()} {s.Host}:{s.Port}";
     }
-    public string AddressHelp => ScriptDataModel.Help;
+    /// <summary>Link addresses are literal request commands, not local script tag names.</summary>
+    public bool SupportsLinks => true;
+    public bool SupportsLinkWrites => false;
+
+    public string LinkSourceAddress(object serverSettings, string tagAddress) =>
+        throw new NotSupportedException("A scripted tag does not identify a request command; enter a device-specific read command.");
+
+    public IReadOnlyList<LinkRead> CreateLinkReads(IReadOnlyList<LinkPoint> points)
+    {
+        var reads = new List<LinkRead>();
+        for (int i = 0; i < points.Count; i++)
+        {
+            var command = (points[i].Address ?? string.Empty).Trim();
+            if (command.Length == 0 || command.IndexOfAny(['\r', '\n']) >= 0)
+                throw new FormatException("Enter one non-empty scripted read command per point.");
+            reads.Add(new LinkRead(new ScriptClientRequest { Operation = ScriptClientOperation.Send, Commands = command }, [i])
+            {
+                Value = (_, row) => row.Raw == "no reply" ? null : row.Typed,
+            });
+        }
+        return reads;
+    }
+
+    public string AddressHelp => "Server tags: " + ScriptDataModel.Help +
+        @" Client tags: one read command per address, e.g. MEAS:TEMP?; escapes like \r, \n and \xHH are supported. The entire reply is the value; client tags are read-only.";
     public string DefaultTagAddress(int n) => $"Value{n}";
 
     public object CreateServerSettings(IEnumerable<object> existing)

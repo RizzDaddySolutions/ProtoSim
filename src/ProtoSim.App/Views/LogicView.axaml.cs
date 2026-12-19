@@ -5,6 +5,7 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.VisualTree;
+using ProtoSim.App.Platform;
 using ProtoSim.App.Services;
 using ProtoSim.App.ViewModels;
 using ProtoSim.Core.Logic;
@@ -23,6 +24,10 @@ public partial class LogicView : UserControl
     private readonly Dictionary<string, Expander> _panels = [];
     private bool _palettePanelsCreated;
     private LogicViewModel? _hintVm;
+    private bool _changingProgram;
+    private Window? _projectTagsWindow;
+    private bool _closingForDetach;
+    private Control? _paletteCapture;
 
     private Point _paletteDown;
     private PaletteItemViewModel? _dragItem;
@@ -56,13 +61,24 @@ public partial class LogicView : UserControl
         CanvasColumn.RowDefinitions[2].Height = new GridLength(Math.Clamp(UiLayout.Current.LogicBottomPanelHeight, 80, 800));
         SetSidePanel(!UiLayout.Current.LogicSidePanelHidden);
         DataContextChanged += (_, _) => OnViewModelChanged();
-        DetachedFromVisualTree += (_, _) => SaveLayout();
+        AttachedToVisualTree += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (this.IsAttachedToVisualTree() && UiLayout.Current.ProjectTagsUndocked && _projectTagsWindow == null) UndockProjectTags();
+        });
+        DetachedFromVisualTree += (_, _) =>
+        {
+            SaveLayout();
+            _closingForDetach = true;
+            _projectTagsWindow?.Close();
+            _closingForDetach = false;
+        };
         // Palette drags stay inside the app (pointer capture), so they behave the same on every OS.
         AddHandler(PointerMovedEvent, OnPaletteDragMoved, RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(PointerReleasedEvent, OnPaletteDragReleased, RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(PointerCaptureLostEvent, (_, _) => EndPaletteDrag(), RoutingStrategies.Direct | RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(KeyDownEvent, OnPaletteDragKeyDown, RoutingStrategies.Tunnel);
         Scroller.AddHandler(PointerWheelChangedEvent, OnCanvasWheel, RoutingStrategies.Tunnel);
+        AttachDockDrag();
         BuildPanelsMenu();
         ApplyHiddenPanels();
     }
@@ -82,6 +98,7 @@ public partial class LogicView : UserControl
         if (_hintVm != null) _hintVm.PropertyChanged -= OnVmPropertyChanged;
         _hintVm = Vm;
         if (_hintVm != null) _hintVm.PropertyChanged += OnVmPropertyChanged;
+        if (_projectTagsWindow != null) ProjectTagsPanel.DataContext = DataContext;
         CreatePalettePanels();
         UpdateEmptyHint();
     }
@@ -119,7 +136,7 @@ public partial class LogicView : UserControl
             var panel = new Expander
             {
                 Header = group.Name,
-                IsExpanded = i == 0,
+                IsExpanded = false,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 Content = new ItemsControl { ItemsSource = group.Items, ItemTemplate = template },
@@ -142,6 +159,15 @@ public partial class LogicView : UserControl
             {
                 panel.IsVisible = !panel.IsVisible;
                 item.IsChecked = panel.IsVisible;
+                if (id == ProjectTagsId)
+                {
+                    if (_projectTagsWindow is { } window)
+                    {
+                        if (panel.IsVisible) window.Show();
+                        else window.Hide();
+                    }
+                    UpdateProjectTagsLayout();
+                }
                 SaveLayout();
             };
             PanelsMenu.Items.Add(item);
@@ -152,6 +178,12 @@ public partial class LogicView : UserControl
     {
         var hidden = UiLayout.Current.LogicHiddenPanels;
         foreach (var (id, panel) in _panels) panel.IsVisible = !hidden.Contains(id);
+        if (_projectTagsWindow is { } window)
+        {
+            if (ProjectTagsPanel.IsVisible) window.Show();
+            else window.Hide();
+        }
+        UpdateProjectTagsLayout();
         foreach (var item in PanelsMenu.Items.OfType<MenuItem>())
             if (item.Header is string id && _panels.TryGetValue(id, out var panel)) item.IsChecked = panel.IsVisible;
     }
@@ -166,9 +198,108 @@ public partial class LogicView : UserControl
         UiLayout.Save();
     }
 
+    private void UpdateProjectTagsLayout()
+    {
+        bool visible = ProjectTagsPanel.IsVisible && _projectTagsWindow == null;
+        double ratio = double.IsFinite(UiLayout.Current.LogicPaletteRatio) ? Math.Clamp(UiLayout.Current.LogicPaletteRatio, 0.1, 0.9) : 0.6;
+        PanelColumn.RowDefinitions[0].Height = new GridLength(visible ? ratio : 1, GridUnitType.Star);
+        PanelColumn.RowDefinitions[1].Height = new GridLength(visible ? 5 : 0);
+        PanelColumn.RowDefinitions[2].Height = new GridLength(visible ? 1 - ratio : 0, GridUnitType.Star);
+        ProjectTagsSplitter.IsVisible = visible;
+    }
+
+    private void OnProjectTagsDockClick(object? sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (_projectTagsWindow != null) _projectTagsWindow.Close();
+        else UndockProjectTags();
+    }
+
+    private static MainViewModel? Main => Modal.MainWindow?.DataContext as MainViewModel;
+
+    /// <summary>The designer grip docks into the main window; the Project tags header docks under the block panels.</summary>
+    private void AttachDockDrag()
+    {
+        DockDrag.Attach(DesignerGrip, new DockDragOptions
+        {
+            FloatingWindow = () => TopLevel.GetTopLevel(this) as LogicWindow,
+            Undock = () => Main?.UndockLogicForDrag(),
+            Redock = () => Main?.DockLogic(),
+            Zones = () => Modal.MainWindow is MainWindow { MainContent: { } host }
+                ? [new DockZone(host, new Rect(host.Bounds.Size), "Dock the designer in the main window", () => Main?.DockLogic())]
+                : [],
+        });
+        if (ProjectTagsPanel.Header is Control header)
+            DockDrag.Attach(header, new DockDragOptions
+            {
+                FloatingWindow = () => _projectTagsWindow,
+                Undock = () => { UndockProjectTags(activate: false); return _projectTagsWindow; },
+                Redock = () => _projectTagsWindow?.Close(),
+                Zones = () => PanelColumn.IsEffectivelyVisible
+                    ? [new DockZone(PanelColumn, new Rect(PanelColumn.Bounds.Size), "Dock Project tags under the blocks", () => _projectTagsWindow?.Close())]
+                    : [],
+            });
+    }
+
+    private void UndockProjectTags(bool activate = true)
+    {
+        if (_projectTagsWindow != null || TopLevel.GetTopLevel(this) is not Window owner) return;
+        PanelColumn.Children.Remove(ProjectTagsPanel);
+        ProjectTagsPanel.DataContext = DataContext;
+        var window = new Window
+        {
+            Title = "Project tags", Width = 340, Height = 560, MinWidth = 240, MinHeight = 200, ShowActivated = activate,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = ProjectTagsPanel, Icon = owner.Icon,
+        };
+        _projectTagsWindow = window;
+        UiLayout.Current.ProjectTagsWindow?.ApplyTo(window);
+        window.AddHandler(PointerMovedEvent, OnPaletteDragMoved, RoutingStrategies.Bubble, handledEventsToo: true);
+        window.AddHandler(PointerReleasedEvent, OnPaletteDragReleased, RoutingStrategies.Bubble, handledEventsToo: true);
+        window.AddHandler(KeyDownEvent, OnPaletteDragKeyDown, RoutingStrategies.Tunnel);
+        window.PointerCaptureLost += (_, _) => EndPaletteDrag();
+        window.Closing += (_, _) =>
+        {
+            if (window.WindowState != WindowState.Minimized) UiLayout.Current.ProjectTagsWindow = WindowPlacement.From(window);
+            window.Content = null;
+            _projectTagsWindow = null;
+            ProjectTagsPanel.ClearValue(DataContextProperty);
+            PanelColumn.Children.Add(ProjectTagsPanel);
+            if (!_closingForDetach) UiLayout.Current.ProjectTagsUndocked = false;
+            UpdateProjectTagsLayout();
+            UiLayout.Save();
+        };
+        UiLayout.Current.ProjectTagsUndocked = true;
+        window.Show(owner);
+        if (!ProjectTagsPanel.IsVisible) window.Hide();
+        UpdateProjectTagsLayout();
+        UiLayout.Save();
+    }
+
+    private void OnProjectTagsSplitterDragCompleted(object? sender, Avalonia.Input.VectorEventArgs e)
+    {
+        double palette = PanelColumn.RowDefinitions[0].ActualHeight, tags = PanelColumn.RowDefinitions[2].ActualHeight;
+        if (palette + tags > 0) UiLayout.Current.LogicPaletteRatio = Math.Clamp(palette / (palette + tags), 0.1, 0.9);
+        SaveLayout();
+    }
+
     private void OnPanelSplitterDragCompleted(object? sender, Avalonia.Input.VectorEventArgs e) => SaveLayout();
 
     private void OnBottomSplitterDragCompleted(object? sender, Avalonia.Input.VectorEventArgs e) => SaveLayout();
+
+    private void OnProgramSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_changingProgram || Vm is not { } vm || ProgramSelector.SelectedItem is not ProgramViewModel next ||
+            ReferenceEquals(next, vm.SelectedProgram)) return;
+        _changingProgram = true;
+        try
+        {
+            if (vm.SelectedProgram != null && vm.Programs.Contains(vm.SelectedProgram) && !vm.ConfirmProgramChange())
+                ProgramSelector.SelectedItem = vm.SelectedProgram;
+            else if (vm.Programs.Contains(next))
+                vm.SelectedProgram = next;
+        }
+        finally { _changingProgram = false; }
+    }
 
     private void OnInstanceDoubleTapped(object? sender, TappedEventArgs e)
     {
@@ -203,6 +334,7 @@ public partial class LogicView : UserControl
     {
         UiLayout.Current.LogicHiddenPanels = [];
         UiLayout.Current.LogicPanelWidth = 250;
+        UiLayout.Current.LogicPaletteRatio = 0.6;
         SetSidePanel(true);
         CanvasColumn.RowDefinitions[2].Height = new GridLength(220);
         ApplyHiddenPanels();
@@ -243,6 +375,34 @@ public partial class LogicView : UserControl
         block.Program.DeleteSelection();
     }
 
+    private async void OnTagValueDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (sender is not Control { DataContext: PortViewModel port }) return;
+        var block = port.Block;
+        if (block.Def.Type != "TAG_IN" && (block.Def.Type != "TAG_OUT" || port.Index != 0)) return;
+        e.Handled = true;
+        string value;
+        try { value = block.EditableTagValue(); }
+        catch (Exception ex)
+        {
+            MessageDialog.Show(RemoteSession.Describe(ex), "Cannot change tag value", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        while (TextPromptDialog.Ask("Change tag value", block.HoverToolTip, value) is { } entered)
+        {
+            value = entered;
+            try
+            {
+                await block.WriteTagValueAsync(entered);
+                return;
+            }
+            catch (Exception ex)
+            {
+                MessageDialog.Show(RemoteSession.Describe(ex), "Cannot change tag value", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+    }
+
     private void OnBlockDoubleTapped(object? sender, TappedEventArgs e)
     {
         if ((sender as Control)?.DataContext is not BlockViewModel block || Vm is not { } vm) return;
@@ -266,11 +426,12 @@ public partial class LogicView : UserControl
 
     private void OnPalettePressed(object? sender, PointerPressedEventArgs e)
     {
-        if (sender is not Control { DataContext: PaletteItemViewModel item } || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
-        _paletteDown = e.GetPosition(this);
+        if (sender is not Control { DataContext: PaletteItemViewModel item } source || !e.GetCurrentPoint(source).Properties.IsLeftButtonPressed) return;
+        _paletteCapture = TopLevel.GetTopLevel(source) == _projectTagsWindow ? _projectTagsWindow : this;
+        _paletteDown = e.GetPosition(_paletteCapture);
         _dragItem = item;
         _isPaletteDragging = false;
-        e.Pointer.Capture(this);
+        e.Pointer.Capture(_paletteCapture);
         e.Handled = true;
     }
 
@@ -279,13 +440,13 @@ public partial class LogicView : UserControl
         if (_dragItem is not { } item) return;
         if (!_isPaletteDragging)
         {
-            var delta = e.GetPosition(this) - _paletteDown;
+            var delta = e.GetPosition(_paletteCapture!) - _paletteDown;
             if (Math.Abs(delta.X) < 4 && Math.Abs(delta.Y) < 4) return;
             _isPaletteDragging = true;
             DragGhostText.Text = item.Title;
             DragGhost.IsVisible = true;
         }
-        var at = e.GetPosition(DragLayer);
+        var at = PositionIn(e, DragLayer);
         Canvas.SetLeft(DragGhost, at.X + 12);
         Canvas.SetTop(DragGhost, at.Y + 8);
         bool over = IsOverCanvas(e);
@@ -299,7 +460,7 @@ public partial class LogicView : UserControl
     {
         if (_dragItem is not { } item) return;
         bool drop = _isPaletteDragging && IsOverCanvas(e);
-        var at = e.GetPosition(Surface);
+        var at = PositionIn(e, Surface);
         var modifiers = e.KeyModifiers;
         EndPaletteDrag();
         e.Pointer.Capture(null);
@@ -317,11 +478,22 @@ public partial class LogicView : UserControl
     {
         _dragItem = null;
         _isPaletteDragging = false;
+        _paletteCapture = null;
         DragGhost.IsVisible = false;
         Cursor = null;
     }
 
-    private bool IsOverCanvas(PointerEventArgs e) => new Rect(Scroller.Bounds.Size).Contains(e.GetPosition(Scroller));
+    private Point PositionIn(PointerEventArgs e, Visual target)
+    {
+        if (_paletteCapture == null || TopLevel.GetTopLevel(_paletteCapture) is not { } source || TopLevel.GetTopLevel(target) is not { } destination)
+            return e.GetPosition(target);
+        if (ReferenceEquals(source, destination)) return e.GetPosition(target);
+        var screen = source.PointToScreen(e.GetPosition(source));
+        var point = destination.PointToClient(screen);
+        return destination.TranslatePoint(point, target) ?? new Point(double.NegativeInfinity, double.NegativeInfinity);
+    }
+
+    private bool IsOverCanvas(PointerEventArgs e) => new Rect(Scroller.Bounds.Size).Contains(PositionIn(e, Scroller));
 
     private void DropOnCanvas(PaletteItemViewModel item, Point at, KeyModifiers modifiers)
     {

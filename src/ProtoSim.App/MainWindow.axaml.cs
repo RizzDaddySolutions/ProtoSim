@@ -31,6 +31,12 @@ public partial class MainWindow : Window
         PositionChanged += (_, _) => SchedulePlacementSave();
         SizeChanged += (_, _) => SchedulePlacementSave();
         DataContextChanged += OnDataContextChanged;
+        Opened += OnNavigationOpened;
+        ClientList.AddHandler(PointerPressedEvent, OnClientListPointerPressed, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        ClientList.AddHandler(PointerMovedEvent, OnClientListPointerMoved, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        ClientList.AddHandler(PointerReleasedEvent, OnClientListPointerReleased, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        ClientList.PointerCaptureLost += (_, _) => EndClientDrag();
+        NavPanelSplitter.DragCompleted += (_, _) => SavePanelRatio();
         DeviceList.AddHandler(PointerPressedEvent, OnDeviceListPointerPressed, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         DeviceList.AddHandler(PointerMovedEvent, OnDeviceListPointerMoved, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         DeviceList.AddHandler(PointerReleasedEvent, OnDeviceListPointerReleased, Avalonia.Interactivity.RoutingStrategies.Tunnel);
@@ -71,7 +77,7 @@ public partial class MainWindow : Window
     private void ApplyPanels()
     {
         if (_vm is not { } vm) return;
-        NavGrid.RowDefinitions[3].Height = vm.ShowLinksPanel ? new GridLength(2, GridUnitType.Star) : new GridLength(0);
+        UpdateNavigationPanels();
         if (vm.LeftPanelCollapsed)
         {
             if (NavColumn.Width.IsAbsolute && NavColumn.ActualWidth > 0) RememberNavWidth(NavColumn.ActualWidth);
@@ -131,6 +137,7 @@ public partial class MainWindow : Window
         IsEnabled = false;
         _placementSaveTimer.Stop();
         SavePlacement();
+        CloseNavigationWindowsForShutdown();
 
         try
         {

@@ -70,7 +70,7 @@ internal static class ModbusLinks
             int bit = p.Address.Bit;
             reads.Add(new LinkRead(Request(p, p.Address.Index, 1, TagDataType.UInt16), [i])
             {
-                Value = (_, row) => ((Convert.ToInt32(row.Typed ?? 0, CultureInfo.InvariantCulture) >> bit) & 1) != 0,
+                Value = (_, row) => row.Typed == null ? null : ((Convert.ToInt32(row.Typed, CultureInfo.InvariantCulture) >> bit) & 1) != 0,
             });
         }
 
@@ -97,7 +97,7 @@ internal static class ModbusLinks
             var bool16 = first.Type == TagDataType.Bool && !first.Address.IsBitArea;
             reads.Add(new LinkRead(Request(first, first.Address.Index, run.Count, bool16 ? TagDataType.UInt16 : first.Type), run)
             {
-                Value = bool16 ? (_, row) => Convert.ToInt32(row.Typed ?? 0, CultureInfo.InvariantCulture) != 0 : null,
+                Value = bool16 ? (_, row) => row.Typed == null ? null : Convert.ToInt32(row.Typed, CultureInfo.InvariantCulture) != 0 : null,
             });
             s = e;
         }

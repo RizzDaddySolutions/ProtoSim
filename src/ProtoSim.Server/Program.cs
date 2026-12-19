@@ -25,7 +25,8 @@ for (int i = 0; i < args.Length; i++)
 if (command is "help" or "--help" or "-h")
 {
     Console.WriteLine("""
-        ProtoSim server: runs a ProtoSim project without a user interface; configure it from the ProtoSim desktop app (File > Connect to server).
+        ProtoSim server: runs a ProtoSim project without a user interface; configure it from the ProtoSim desktop app (File > Connect to server)
+        or from a web browser at the server's address.
 
           protosim-server [run] [--home DIR] [--port N]   run the simulator and its configuration API
           protosim-server info [--home DIR]               show the address, access token and certificate fingerprint
@@ -93,8 +94,9 @@ catch (Exception ex)
 }
 foreach (var w in runtime.Warnings) log.LogWarning("{Warning}", w);
 
+WebUi.UseSecurityHeaders(app);
 app.UseMiddleware<TokenAuth>();
-app.MapGet("/", () => Results.Text("ProtoSim server. Connect with the ProtoSim desktop app (File > Connect to server).\n"));
+WebUi.Map(app);
 Api.Map(app, runtime, config);
 
 var writer = new StringWriter();
