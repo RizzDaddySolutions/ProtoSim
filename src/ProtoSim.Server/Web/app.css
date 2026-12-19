@@ -68,7 +68,7 @@ label.check { display: inline-flex; gap: 6px; align-items: center; }
 
 /* ---- Docking ---- */
 .dock-root { flex: 1; min-height: 0; display: flex; padding: 4px; position: relative; }
-.dock-split { display: flex; flex: 1; min-width: 0; min-height: 0; }
+.dock-split { display: flex; flex: 1; min-width: 0; min-height: 0; align-items: stretch; flex-wrap: nowrap; gap: 0; } /* also has the class "row", which .row would otherwise centre and wrap */
 .dock-split.row { flex-direction: row; }
 .dock-split.col { flex-direction: column; }
 .dock-cell { display: flex; min-width: 0; min-height: 0; }
@@ -129,7 +129,7 @@ body.resizing-row, body.resizing-row * { cursor: row-resize !important; user-sel
 .editor-header { display: flex; flex-direction: column; gap: 6px; }
 .title-row { display: flex; align-items: center; gap: 6px; }
 .title-row h2 { margin: 0; font-size: 22px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 520px; }
-.title-row input { font-size: 18px; font-weight: 600; min-width: 260px; }
+.title-row input:not([type=checkbox]) { font-size: 18px; font-weight: 600; min-width: 260px; }
 .state-pill { font-size: 11px; padding: 1px 8px; border-radius: 10px; background: var(--subtle); }
 .state-pill.Running { background: color-mix(in srgb, var(--ok) 25%, transparent); }
 .state-pill.Faulted { background: color-mix(in srgb, var(--error) 25%, transparent); }
