@@ -16,6 +16,7 @@ using ProtoSim.Protocols.Dnp3;
 using ProtoSim.Protocols.OpcUa;
 using ProtoSim.Protocols.Rest;
 using ProtoSim.Protocols.Script;
+using ProtoSim.Protocols.Iec61499;
 using ProtoSim.Protocols.Snmp;
 using ProtoSim.Protocols.SparkplugB;
 
@@ -48,6 +49,7 @@ public partial class App : Application
         catalog.Register(new Dnp3Plugin());
         catalog.Register(new BacnetPlugin());
         catalog.Register(new SnmpPlugin());
+        catalog.Register(new Iec61499Plugin());
         catalog.Register(new MtcPlugin());
         catalog.Register(new ScriptPlugin());
         catalog.Register(new RestPlugin());

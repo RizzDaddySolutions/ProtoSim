@@ -30,7 +30,7 @@ ProtoSim is a cross-platform industrial protocol simulator for Windows, macOS an
 - Run any number of devices at once, mixing protocols, each on its own port, with a start/stop control and live status. Duplicate devices, remove individual or selected devices, and clear all tags from the device tab.
 - **Tags** map typed values (Bool, Int16/32/64, UInt16/32/64, Float32/64, String) onto protocol addresses. Import and export tags as CSV, append or overwrite during import, and select several tags for batch deletion.
 - **Value simulation** per tag: ramp, sine, triangle, square, random, random walk, counter and toggle, each with its own min/max/period/step/update rate. **None** holds the value still: it changes only when a client, you, a scenario or logic writes it. Tags can be imported and exported as CSV.
-- **Writeable** per tag, off by default: only ticked tags accept writes from external clients; the others can be read but not written. A writeable tag's simulation is set to None. The protocol's own "not writable" error comes back (Modbus exception 02, OPC UA `BadNotWritable`, BACnet write-access-denied, SNMP `notWritable`, HTTP 403); MQTT publishes and Sparkplug commands to it are dropped and logged. Local writes (the grid, simulation, scenarios, logic, network links) still work.
+- **Writeable** per tag, off by default: only ticked tags accept writes from external clients; the others can be read but not written. A writeable tag's simulation is set to None. The protocol's own "not writable" error comes back (Modbus exception 02, OPC UA `BadNotWritable`, BACnet write-access-denied, SNMP `notWritable`, IEC 61499 `INVALID_OPERATION`, HTTP 403); MQTT publishes and Sparkplug commands to it are dropped and logged. Local writes (the grid, simulation, scenarios, logic, network links) still work.
 - **Traffic log** with decoded summaries (and hex bytes for Modbus), filtering, pause, auto-scroll, and export to .log/.csv.
 - **Global log viewer** (View > Log viewer) aggregates traffic from devices and links, loads recent retained entries, and supports severity filtering, search, and export. Configure capture level, file output, daily/size rollover, file size, retention age/count, and folder. Settings are saved in `%LocalAppData%\ProtoSim\logging.json`; rolling JSONL files default to `%LocalAppData%\ProtoSim\Logs`.
 - **Connections and statistics**: connected clients or sessions (with a button to drop each one), requests/s, errors and unanswered requests.
@@ -43,7 +43,7 @@ ProtoSim is a cross-platform industrial protocol simulator for Windows, macOS an
 **Simulation network**
 - The **network wizard** (**Network › Network wizard…**, Ctrl+Shift+W) connects simulators the way controllers in a real plant talk to each other: devices in one ProtoSim, or in ProtoSim instances on other computers (one per PC or Raspberry Pi). Pick a source device, tick its tags, and pick the device that receives them; the wizard can create the receiving tags with free addresses.
 - A **network link** polls the source with its own protocol (real traffic, visible in both traffic logs) and copies each value into a project tag. *Read + write* points also send changes made here back to the source, when the source tag is Writeable. Links show every point's value and status, start with the project if you like, and are saved with it.
-- Sources: Modbus TCP/RTU, OPC UA, MQTT, Sparkplug B, REST API (this computer only), SNMP, BACnet/IP, DNP3 and MTConnect (read-only), or any server or real device of those protocols with addresses you type.
+- Sources: Modbus TCP/RTU, OPC UA, MQTT, Sparkplug B, REST API (this computer only), SNMP, IEC 61499 function block pins, BACnet/IP, DNP3 and MTConnect (read-only), or any server or real device of those protocols with addresses you type.
 - **LAN discovery**: each ProtoSim answers searches on UDP 47900 and serves its devices and tags (with their connection settings) on a TCP port of its own. Turn it off with **Network › Share devices on the network**. Computers on another subnet can be asked by name or IP.
 
 **Projects**
@@ -181,6 +181,17 @@ An SNMPv1/v2c agent (UDP 161) for simulating UPSs, PDUs, switches and other moni
 - Built-in system group (sysDescr, sysObjectID, sysUpTime, sysContact, sysName, sysLocation, sysServices).
 - Get, GetNext, GetBulk and atomic Set with v1 and v2c error semantics; read and write community strings.
 - v2c traps: coldStart on start and, optionally, a trap carrying the values of each Set.
+
+## IEC 61499
+
+Writes, forces and watches function block pins directly in an IEC 61499 runtime through the standard **management protocol** (the XML commands of IEC 61499-1 over TCP, port 61499, framed as in the IEC 61499 compliance profile used by FBDK and Eclipse 4diac FORTE). The same plugin also simulates an IEC 61499 device that answers those commands, so a link or a test tool can be tried without a controller.
+
+- Pins are addressed as `Resource.FB.Pin`, e.g. `RES0.PumpCtl.SPEED_SP`. FBs inside subapplications or composites use the full path, e.g. `RES0.Line1.Pump.START`.
+- Values travel as IEC 61131-3 literals: `TRUE`, `42`, `3.5`, `'text'` (with `$` escapes), typed literals such as `REAL#2.5`, based integers such as `16#FF`, and durations such as `T#1s500ms` (read as milliseconds).
+- **Client** operations: **Read** (creates a watch on each pin once, then `READ Watches`), **Write** (`WRITE` with `<Connection Source="value" Destination="FB.Pin"/>`, optionally forced or unforced), **Trigger event** (`WRITE $e` to an event input), **Query FBs** (`QUERY FB`, lists FB instances of a resource or the resources of the device), and **Raw** to send any XML command. A runtime that closes the connection after each reply is reconnected automatically, and watches lost after a restart or redeploy are recreated.
+- **Network links** read pins through watches and, for *Read + write* points, write local changes back with `WRITE`, so an HMI or simulator tag can drive an FB input.
+- **Simulated device**: each tag is one pin. It answers `WRITE` (including forcing and event triggers: an event input tag counts triggers, a Bool tag toggles), `CREATE`/`DELETE Watch`, `READ Watches` in the 4diac FORTE format, `QUERY FB`, and START/STOP/RESET as no-ops. Errors use the standard reasons: `NO_SUCH_OBJECT`, `INVALID_DST`, `UNSUPPORTED_TYPE`, `INVALID_OPERATION` (tag not Writeable) and `UNSUPPORTED_CMD` (CREATE FB and other deployment commands).
+- **EcoStruxure Automation Expert**: Schneider Electric doesn't publicly document whether the EcoRT/soft dPAC runtime accepts these standard management commands from third-party tools. Point the client at the runtime's management port and use **Query FBs** or **Raw** to check. If it refuses them, expose the pins over EAE's OPC UA server and use the OPC UA client instead.
 
 ## MTConnect
 

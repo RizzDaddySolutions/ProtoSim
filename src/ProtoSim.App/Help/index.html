@@ -142,6 +142,7 @@
   <a href="#dnp3">DNP3</a>
   <a href="#bacnet">BACnet/IP</a>
   <a href="#snmp">SNMP agent</a>
+  <a href="#iec61499">IEC 61499</a>
   <a href="#mtconnect">MTConnect</a>
   <a href="#scripted">Scripted device</a>
   <a href="#rest">REST API</a>
@@ -167,7 +168,7 @@
   <h2>Overview</h2>
   <p>ProtoSim runs one or more <strong>simulated devices</strong> (servers, slaves, outstations or brokers) on your PC. Each device speaks one protocol, listens on its own port and exposes <strong>tags</strong>: named, typed values mapped onto protocol addresses. Tags can hold fixed values or be driven by a <strong>simulation</strong> such as a sine wave or a counter.</p>
   <div class="grid2">
-    <div><h3>Mix protocols</h3><p>Modbus TCP and RTU, OPC UA, MQTT, Sparkplug B, DNP3, BACnet/IP, SNMP, MTConnect, REST API and scripted devices can run side by side in one project.</p></div>
+    <div><h3>Mix protocols</h3><p>Modbus TCP and RTU, OPC UA, MQTT, Sparkplug B, DNP3, BACnet/IP, SNMP, IEC 61499, MTConnect, REST API and scripted devices can run side by side in one project.</p></div>
     <div><h3>See the traffic</h3><p>Every request and response is logged with a decoded summary, plus statistics and connected clients.</p></div>
     <div><h3>Break things on purpose</h3><p>Fault injection adds delays, timeouts, error replies and dropped connections.</p></div>
   </div>
@@ -220,7 +221,7 @@
     <tr><td>Address</td><td>Where the value lives in the protocol (register, node path, topic or point). See the protocol sections.</td></tr>
     <tr><td>Type</td><td><code>Bool</code>, <code>Int16</code>, <code>UInt16</code>, <code>Int32</code>, <code>UInt32</code>, <code>Int64</code>, <code>UInt64</code>, <code>Float32</code>, <code>Float64</code>, <code>String</code> (String only for node/topic-based protocols).</td></tr>
     <tr><td>Value</td><td>The live value. Double-click to write a new one.</td></tr>
-    <tr><td>Writeable</td><td>Whether <em>external clients</em> (Modbus masters, OPC UA clients, BACnet workstations and so on) may write the tag. It does not affect you: double-clicking a value in ProtoSim always works. Off by default; ticking it sets the tag's simulation to None. Cleared, a client write is refused with the protocol's own error (Modbus exception 02, OPC UA <code>BadNotWritable</code>, BACnet write-access-denied, SNMP <code>notWritable</code>, HTTP 403) and MQTT publishes or Sparkplug commands to it are dropped and logged. Writes from the grid, simulation, scenarios, logic and network links always work.</td></tr>
+    <tr><td>Writeable</td><td>Whether <em>external clients</em> (Modbus masters, OPC UA clients, BACnet workstations and so on) may write the tag. It does not affect you: double-clicking a value in ProtoSim always works. Off by default; ticking it sets the tag's simulation to None. Cleared, a client write is refused with the protocol's own error (Modbus exception 02, OPC UA <code>BadNotWritable</code>, BACnet write-access-denied, SNMP <code>notWritable</code>, IEC 61499 <code>INVALID_OPERATION</code>, HTTP 403) and MQTT publishes or Sparkplug commands to it are dropped and logged. Writes from the grid, simulation, scenarios, logic and network links always work.</td></tr>
     <tr><td>Simulate</td><td>Turns simulation on or off for this tag. When off, the tag keeps whatever value it is given.</td></tr>
     <tr><td>Simulation</td><td>The simulation kind (see the next section).</td></tr>
     <tr><td>Min / Max</td><td>Value range of the simulation.</td></tr>
@@ -463,6 +464,27 @@ offset_s,tag,value
   <h3>Traps</h3>
   <p>List <em>Trap receivers</em> (<code>host</code> or <code>host:port</code>, default port 162) to send SNMPv2c traps: coldStart when the agent starts and, with <em>Trap on Set</em>, a trap carrying the new values after each successful Set. That trap's snmpTrapOID is the sysObjectID followed by <code>.0.1</code>.</p>
   <p>Injected error responses carry the fault error code as the SNMP error status (for example 5, genErr). The Connections tab lists managers heard from in the last 10 minutes.</p>
+</section>
+
+<section id="iec61499">
+  <h2>IEC 61499</h2>
+  <p>Writes, forces and watches function block pins in an IEC 61499 runtime through the standard management protocol: XML commands over TCP port <code>61499</code>, as used by FBDK and Eclipse 4diac FORTE. The device type simulates such a runtime, so you can try a link or a test tool without a controller.</p>
+  <h3>Tag addresses</h3>
+  <p><code>Resource.FB.Pin</code>, for example <code>RES0.PumpCtl.SPEED_SP</code>: the resource, the FB instance, then the input, output or internal variable. FBs inside subapplications use the full path, for example <code>RES0.Line1.Pump.START</code>.</p>
+  <p>Values are IEC 61131-3 literals: <code>TRUE</code>, <code>42</code>, <code>3.5</code>, <code>'text'</code>, typed literals such as <code>REAL#2.5</code>, <code>16#FF</code>, and durations such as <code>T#500ms</code> (read as milliseconds).</p>
+  <h3>Client requests</h3>
+  <ul>
+    <li><strong>Read</strong> creates a watch on each pin once, then reads all watches with one <code>READ Watches</code>. Forced pins show <em>(forced)</em>.</li>
+    <li><strong>Write</strong> sends <code>WRITE</code> with the value as a literal. Tick <em>Force</em> to force the pin, or <em>Unforce</em> to release it.</li>
+    <li><strong>Trigger event</strong> fires an event input (<code>WRITE $e</code>).</li>
+    <li><strong>Query FBs</strong> lists the FB instances of a resource, or the resources of the device when <em>Resource</em> is empty.</li>
+    <li><strong>Raw</strong> sends any XML command to the resource (or the device) and shows the response.</li>
+  </ul>
+  <p>Network links read pins through watches and write <em>Read + write</em> points back with <code>WRITE</code>.</p>
+  <h3>Simulated device</h3>
+  <p>Answers <code>WRITE</code> (event inputs: a numeric tag counts triggers, a Bool tag toggles), watches, <code>QUERY FB</code>, and START/STOP/RESET as no-ops. Deployment commands such as <code>CREATE FB</code> get <code>UNSUPPORTED_CMD</code>. Other errors: <code>NO_SUCH_OBJECT</code>, <code>INVALID_DST</code> (unknown resource), <code>UNSUPPORTED_TYPE</code> (bad value) and <code>INVALID_OPERATION</code> (tag not Writeable). Injected errors map the fault error code to a reason (1 UNSUPPORTED_CMD, 2 NO_SUCH_OBJECT, 3 UNSUPPORTED_TYPE, 4 INVALID_STATE, 6 NOT_READY).</p>
+  <h3>EcoStruxure Automation Expert</h3>
+  <p>Schneider Electric doesn't publicly document whether the EcoRT / soft dPAC runtime accepts the standard management commands from other tools. Point the client at the runtime's management port and try <strong>Query FBs</strong> or <strong>Raw</strong>. If the runtime refuses them, expose the pins over EAE's OPC UA server and use the OPC UA client.</p>
 </section>
 
 <section id="mtconnect">
