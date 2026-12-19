@@ -2,6 +2,7 @@
              xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="clr-namespace:ProtoSim.App.ViewModels">
+    <!-- Mirrored by the web UI in src/ProtoSim.Server/Web/logview.js: make every change there too, the same way (see CLAUDE.md). -->
     <DockPanel>
         <Border DockPanel.Dock="Top" Classes="card" Padding="10,8" Margin="0,0,0,8" IsVisible="{Binding IsGlobal}">
             <WrapPanel VerticalAlignment="Center">

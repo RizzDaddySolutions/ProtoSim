@@ -4,6 +4,7 @@
              xmlns:vm="clr-namespace:ProtoSim.App.ViewModels"
              xmlns:views="clr-namespace:ProtoSim.App.Views"
              xmlns:controls="clr-namespace:ProtoSim.App.Controls">
+    <!-- Mirrored by the web UI in src/ProtoSim.Server/Web/device.js: make every change there too, the same way (see CLAUDE.md). -->
         <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
