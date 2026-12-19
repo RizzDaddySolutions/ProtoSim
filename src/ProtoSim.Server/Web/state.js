@@ -12,6 +12,8 @@ export const app = {
   blockMap: new Map(),
   info: null,
   live: null,
+  liveDevices: new Map(),
+  liveClients: new Map(),
   devicesInfo: new Map(),
   revision: -1,
   pending: false,
@@ -89,7 +91,7 @@ export async function reload() {
   const doc = await api.get('/project', { text: true });
   app.doc = normalize(JSON.parse(doc));
   app.revision = state.revision;
-  app.live = state;
+  setLive(state);
   app.info = await api.get('/info');
   await refreshDeviceInfo();
   emit('project');
@@ -107,8 +109,20 @@ export async function refreshDeviceInfo() {
 export const pluginOf = id => app.plugins.get(id) || { id, displayName: id, serverSettings: [], clientSettings: [], addressHelp: '' };
 export const findDevice = name => app.doc?.devices.find(d => d.name.toLowerCase() === String(name).toLowerCase());
 export const findClient = id => app.doc?.clients.find(c => c.id === id);
-export const liveDevice = name => app.live?.devices?.find(d => d.name.toLowerCase() === String(name).toLowerCase());
-export const liveClient = id => app.live?.clients?.find(c => c.id === id);
+/** Stores a /state response with lookup maps, so live values are found without scanning lists. */
+export function setLive(state) {
+  app.live = state;
+  app.liveDevices = new Map((state.devices || []).map(d => {
+    d.tagMap = new Map((d.tags || []).map(t => [t.name.toLowerCase(), t]));
+    return [d.name.toLowerCase(), d];
+  }));
+  app.liveClients = new Map((state.clients || []).map(c => {
+    c.tagMap = new Map((c.tags || []).map(t => [t.id, t]));
+    return [c.id, c];
+  }));
+}
+export const liveDevice = name => app.liveDevices?.get(String(name).toLowerCase());
+export const liveClient = id => app.liveClients?.get(id);
 
 // ---- Tag references (the same text the desktop logic designer stores) ----
 
@@ -156,7 +170,7 @@ export function resolveRef(ref) {
     const client = findClient(c.clientId);
     const tag = client?.tags.find(t => t.id === c.tagId);
     if (!client || !tag) return null;
-    const live = liveClient(client.id)?.tags.find(t => t.id === tag.id);
+    const live = liveClient(client.id)?.tagMap.get(tag.id);
     return {
       display: `${client.name}/${tag.name}`, dataType: tag.dataType, value: live?.value ?? null, error: live?.error ?? null,
       writable: !!live?.writable && !live?.error,
@@ -169,7 +183,7 @@ export function resolveRef(ref) {
   const name = ref.slice(slash + 1);
   const tag = device?.tags.find(t => t.name.toLowerCase() === name.toLowerCase());
   if (!device || !tag) return null;
-  const live = liveDevice(device.name)?.tags.find(t => t.name.toLowerCase() === tag.name.toLowerCase());
+  const live = liveDevice(device.name)?.tagMap.get(tag.name.toLowerCase());
   const bound = !!tag.clientId;
   return {
     display: `${device.name}/${tag.name}`, dataType: tag.dataType, value: live?.value ?? null, error: live?.error || live?.sourceError || null,

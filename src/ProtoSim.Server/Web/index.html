@@ -5,60 +5,40 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>ProtoSim</title>
+<link rel="preload" href="/app/Inter-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/app/Inter-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/app/app.css">
 <script type="module" src="/app/app.js"></script>
 </head>
 <body>
+<!-- Laid out like the desktop app's MainWindow.axaml. Keep the two the same: a change to one is made to the other. -->
 <div id="login" class="login" hidden>
-  <form id="loginForm" class="login-card" autocomplete="off">
+  <form id="loginForm" class="login-card card" autocomplete="off">
     <h1>ProtoSim</h1>
     <p class="caption">Enter the server's access token. Run <code>protosim-server info</code> on the server to show it.</p>
-    <label>Access token <input id="loginToken" type="password" spellcheck="false" required autofocus></label>
-    <label class="check"><input id="loginRemember" type="checkbox"> Remember on this browser</label>
+    <label class="field">Access token <input id="loginToken" class="tb" type="password" spellcheck="false" required autofocus></label>
+    <label class="check"><input id="loginRemember" class="chk" type="checkbox"> Remember on this browser</label>
     <p id="loginError" class="error"></p>
     <p id="loginInsecure" class="warning" hidden>This connection isn't encrypted (HTTPS is off on the server): the token and all traffic can be read on the network.</p>
-    <button type="submit" class="primary">Connect</button>
+    <div class="actions"><button type="submit" class="btn accent">Connect</button></div>
   </form>
 </div>
 <div id="app" class="app" hidden>
-  <header class="topbar">
-    <span class="brand">ProtoSim</span>
-    <span id="projectName" class="project-name"></span>
-    <nav class="menus">
-      <div class="menu"><button type="button" class="menu-button">Project</button>
-        <div class="menu-items">
-          <button type="button" data-action="project-new">New project…</button>
-          <button type="button" data-action="project-open">Open project file…</button>
-          <button type="button" data-action="project-save">Save on server</button>
-          <button type="button" data-action="project-download">Download project file</button>
-          <hr>
-          <button type="button" data-action="start-all">Start all local endpoints</button>
-          <button type="button" data-action="stop-all">Stop all local endpoints</button>
-          <hr>
-          <button type="button" data-action="logout">Disconnect</button>
-        </div>
-      </div>
-      <div class="menu"><button type="button" class="menu-button">View</button>
-        <div id="viewMenu" class="menu-items"></div>
-      </div>
-      <div class="menu"><button type="button" class="menu-button">Help</button>
-        <div class="menu-items">
-          <button type="button" data-action="about">About this server</button>
-          <button type="button" data-action="docking-help">Docking tips</button>
-        </div>
-      </div>
-    </nav>
-    <span class="spacer"></span>
-    <label class="switch" title="Run tag simulations (ramps, sines, random…)"><input id="simulationSwitch" type="checkbox"> Simulation</label>
-    <span id="connection" class="connection ok" title="Connection to the server">Connected</span>
-  </header>
+  <nav id="menubar" class="menubar"></nav>
+  <div class="simbar">
+    <button id="simulationButton" type="button" class="btn" title="Enable or disable simulated tag values"></button>
+  </div>
   <div id="warnings" class="warnings" hidden></div>
-  <main id="dockRoot" class="dock-root"></main>
-  <div id="floatLayer" class="float-layer"></div>
+  <div id="contentGrid" class="content-grid">
+    <div id="navcol" class="navcol"></div>
+    <div id="navsplit" class="navsplit"><button id="collapseButton" type="button" class="btn collapse"></button></div>
+    <main id="main" class="main"></main>
+  </div>
+  <div id="statusbar" class="statusbar"></div>
 </div>
-<div id="dockOverlay" class="dock-overlay" hidden></div>
-<div id="dockGhost" class="dock-ghost" hidden></div>
+<div id="floatLayer"></div>
 <div id="modalLayer" class="modal-layer" hidden></div>
+<div id="loadingLayer" class="loading" hidden><div class="box"><div class="progress"></div><span id="loadingText">Loading project…</span></div></div>
 <div id="toasts" class="toasts"></div>
 <input id="fileInput" type="file" hidden>
 </body>

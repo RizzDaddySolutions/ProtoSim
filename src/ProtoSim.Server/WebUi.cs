@@ -25,6 +25,7 @@ internal static class WebUi
         [".svg"] = "image/svg+xml",
         [".ico"] = "image/x-icon",
         [".png"] = "image/png",
+        [".woff2"] = "font/woff2",
     };
 
     public static void UseSecurityHeaders(WebApplication app) => app.Use(async (context, next) =>

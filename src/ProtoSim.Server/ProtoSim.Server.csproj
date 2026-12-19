@@ -36,6 +36,8 @@
     <Content Remove="Web\**" />
     <None Remove="Web\**" />
     <EmbeddedResource Include="Web\*.*" LogicalName="web/%(Filename)%(Extension)" />
+    <!-- The desktop app's help page, so Help > View help shows the same help in the browser. -->
+    <EmbeddedResource Include="..\ProtoSim.App\Help\index.html" LogicalName="web/help.html" />
   </ItemGroup>
 
   <ItemGroup>
