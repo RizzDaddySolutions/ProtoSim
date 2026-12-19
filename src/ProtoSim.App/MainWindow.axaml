@@ -5,6 +5,8 @@
         xmlns:views="clr-namespace:ProtoSim.App.Views"
         Title="{Binding Title}" Width="1440" Height="900" MinWidth="980" MinHeight="600"
         WindowStartupLocation="CenterScreen">
+    <!-- The server's web UI (src/ProtoSim.Server/Web) mirrors this window. Keep the two the same: a change here is made
+         the same way there, in the same pull request (see CLAUDE.md). -->
     <Window.KeyBindings>
         <KeyBinding Gesture="Ctrl+N" Command="{Binding NewCommand}" />
         <KeyBinding Gesture="Ctrl+O" Command="{Binding OpenCommand}" />

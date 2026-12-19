@@ -55,6 +55,9 @@ internal sealed class SchemaDto
     public List<string> SimulationKinds { get; set; } = [.. Enum.GetNames<SimulationKind>()];
     public int MinScanMs { get; set; } = LogicSetup.MinScanMs;
     public int MaxScanMs { get; set; } = LogicSetup.MaxScanMs;
+    /// <summary>The scenario box's starting text and its Insert example text, as in the desktop app.</summary>
+    public string ScenarioHelp { get; set; } = ScenarioScript.Help;
+    public string ScenarioExample { get; set; } = ScenarioScript.Example;
 }
 
 internal sealed class PortSchemaDto

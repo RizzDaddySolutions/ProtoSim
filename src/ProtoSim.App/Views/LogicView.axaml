@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:ProtoSim.App.ViewModels"
              x:Class="ProtoSim.App.Views.LogicView">
+    <!-- Mirrored by the web UI in src/ProtoSim.Server/Web/logic.js: make every change there too, the same way (see CLAUDE.md). -->
     <UserControl.Resources>
         <SolidColorBrush x:Key="WireBrush" Color="#8C8C8C" />
         <SolidColorBrush x:Key="WireOnBrush" Color="#2EA043" />

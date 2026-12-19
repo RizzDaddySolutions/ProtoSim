@@ -1,24 +1,32 @@
-// Entry point of the browser client: sign-in, the window shell (menus, docking panels) and the live poll.
+// Entry point of the browser client: sign-in, the main window (laid out like the desktop's MainWindow.axaml) and the
+// live poll. Keep the web UI and the desktop UI the same: a change to one is made the same way in the other.
 
 import { api, enc } from './api.js';
-import { h, clear, toast, showError, alertBox, confirmBox, pickFile } from './ui.js';
-import { app, on, emit, flush, reload, findDevice } from './state.js';
-import { DockManager } from './dock.js';
-import { devicesPanel, clientsPanel, editorPanel, deviceLogArrived } from './endpoints.js';
-import { logicPanel, palettePanel, tagsPanel } from './logic.js';
+import { h, clear, icon, btn, toast, showError, alertBox, confirmBox, pickFile, menuBar, dropButton, floatWindow, n0, closeMenus } from './ui.js';
+import { app, on, emit, flush, reload, findDevice, findClient, setLive } from './state.js';
+import {
+  buildNav, select, addDeviceItems, addClientItems, selectedDevice, duplicateSelected, removeSelected, groupMenuItems,
+  startAllDevices, stopAllDevices, startAllClients, stopAllClients,
+} from './nav.js';
+import { devicePage, deviceLogArrived } from './device.js';
+import { clientPage } from './client.js';
+import { logicPage } from './logic.js';
 
 const $ = id => document.getElementById(id);
 
 app.deviceLog = [];
 
-// ---- Theme ----
+// ---- Theme (View > Theme: System / Light / Dark) ----
 
 const themeKey = 'protosim.theme';
+const media = window.matchMedia?.('(prefers-color-scheme: dark)');
+const theme = () => { const t = localStorage.getItem(themeKey); return t === 'light' || t === 'dark' ? t : 'system'; };
 function applyTheme() {
-  const saved = localStorage.getItem(themeKey);
-  const dark = saved ? saved === 'dark' : window.matchMedia?.('(prefers-color-scheme: dark)').matches;
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  const t = theme();
+  document.documentElement.dataset.theme = t === 'system' ? (media?.matches ? 'dark' : 'light') : t;
 }
+function setTheme(t) { if (t === 'system') localStorage.removeItem(themeKey); else localStorage.setItem(themeKey, t); applyTheme(); }
+media?.addEventListener?.('change', applyTheme);
 applyTheme();
 
 // ---- Sign-in ----
@@ -44,23 +52,18 @@ $('loginForm').addEventListener('submit', async e => {
 });
 
 let signedIn = false;
+let online = true;
 api.onUnauthorized = () => {
   if (!signedIn && !api.token) return;
   signedIn = false;
   api.forget();
   showLogin('Missing or wrong access token.');
 };
-
-api.onOnline = online => {
-  const c = $('connection');
-  c.className = 'connection ' + (online ? 'ok' : 'bad');
-  c.textContent = online ? 'Connected' : 'Offline';
-};
+api.onOnline = value => { if (online !== value) { online = value; statusBar(); } };
 
 // ---- Start-up ----
 
 let shellBuilt = false;
-let dock = null;
 
 async function start() {
   const [schema, blocks] = await Promise.all([api.get('/schema'), api.get('/logic/blocks')]);
@@ -72,173 +75,357 @@ async function start() {
   if (!shellBuilt) buildShell();
   $('login').hidden = true;
   $('app').hidden = false;
-  await reload();
+  await loading('Loading project…', reload);
   startPolling();
 }
 
-// ---- Shell ----
+async function loading(text, fn) {
+  $('loadingText').textContent = text;
+  const timer = setTimeout(() => { $('loadingLayer').hidden = false; }, 150);
+  try { return await fn(); } finally { clearTimeout(timer); $('loadingLayer').hidden = true; }
+}
 
-const panelDefs = [
-  { id: 'devices', title: 'LOCAL ENDPOINTS', home: { with: 'clients', zone: 'top', side: 'left' } },
-  { id: 'clients', title: 'REMOTE ENDPOINTS', home: { with: 'devices', zone: 'bottom', side: 'left' } },
-  { id: 'editor', title: 'EDITOR', home: { with: 'logic', zone: 'center' } },
-  { id: 'logic', title: 'LOGIC DESIGNER', home: { with: 'editor', zone: 'center' } },
-  { id: 'palette', title: 'BLOCKS', home: { with: 'tags', zone: 'top', side: 'right' } },
-  { id: 'tags', title: 'PROJECT TAGS', home: { with: 'palette', zone: 'bottom', side: 'right' } },
-];
+// ---- Main window ----
 
-const defaultLayout = {
-  root: {
-    t: 'split', dir: 'row', sizes: [0.2, 0.62, 0.18], children: [
-      { t: 'split', dir: 'col', sizes: [0.55, 0.45], children: [{ t: 'tabs', ids: ['devices'] }, { t: 'tabs', ids: ['clients'] }] },
-      { t: 'tabs', ids: ['editor', 'logic'], active: 'editor' },
-      { t: 'split', dir: 'col', sizes: [0.6, 0.4], children: [{ t: 'tabs', ids: ['palette'] }, { t: 'tabs', ids: ['tags'] }] },
-    ],
-  },
-  floating: [],
-};
+let page = null;          // the device or client page in the content area
+let logic = null;         // the logic designer, built once and kept (switching back to it is instant)
+let logicWindow = null;   // the designer's own window when undocked
+const floats = {};        // undocked endpoint panels
 
 function buildShell() {
   shellBuilt = true;
-  dock = new DockManager({
-    root: $('dockRoot'), floatLayer: $('floatLayer'), overlay: $('dockOverlay'), ghost: $('dockGhost'),
-    storageKey: 'protosim.layout', defaultLayout, onChange: buildViewMenu,
+  const nav = buildNav($('navcol'), { onDockLocal: () => toggleFloat('local'), onDockRemote: () => toggleFloat('remote') });
+  app.nav = nav;
+
+  menuBar($('menubar'), [
+    {
+      label: 'File', items: () => [
+        { label: 'New project', gesture: 'Ctrl+N', action: newProject },
+        { label: 'Open…', gesture: 'Ctrl+O', action: openProject },
+        { label: 'Save', gesture: 'Ctrl+S', action: saveProject },
+        { label: 'Save as…', gesture: 'Ctrl+Shift+S', title: 'Download the project file', action: saveProjectAs },
+        '-',
+        { label: 'Disconnect from server', action: disconnect },
+      ],
+    },
+    {
+      label: 'Simulation', items: () => [
+        { label: 'Add local endpoint', items: addDeviceItems },
+        { label: 'Duplicate local endpoint', disabled: !selectedDevice(), action: duplicateSelected },
+        { label: 'Move local endpoint to group', disabled: !selectedDevice(), items: () => (selectedDevice() ? groupMenuItems(selectedDevice(), true) : []) },
+        { label: 'Remove selected', disabled: !app.selection || app.selection.kind === 'logic', action: removeSelected },
+        '-',
+        { label: 'Start all local endpoints', gesture: 'F5', action: startAllDevices },
+        { label: 'Stop all local endpoints', gesture: 'Shift+F5', action: stopAllDevices },
+      ],
+    },
+    {
+      label: 'Logic', items: () => [
+        { label: 'Logic designer', gesture: 'Ctrl+L', title: 'Function block programs that combine tags from different devices', action: showLogic },
+        { label: 'Undock designer', gesture: 'Ctrl+Shift+L', checked: !!logicWindow, title: 'Open the designer in a window of its own instead of inside the main window', action: toggleLogicDock },
+      ],
+    },
+    {
+      label: 'Remote endpoints', items: () => [
+        { label: 'Add remote endpoint', items: addClientItems },
+        '-',
+        { label: 'Start all remote endpoints', action: startAllClients },
+        { label: 'Stop all remote endpoints', action: stopAllClients },
+      ],
+    },
+    {
+      label: 'View', items: () => [
+        { label: 'Remote endpoints panel', checked: showRemote, title: 'Show the remote endpoints list in the left panel', action: () => setShowRemote(!showRemote) },
+        '-',
+        { label: 'Theme: System', checked: theme() === 'system', action: () => setTheme('system') },
+        { label: 'Theme: Light', checked: theme() === 'light', action: () => setTheme('light') },
+        { label: 'Theme: Dark', checked: theme() === 'dark', action: () => setTheme('dark') },
+      ],
+    },
+    {
+      label: 'Help', items: () => [
+        { label: 'View help', gesture: 'F1', action: showHelp },
+        '-',
+        { label: 'About ProtoSim', action: showAbout },
+      ],
+    },
+  ]);
+
+  // Enable / Disable Simulation, like the desktop's toggle bar.
+  $('simulationButton').addEventListener('click', async () => {
+    const enabled = !app.live?.simulationEnabled;
+    try { await api.put('/simulation', { enabled }); if (app.live) app.live.simulationEnabled = enabled; simulationButton(); statusBar(); } catch (e) { showError(e); }
   });
-  const editor = editorPanel();
-  const logic = logicPanel();
-  const elements = {
-    devices: devicesPanel(),
-    clients: clientsPanel(),
-    editor: editor.element,
-    logic: logic.element,
-    palette: palettePanel(type => { dock.show('logic'); logic.addAtCenter(type); }),
-    tags: tagsPanel(),
-  };
-  for (const p of panelDefs) dock.register(p.id, p.title, elements[p.id], p.home);
-  dock.load();
-  on('editor-title', t => dock.setTitle('editor', t === 'Editor' ? 'EDITOR' : t.toUpperCase()));
-  on('select', s => { if (s) dock.show('editor'); });
 
-  buildMenus();
-  buildViewMenu();
-
-  $('simulationSwitch').addEventListener('change', async e => {
-    try { await api.put('/simulation', { enabled: e.target.checked }); } catch (err) { showError(err); e.target.checked = !e.target.checked; }
+  // The left panel: drag the divider to resize it, the tab on the divider (or Ctrl+B) hides it.
+  const grid = $('contentGrid');
+  const width = Number(localStorage.getItem('protosim.navWidth')) || 0;
+  if (width) grid.style.setProperty('--nav-width', `${width}px`);
+  $('navsplit').addEventListener('pointerdown', e => {
+    if (e.target.closest('button') || grid.classList.contains('collapsed')) return;
+    e.preventDefault();
+    const sx = e.clientX, start = $('navcol').getBoundingClientRect().width;
+    document.body.classList.add('dragging');
+    const move = ev => grid.style.setProperty('--nav-width', `${Math.max(200, Math.min(innerWidth * 0.6, start + ev.clientX - sx))}px`);
+    const up = () => {
+      document.body.classList.remove('dragging');
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      localStorage.setItem('protosim.navWidth', String(Math.round($('navcol').getBoundingClientRect().width)));
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
   });
+  $('collapseButton').addEventListener('click', toggleLeftPanel);
+  setLeftPanel(localStorage.getItem('protosim.navCollapsed') === '1');
+  setShowRemote(localStorage.getItem('protosim.showRemote') !== '0');
 
+  on('select', () => showSelection());
   on('project', () => {
-    $('projectName').textContent = app.info?.projectName ? `— ${app.info.projectName}` : '';
-    document.title = app.info?.projectName ? `${app.info.projectName} · ProtoSim` : 'ProtoSim';
+    document.title = app.info?.projectName ? `${app.info.projectName} - ProtoSim` : 'ProtoSim';
     app.deviceLog = [];
     logSeq = 0;
+    // The project was replaced: pages hold the old objects, so rebuild the current one.
+    if (app.selection?.kind === 'device' && !findDevice(app.selection.key)) app.selection = null;
+    if (app.selection?.kind === 'client' && !findClient(app.selection.key)) app.selection = null;
+    showSelection(true);
+  });
+  on('structure', () => {
+    if ((app.selection?.kind === 'device' && !findDevice(app.selection.key)) || (app.selection?.kind === 'client' && !findClient(app.selection.key))) {
+      app.selection = null;
+      showSelection(true);
+    }
   });
   on('live', state => {
-    $('simulationSwitch').checked = !!state.simulationEnabled;
+    page?.live?.();
+    if (logic && (app.selection?.kind === 'logic' || logicWindow)) logic.live();
+    simulationButton();
+    statusBar();
     const w = $('warnings');
     const warnings = state.warnings || [];
     w.hidden = !warnings.length;
     w.textContent = warnings.join('\n');
   });
-  on('dirty', dirty => { $('connection').title = dirty ? 'Sending changes to the server…' : 'Connection to the server'; });
+  on('devices-info', () => { page?.info?.(); statusBar(); });
 
+  document.addEventListener('keydown', onKey);
   window.addEventListener('beforeunload', e => { if (app.pending || app.applying) { flush().catch(() => {}); e.preventDefault(); } });
+
+  if (localStorage.getItem('protosim.logicUndocked') === '1') toggleLogicDock();
 }
 
-function buildMenus() {
-  const menus = [...document.querySelectorAll('.menu')];
-  const closeAll = () => menus.forEach(m => m.classList.remove('open'));
-  for (const m of menus) {
-    m.querySelector('.menu-button').addEventListener('click', e => {
-      e.stopPropagation();
-      const open = m.classList.contains('open');
-      closeAll();
-      if (!open) m.classList.add('open');
-    });
-    m.querySelector('.menu-button').addEventListener('mouseenter', () => {
-      if (menus.some(x => x.classList.contains('open')) && !m.classList.contains('open')) { closeAll(); m.classList.add('open'); }
-    });
+function onKey(e) {
+  if (!signedIn || !$('modalLayer').hidden) return;
+  const ctrl = e.ctrlKey || e.metaKey;
+  const key = e.key.toLowerCase();
+  const run = fn => { e.preventDefault(); closeMenus(); Promise.resolve().then(fn).catch(showError); };
+  if (ctrl && !e.shiftKey && key === 'n') run(newProject);
+  else if (ctrl && !e.shiftKey && key === 'o') run(openProject);
+  else if (ctrl && e.shiftKey && key === 's') run(saveProjectAs);
+  else if (ctrl && key === 's') run(saveProject);
+  else if (e.key === 'F5' && e.shiftKey) run(stopAllDevices);
+  else if (e.key === 'F5') run(startAllDevices);
+  else if (e.key === 'F1') run(showHelp);
+  else if (ctrl && e.shiftKey && key === 'l') run(toggleLogicDock);
+  else if (ctrl && key === 'l') run(showLogic);
+  else if (ctrl && key === 'b') run(toggleLeftPanel);
+}
+
+// ---- Content: welcome card, device page, client page or logic designer ----
+
+let shown = null;
+function showSelection(force = false) {
+  const sel = app.selection;
+  const key = sel ? `${sel.kind}:${sel.key ?? ''}` : 'welcome';
+  if (!force && key === shown) return;
+  shown = key;
+  page?.dispose?.();
+  page = null;
+  const main = $('main');
+  main.classList.toggle('logic-host', sel?.kind === 'logic' && !logicWindow);
+  if (sel?.kind === 'logic' && !logicWindow) {
+    logic ||= logicPage({ onUndock: toggleLogicDock, isUndocked: () => !!logicWindow });
+    if (logic.element.parentElement !== main) clear(main).append(logic.element);
+    logic.live();
+    return;
   }
-  document.addEventListener('click', e => {
-    const item = e.target.closest('.menu-items button');
-    if (item || !e.target.closest('.menu')) closeAll();
-    if (item?.dataset.action) runAction(item.dataset.action).catch(showError);
+  const d = sel?.kind === 'device' ? findDevice(sel.key) : null;
+  const c = sel?.kind === 'client' ? findClient(sel.key) : null;
+  if (d) page = devicePage(d);
+  else if (c) page = clientPage(c);
+  clear(main).append(page ? page.element : welcome());
+}
+
+function welcome() {
+  return h('div', { class: 'welcome' }, h('div', { class: 'card' },
+    icon('device', 'bigicon'),
+    h('div', { class: 'pageTitle' }, 'ProtoSim'),
+    h('p', null, 'Add endpoints that industrial systems can connect to. Add protocol clients to read remote tags, then choose a client tag or the internal simulator in each endpoint tag\'s Source column.'),
+    h('div', { class: 'row', style: { gap: '8px' } },
+      h('button', { type: 'button', class: 'btn big', onclick: () => openProject().catch(showError) }, 'Open project…'),
+      dropButton(h('button', { type: 'button', class: 'btn accent big', title: 'Add a simulated device' }, icon('add'), h('span', null, 'Add device…')), addDeviceItems))));
+}
+
+function showLogic() {
+  if (logicWindow) { logicWindow.element.parentElement?.append(logicWindow.element); return; }
+  select({ kind: 'logic', key: '' });
+}
+
+function toggleLogicDock() {
+  logic ||= logicPage({ onUndock: toggleLogicDock, isUndocked: () => !!logicWindow });
+  if (logicWindow) {
+    const w = logicWindow;
+    logicWindow = null;
+    w.close();
+    localStorage.setItem('protosim.logicUndocked', '0');
+    app.selection = { kind: 'logic', key: '' };
+    showSelection(true);
+    emit('select', app.selection);
+    return;
+  }
+  logicWindow = floatWindow('Logic designer', logic.element, {
+    key: 'logic', width: Math.min(1200, innerWidth - 80), height: Math.min(760, innerHeight - 80),
+    onDock: () => { logicWindow = null; localStorage.setItem('protosim.logicUndocked', '0'); app.selection = { kind: 'logic', key: '' }; showSelection(true); },
   });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAll(); });
+  logicWindow.element.classList.add('logic-window');
+  localStorage.setItem('protosim.logicUndocked', '1');
+  if (app.selection?.kind === 'logic') { app.selection = null; showSelection(true); emit('select', null); }
+  logic.live();
 }
 
-function buildViewMenu() {
-  const menu = $('viewMenu');
-  clear(menu);
-  for (const p of panelDefs) {
-    menu.append(h('button', { type: 'button', class: dock.isVisible(p.id) ? 'checked' : 'unchecked', onclick: () => dock.toggle(p.id) },
-      p.id === 'editor' ? 'Editor' : p.title.charAt(0) + p.title.slice(1).toLowerCase()));
-  }
-  menu.append(h('hr'),
-    h('button', { type: 'button', onclick: () => dock.reset() }, 'Reset layout'),
-    h('button', {
-      type: 'button', class: document.documentElement.dataset.theme === 'dark' ? 'checked' : 'unchecked',
-      onclick: () => { localStorage.setItem(themeKey, document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); applyTheme(); buildViewMenu(); },
-    }, 'Dark theme'));
+// ---- Left panel ----
+
+let showRemote = true;
+function setShowRemote(v) {
+  showRemote = v;
+  localStorage.setItem('protosim.showRemote', v ? '1' : '0');
+  const n = app.nav;
+  if (!n) return;
+  n.remote.el.hidden = !v || !!floats.remote;
+  n.splitter.hidden = !v || !!floats.remote || !!floats.local;
 }
 
-async function runAction(action) {
-  switch (action) {
-    case 'project-new': {
-      if (!await confirmBox('New project', 'Replace the server\'s project with an empty one? Endpoints, clients and logic are removed; unsaved changes are lost.', 'Replace')) return;
-      await flush();
-      await api.put('/project', { version: 1, devices: [], clients: [], logic: [], logicInstances: [] });
-      app.selection = null;
-      await reload();
-      toast('New project started. Use Project > Save on server to keep it.');
-      return;
-    }
-    case 'project-open': {
-      const file = await pickFile('.psim,.json,application/json');
-      if (!file) return;
-      await flush();
-      await api.put('/project', await file.text(), { contentType: 'application/json' });
-      app.selection = null;
-      await reload();
-      toast(`Opened ${file.name}. Use Project > Save on server to keep it.`);
-      return;
-    }
-    case 'project-save':
-      await flush();
-      await api.post('/project/save');
-      toast('Project saved on the server.');
-      return;
-    case 'project-download':
-      await flush();
-      await api.download('/project', 'project.psim');
-      return;
-    case 'start-all':
-      await flush();
-      await api.post('/devices/start-all');
-      return;
-    case 'stop-all':
-      await api.post('/devices/stop-all');
-      return;
-    case 'logout':
-      await flush().catch(() => {});
-      signedIn = false;
-      api.forget();
-      showLogin('');
-      return;
-    case 'about': {
-      const i = await api.get('/info');
-      await alertBox('About this server', [
-        `ProtoSim server ${i.version} on ${i.name}`,
-        `Project: ${i.projectPath || 'not saved yet'}`,
-        `Local endpoints: ${i.devicesRunning} of ${i.devices} running · Remote endpoints: ${i.clientsRunning} of ${i.clients} polling`,
-        `Logic: ${i.logicPrograms} programs, ${i.logicInstances} instances, ${i.logicRunning ? 'running' : 'stopped'} (scan ${i.logicScanMs} ms)`,
-        `Started ${new Date(i.startedUtc).toLocaleString()}`,
-      ].join('\n'));
-      return;
-    }
-    case 'docking-help':
-      await alertBox('Docking tips', 'Drag a panel\'s tab to move it: drop it on the side or middle of another panel, on the edge of the window, or anywhere else to float it. Double-click a tab to float it, and a floating window\'s title to dock it again. Close panels with ✕ and bring them back from View. View > Reset layout restores the default arrangement.');
-      return;
-  }
+function toggleFloat(which) {
+  const n = app.nav;
+  const p = n[which];
+  if (floats[which]) { floats[which].close(); delete floats[which]; restorePanel(which); return; }
+  const placeholder = document.createComment(which);
+  p.el.replaceWith(placeholder);
+  p.placeholder = placeholder;
+  floats[which] = floatWindow(which === 'local' ? 'Local endpoints' : 'Remote endpoints', p.el, {
+    key: `nav-${which}`, width: 300, height: 460, onDock: () => { delete floats[which]; restorePanel(which); },
+  });
+  p.el.classList.add('floating');
+  setShowRemote(showRemote);
+}
+function restorePanel(which) {
+  const p = app.nav[which];
+  p.el.classList.remove('floating');
+  p.placeholder?.replaceWith(p.el);
+  p.placeholder = null;
+  setShowRemote(showRemote);
+}
+
+function setLeftPanel(collapsed) {
+  $('contentGrid').classList.toggle('collapsed', collapsed);
+  localStorage.setItem('protosim.navCollapsed', collapsed ? '1' : '0');
+  const b = $('collapseButton');
+  clear(b).append(icon(collapsed ? 'right' : 'left'));
+  b.title = collapsed ? 'Show the left panel (Ctrl+B)' : 'Hide the left panel (Ctrl+B)';
+}
+function toggleLeftPanel() { setLeftPanel(!$('contentGrid').classList.contains('collapsed')); }
+
+// ---- Simulation toggle and status bar ----
+
+function simulationButton() {
+  const on = !!app.live?.simulationEnabled;
+  const b = $('simulationButton');
+  const text = on ? 'Disable Simulation' : 'Enable Simulation';
+  if (b.dataset.state === text) return;
+  b.dataset.state = text;
+  clear(b).append(icon(on ? 'stop' : 'play'), h('span', null, text));
+  b.classList.toggle('checked', on);
+}
+
+function statusBar() {
+  const devices = app.doc?.devices || [];
+  const live = app.live?.devices || [];
+  const running = live.filter(d => d.state === 'Running').length;
+  const connections = live.reduce((n, d) => n + (d.statistics?.activeConnections || 0), 0);
+  const rate = live.reduce((n, d) => n + (d.statistics?.requestsPerSecond || 0), 0);
+  const clients = app.doc?.clients || [];
+  const clientsRunning = (app.live?.clients || []).filter(c => c.running).length;
+  const server = app.info?.name || location.host;
+  const text = `${online ? `Connected to ${server}` : 'The server is not reachable'} · ${running}/${devices.length} endpoints running · ${n0(connections)} connections · ${rate.toFixed(1)} req/s · `
+    + (clients.length ? `${clientsRunning}/${clients.length} clients running · ` : '')
+    + `simulation ${app.live?.simulationEnabled ? 'enabled' : 'disabled'}`;
+  const bar = $('statusbar');
+  if (bar.textContent !== text) bar.textContent = text;
+  bar.classList.toggle('offline', !online);
+}
+
+// ---- File menu ----
+
+async function newProject() {
+  if (!await confirmBox('New project', 'Replace the server\'s project with an empty one? Endpoints, clients and logic are removed; unsaved changes are lost.', 'Yes')) return;
+  await flush();
+  await loading('Creating project…', async () => {
+    await api.put('/project', { version: 1, devices: [], clients: [], logic: [], logicInstances: [] });
+    app.selection = null;
+    await reload();
+  });
+}
+
+async function openProject() {
+  const file = await pickFile('.psim,.json,application/json');
+  if (!file) return;
+  await flush();
+  await loading(`Opening ${file.name}…`, async () => {
+    await api.put('/project', await file.text(), { contentType: 'application/json' });
+    app.selection = null;
+    await reload();
+  });
+  toast(`Opened ${file.name}. Use File > Save to keep it on the server.`);
+}
+
+async function saveProject() {
+  await flush();
+  await api.post('/project/save');
+  toast('Project saved on the server.');
+}
+
+async function saveProjectAs() {
+  await flush();
+  await api.download('/project', `${app.info?.projectName || 'project'}.psim`);
+}
+
+async function disconnect() {
+  await flush().catch(() => {});
+  signedIn = false;
+  api.forget();
+  showLogin('');
+}
+
+// ---- Help menu ----
+
+function showHelp() { window.open('/app/help.html', '_blank', 'noopener'); }
+
+async function showAbout() {
+  const i = await api.get('/info');
+  const plugins = [...app.plugins.values()];
+  const list = h('div', { class: 'card about-list' }, plugins.map(p => h('div', { class: 'item' },
+    icon('device'), h('div', null, h('div', { style: { fontWeight: '600' } }, p.displayName), h('div', { class: 'caption' }, p.description || '')))));
+  await (await import('./ui.js')).dialog('About ProtoSim', [
+    h('div', { class: 'about-head' },
+      h('span', { class: 'logo' }, icon('device')),
+      h('div', null,
+        h('div', { class: 'pageTitle' }, 'ProtoSim'),
+        h('div', { class: 'caption' }, `Version ${i.version}`),
+        h('div', { class: 'caption', style: { marginTop: '8px', whiteSpace: 'normal' } }, 'Industrial protocol simulator. Simulate devices that real SCADA, HMI and PLC clients can connect to.'))),
+    h('div', { class: 'sectionHeader' }, `SIMULATION DEVICES (${plugins.length})`),
+    list,
+    h('div', { class: 'caption' }, `Server ${i.name} · project ${i.projectPath || 'not saved yet'} · started ${new Date(i.startedUtc).toLocaleString()}`),
+  ], [{ label: 'Close', value: true, primary: true }], { cls: 'medium', cancelValue: true });
 }
 
 // ---- Live poll ----
@@ -250,11 +437,15 @@ let logDevice = null;
 
 function startPolling() {
   stopPolling();
-  pollTimer = setInterval(poll, 1000);
+  const tick = async () => {
+    await poll();
+    pollTimer = setTimeout(tick, app.fastPollMs || 1000);
+  };
+  pollTimer = setTimeout(tick, 1000);
 }
 
 function stopPolling() {
-  clearInterval(pollTimer);
+  clearTimeout(pollTimer);
   pollTimer = null;
 }
 
@@ -271,7 +462,7 @@ async function poll() {
       await reload();
       return;
     }
-    app.live = state;
+    setLive(state);
     if (device) {
       const entries = state.devices.find(d => d.name.toLowerCase() === device.toLowerCase())?.log || [];
       if (entries.length) {
