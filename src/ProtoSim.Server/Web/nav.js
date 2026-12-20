@@ -164,6 +164,12 @@ export function buildNav(col, { onDockLocal, onDockRemote }) {
   const stopAll = btn('Stop all', { icon: 'stop', toolbar: true, title: 'Stop all devices (Shift+F5)', onclick: () => stopAllDevices().catch(showError) });
   const remove = btn('', { icon: 'delete', toolbar: true, title: 'Remove the selected endpoint or client', onclick: () => removeSelected().catch(showError) });
   const foot = h('div', { class: 'navfoot' }, startAll, stopAll, remove);
+  // Like the desktop's Remove button: only a selected endpoint or client can be removed.
+  const removeState = () => { remove.disabled = !selectedDevice() && !selectedClient(); };
+  removeState();
+  on('select', removeState);
+  on('structure', removeState);
+  on('project', removeState);
 
   clear(col).append(local.el, splitter, remote.el, foot);
 

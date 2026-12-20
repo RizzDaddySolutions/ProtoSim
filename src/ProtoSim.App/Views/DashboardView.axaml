@@ -1,0 +1,185 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ProtoSim.App.ViewModels"
+             x:Class="ProtoSim.App.Views.DashboardView">
+    <!-- Mirrored by the web UI in src/ProtoSim.Server/Web/dashboard.js: make every change there too, the same way (see CLAUDE.md). -->
+    <UserControl.Styles>
+        <Style Selector="Button.logic"><Setter Property="Height" Value="32" /><Setter Property="MinWidth" Value="34" /><Setter Property="Margin" Value="0,0,6,0" /><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="VerticalContentAlignment" Value="Center" /></Style>
+        <Style Selector="Button.small"><Setter Property="Height" Value="28" /><Setter Property="MinWidth" Value="30" /><Setter Property="Padding" Value="8,0" /><Setter Property="Margin" Value="0,0,4,0" /></Style>
+        <Style Selector="TreeViewItem"><Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" /><Setter Property="MinHeight" Value="30" /></Style>
+        <Style Selector="Border.panel">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Width" Value="300" />
+            <Setter Property="Margin" Value="0,0,12,12" />
+            <Setter Property="Padding" Value="14,10,10,12" />
+        </Style>
+        <Style Selector="TextBlock.panelTitle"><Setter Property="FontSize" Value="15" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+        <Style Selector="TextBlock.panelSection"><Setter Property="FontSize" Value="12" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" /><Setter Property="Margin" Value="0,10,0,2" /></Style>
+        <Style Selector="TextBlock.problem"><Setter Property="FontSize" Value="12" /><Setter Property="Foreground" Value="#D83B3B" /><Setter Property="TextWrapping" Value="Wrap" /></Style>
+        <Style Selector="ToggleSwitch"><Setter Property="MinWidth" Value="0" /><Setter Property="Margin" Value="0" /></Style>
+    </UserControl.Styles>
+
+    <Panel>
+    <DockPanel>
+        <!-- Dashboard toolbar, like the logic designer's program toolbar. -->
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="12,8,12,8" VerticalAlignment="Center">
+            <ComboBox ItemsSource="{Binding Dashboards}" SelectedItem="{Binding SelectedDashboard}" DisplayMemberBinding="{Binding Name}"
+                      MinWidth="170" Height="32" Margin="0,0,6,0" VerticalAlignment="Center" ToolTip.Tip="Dashboard" PlaceholderText="No dashboards" />
+            <Button Command="{Binding RenameDashboardCommand}" Classes="logic" ToolTip.Tip="Rename this dashboard">
+                <PathIcon Data="{StaticResource IconEdit}" />
+            </Button>
+            <Button Command="{Binding AddDashboardCommand}" Classes="logic" ToolTip.Tip="Add a dashboard">
+                <StackPanel Orientation="Horizontal">
+                    <PathIcon Data="{StaticResource IconAdd}" Margin="0,0,6,0" />
+                    <TextBlock Text="Dashboard" />
+                </StackPanel>
+            </Button>
+            <Button Command="{Binding RemoveDashboardCommand}" Classes="logic" ToolTip.Tip="Delete this dashboard">
+                <PathIcon Data="{StaticResource IconDelete}" />
+            </Button>
+            <TextBlock Classes="caption" VerticalAlignment="Center" Margin="12,0,0,0"
+                       Text="Drag a node from the equipment model onto the dashboard to add its simulation panel." />
+        </StackPanel>
+
+        <Grid x:Name="Body" ColumnDefinitions="400,5,*" Margin="12,0,12,12">
+            <!-- Left: the equipment model and the selected node's tags -->
+            <Grid RowDefinitions="Auto,Auto,*,5,Auto,Auto,*">
+                <TextBlock Text="EQUIPMENT MODEL" Classes="sectionHeader" Margin="4,0,0,6" />
+                <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,6">
+                    <Button Command="{Binding AddNodeCommand}" Classes="small" ToolTip.Tip="Add a top-level node">
+                        <StackPanel Orientation="Horizontal"><PathIcon Data="{StaticResource IconAdd}" Margin="0,0,6,0" /><TextBlock Text="Node" /></StackPanel>
+                    </Button>
+                    <Button Command="{Binding AddChildNodeCommand}" Classes="small" ToolTip.Tip="Add a node under the selected node">
+                        <StackPanel Orientation="Horizontal"><PathIcon Data="{StaticResource IconAdd}" Margin="0,0,6,0" /><TextBlock Text="Child" /></StackPanel>
+                    </Button>
+                    <Button Command="{Binding RenameNodeCommand}" Classes="small" ToolTip.Tip="Rename the selected node"><PathIcon Data="{StaticResource IconEdit}" /></Button>
+                    <Button Command="{Binding RemoveNodeCommand}" Classes="small" ToolTip.Tip="Delete the selected node and the nodes under it"><PathIcon Data="{StaticResource IconDelete}" /></Button>
+                    <Button Command="{Binding AddToDashboardCommand}" Classes="small" ToolTip.Tip="Add the selected node's panel to the dashboard (or drag the node onto it)"><PathIcon Data="{StaticResource IconRight}" /></Button>
+                </StackPanel>
+                <Panel Grid.Row="2">
+                    <TreeView x:Name="NodeTree" ItemsSource="{Binding Nodes}" SelectedItem="{Binding SelectedNode}"
+                              Background="{DynamicResource ApplicationPanelBackgroundBrush}" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
+                        <TreeView.ItemTemplate>
+                            <TreeDataTemplate DataType="vm:EquipmentNodeViewModel" ItemsSource="{Binding Children}">
+                                <Grid ColumnDefinitions="*,Auto" Background="Transparent" PointerPressed="OnNodePressed" Cursor="Hand"
+                                      ToolTip.Tip="Drag onto the dashboard to add a simulation panel">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Summary}" Classes="caption" VerticalAlignment="Center" Margin="8,0,4,0" />
+                                </Grid>
+                            </TreeDataTemplate>
+                        </TreeView.ItemTemplate>
+                    </TreeView>
+                    <TextBlock Classes="caption" Margin="12" TextWrapping="Wrap" IsHitTestVisible="False" IsVisible="{Binding HasNoNodes}"
+                               Text="Add a node, then assign tags to it." />
+                </Panel>
+
+                <GridSplitter Grid.Row="3" Height="5" ResizeDirection="Rows" HorizontalAlignment="Stretch" ResizeBehavior="PreviousAndNext" />
+
+                <TextBlock Grid.Row="4" Text="{Binding TagsHeader}" Classes="sectionHeader" Margin="4,6,0,6" TextTrimming="CharacterEllipsis" />
+                <StackPanel Grid.Row="5" Orientation="Horizontal" Margin="0,0,0,6">
+                    <Button Command="{Binding AssignTagsCommand}" Classes="small" ToolTip.Tip="Assign project tags to the selected node">
+                        <StackPanel Orientation="Horizontal"><PathIcon Data="{StaticResource IconAdd}" Margin="0,0,6,0" /><TextBlock Text="Assign tags…" /></StackPanel>
+                    </Button>
+                    <Button Command="{Binding UnassignTagCommand}" Classes="small" ToolTip.Tip="Unassign the selected tag"><PathIcon Data="{StaticResource IconDelete}" /></Button>
+                </StackPanel>
+                <Panel Grid.Row="6">
+                    <DataGrid ItemsSource="{Binding SelectedNodeTags}" SelectedItem="{Binding SelectedTag}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Tag" Binding="{Binding Display}" IsReadOnly="True" Width="*" />
+                            <DataGridTemplateColumn Header="Direction" Width="110">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate DataType="vm:EquipmentTagViewModel">
+                                        <ComboBox Classes="grid" ItemsSource="{Binding $parent[UserControl].DataContext.Directions}"
+                                                  SelectedItem="{Binding Direction}" ToolTip.Tip="Inputs get a control on dashboards; outputs are left out" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Label" Binding="{Binding Label}" Width="84" />
+                            <DataGridTextColumn Header="Type" Binding="{Binding DataType}" IsReadOnly="True" Width="80" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock Classes="caption" Margin="12,40,12,12" TextWrapping="Wrap" IsHitTestVisible="False" Text="{Binding TagsHint}" />
+                </Panel>
+            </Grid>
+
+            <GridSplitter Grid.Column="1" Width="5" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />
+
+            <!-- Right: the dashboard, one panel per dropped node -->
+            <Border x:Name="Surface" Grid.Column="2" Background="{DynamicResource ApplicationPanelBackgroundBrush}"
+                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4">
+                <Panel>
+                    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl x:Name="PanelList" ItemsSource="{Binding SelectedDashboard.Panels}" Margin="12,12,0,0">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="vm:DashboardPanelViewModel">
+                                    <Border Classes="panel">
+                                        <StackPanel>
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Title}" Classes="panelTitle" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{Binding Path}" Classes="caption" IsVisible="{Binding HasPath}" />
+                                                </StackPanel>
+                                                <Button Grid.Column="1" Command="{Binding RemoveCommand}" CommandParameter="{Binding}" Padding="6" MinWidth="0" MinHeight="0"
+                                                        Background="Transparent" VerticalAlignment="Top" ToolTip.Tip="Remove panel">
+                                                    <PathIcon Data="{StaticResource IconClose}" Width="10" Height="10" />
+                                                </Button>
+                                            </Grid>
+                                            <TextBlock Classes="caption" TextWrapping="Wrap" Margin="0,8,0,0" IsVisible="{Binding IsEmpty}"
+                                                       Text="No inputs. Assign tags to this node, or the nodes under it, as inputs." />
+                                            <ItemsControl ItemsSource="{Binding Sections}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate DataType="vm:PanelSectionViewModel">
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding Heading}" Classes="panelSection" IsVisible="{Binding HasHeading}" TextTrimming="CharacterEllipsis" />
+                                                            <ItemsControl ItemsSource="{Binding Controls}">
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate DataType="vm:PanelControlViewModel">
+                                                                        <StackPanel Margin="0,6,0,0">
+                                                                            <Grid ColumnDefinitions="*,130" MinHeight="32">
+                                                                                <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding ToolTip}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
+                                                                                <ToggleSwitch Grid.Column="1" IsVisible="{Binding ShowsSwitch}" IsChecked="{Binding BoolValue}" IsEnabled="{Binding CanEdit}"
+                                                                                              OnContent="On" OffContent="Off" ToolTip.Tip="{Binding Problem}" VerticalAlignment="Center" />
+                                                                                <TextBox Grid.Column="1" IsVisible="{Binding ShowsField}" Text="{Binding Text, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding CanEdit}"
+                                                                                         FontFamily="{DynamicResource MonoFont}" MinHeight="30" VerticalAlignment="Center" ToolTip.Tip="{Binding Problem}"
+                                                                                         GotFocus="OnFieldGotFocus" LostFocus="OnFieldLostFocus" KeyDown="OnFieldKeyDown" />
+                                                                                <TextBlock Grid.Column="1" IsVisible="{Binding IsMissing}" Text="Missing tag" Classes="problem" VerticalAlignment="Center" ToolTip.Tip="{Binding Problem}" />
+                                                                            </Grid>
+                                                                            <TextBlock Text="{Binding Problem}" Classes="problem" IsVisible="{Binding HasProblem}" Margin="0,2,0,0" />
+                                                                        </StackPanel>
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                    <TextBlock Classes="caption" TextWrapping="Wrap" MaxWidth="420" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
+                               IsHitTestVisible="False" IsVisible="{Binding ShowDashboardHint}"
+                               Text="Drag a node from the equipment model here to add a simulation panel. Each input gets a control: a switch for booleans and a field for numbers and text. Outputs are left out." />
+                    <Border x:Name="DropBox" BorderThickness="2" CornerRadius="4" IsVisible="False" IsHitTestVisible="False" BorderBrush="{DynamicResource AccentFillColorDefaultBrush}" />
+                </Panel>
+            </Border>
+        </Grid>
+    </DockPanel>
+
+    <!-- Drag feedback: the node's name follows the pointer. -->
+    <Canvas x:Name="DragLayer" IsHitTestVisible="False">
+        <Border x:Name="DragGhost" IsVisible="False" Padding="10,6" CornerRadius="4" BorderThickness="1" BorderBrush="#3B82F6"
+                Background="{DynamicResource LogicBlockBackground}" BoxShadow="0 2 8 0 #50000000">
+            <TextBlock x:Name="DragGhostText" FontWeight="SemiBold" Foreground="{DynamicResource LogicBlockForeground}" />
+        </Border>
+    </Canvas>
+    </Panel>
+</UserControl>

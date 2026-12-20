@@ -17,12 +17,14 @@
         <KeyBinding Gesture="F1" Command="{Binding HelpCommand}" />
         <KeyBinding Gesture="Ctrl+L" Command="{Binding ShowLogicCommand}" />
         <KeyBinding Gesture="Ctrl+Shift+L" Command="{Binding ToggleLogicDockCommand}" />
+        <KeyBinding Gesture="Ctrl+E" Command="{Binding ShowEquipmentCommand}" />
         <KeyBinding Gesture="Ctrl+B" Command="{Binding ToggleLeftPanelCommand}" />
     </Window.KeyBindings>
 
     <Window.DataTemplates>
         <DataTemplate DataType="{x:Type vm:DeviceViewModel}"><views:DeviceView /></DataTemplate>
         <DataTemplate DataType="{x:Type vm:LogicViewModel}"><views:LogicView /></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:EquipmentViewModel}"><views:DashboardView /></DataTemplate>
         <DataTemplate DataType="{x:Type vm:ClientViewModel}"><views:ClientView /></DataTemplate>
         <DataTemplate DataType="{x:Type vm:LogViewModel}"><views:LogView /></DataTemplate>
     </Window.DataTemplates>
@@ -73,6 +75,10 @@
                 <MenuItem Header="_Undock designer" ToggleType="CheckBox" IsChecked="{Binding Logic.IsUndocked, Mode=OneWay}"
                           Command="{Binding ToggleLogicDockCommand}" InputGesture="Ctrl+Shift+L"
                           ToolTip.Tip="Open the designer in a window of its own instead of inside the main window" />
+            </MenuItem>
+            <MenuItem Header="_Equipment">
+                <MenuItem Header="Equipment and _dashboards" Command="{Binding ShowEquipmentCommand}" InputGesture="Ctrl+E"
+                          ToolTip.Tip="Group tags into an equipment model and build simulation panels by dropping nodes on a dashboard" />
             </MenuItem>
             <MenuItem Header="_Remote endpoints">
                 <MenuItem Header="_Add remote endpoint" ItemsSource="{Binding AddClientActions}" Classes="plugins" />

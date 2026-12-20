@@ -11,6 +11,7 @@ import {
 import { devicePage, deviceLogArrived } from './device.js';
 import { clientPage } from './client.js';
 import { logicPage } from './logic.js';
+import { dashboardPage } from './dashboard.js';
 
 const $ = id => document.getElementById(id);
 
@@ -113,7 +114,7 @@ function buildShell() {
         { label: 'Add local endpoint', items: addDeviceItems },
         { label: 'Duplicate local endpoint', disabled: !selectedDevice(), action: duplicateSelected },
         { label: 'Move local endpoint to group', disabled: !selectedDevice(), items: () => (selectedDevice() ? groupMenuItems(selectedDevice(), true) : []) },
-        { label: 'Remove selected', disabled: !app.selection || app.selection.kind === 'logic', action: removeSelected },
+        { label: 'Remove selected', disabled: !app.selection || app.selection.kind === 'logic' || app.selection.kind === 'equipment', action: removeSelected },
         '-',
         { label: 'Start all local endpoints', gesture: 'F5', action: startAllDevices },
         { label: 'Stop all local endpoints', gesture: 'Shift+F5', action: stopAllDevices },
@@ -123,6 +124,11 @@ function buildShell() {
       label: 'Logic', items: () => [
         { label: 'Logic designer', gesture: 'Ctrl+L', title: 'Function block programs that combine tags from different devices', action: showLogic },
         { label: 'Undock designer', gesture: 'Ctrl+Shift+L', checked: !!logicWindow, title: 'Open the designer in a window of its own instead of inside the main window', action: toggleLogicDock },
+      ],
+    },
+    {
+      label: 'Equipment', items: () => [
+        { label: 'Equipment and dashboards', gesture: 'Ctrl+E', title: 'Group tags into an equipment model and build simulation panels by dropping nodes on a dashboard', action: showEquipment },
       ],
     },
     {
@@ -228,6 +234,7 @@ function onKey(e) {
   else if (e.key === 'F1') run(showHelp);
   else if (ctrl && e.shiftKey && key === 'l') run(toggleLogicDock);
   else if (ctrl && key === 'l') run(showLogic);
+  else if (ctrl && !e.shiftKey && key === 'e') run(showEquipment);
   else if (ctrl && key === 'b') run(toggleLeftPanel);
 }
 
@@ -253,6 +260,7 @@ function showSelection(force = false) {
   const c = sel?.kind === 'client' ? findClient(sel.key) : null;
   if (d) page = devicePage(d);
   else if (c) page = clientPage(c);
+  else if (sel?.kind === 'equipment') page = dashboardPage();
   clear(main).append(page ? page.element : welcome());
 }
 
@@ -265,6 +273,8 @@ function welcome() {
       h('button', { type: 'button', class: 'btn big', onclick: () => openProject().catch(showError) }, 'Open project…'),
       dropButton(h('button', { type: 'button', class: 'btn accent big', title: 'Add a simulated device' }, icon('add'), h('span', null, 'Add device…')), addDeviceItems))));
 }
+
+function showEquipment() { select({ kind: 'equipment', key: '' }); }
 
 function showLogic() {
   if (logicWindow) { logicWindow.element.parentElement?.append(logicWindow.element); return; }
@@ -370,7 +380,7 @@ async function newProject() {
   if (!await confirmBox('New project', 'Replace the server\'s project with an empty one? Endpoints, clients and logic are removed; unsaved changes are lost.', 'Yes')) return;
   await flush();
   await loading('Creating project…', async () => {
-    await api.put('/project', { version: 1, devices: [], clients: [], logic: [], logicInstances: [] });
+    await api.put('/project', { version: 1, devices: [], clients: [], logic: [], logicInstances: [], equipment: [], dashboards: [] });
     app.selection = null;
     await reload();
   });

@@ -1,0 +1,138 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
+using ProtoSim.App.ViewModels;
+
+namespace ProtoSim.App.Views;
+
+/// <summary>
+/// The Equipment and dashboards page. A node dragged from the equipment tree onto the dashboard adds its simulation
+/// panel there, before the panel it is dropped on (or at the end). Mirrored by the web UI's dashboard.js.
+/// </summary>
+public partial class DashboardView : UserControl
+{
+    private EquipmentNodeViewModel? _dragNode;
+    private Point _dragStart;
+    private bool _dragging;
+    private Cursor? _dropCursor;
+    private Cursor? _noDropCursor;
+
+    public DashboardView()
+    {
+        InitializeComponent();
+        AddHandler(PointerMovedEvent, OnDragMoved, RoutingStrategies.Tunnel | RoutingStrategies.Bubble, handledEventsToo: true);
+        AddHandler(PointerReleasedEvent, OnDragReleased, RoutingStrategies.Tunnel | RoutingStrategies.Bubble, handledEventsToo: true);
+        AddHandler(KeyDownEvent, OnDragKeyDown, RoutingStrategies.Tunnel);
+    }
+
+    private EquipmentViewModel? Model => DataContext as EquipmentViewModel;
+
+    // ---- Dragging a node onto the dashboard ----
+
+    private void OnNodePressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is not Control { DataContext: EquipmentNodeViewModel node } source || !e.GetCurrentPoint(source).Properties.IsLeftButtonPressed) return;
+        // The tree still selects the node; the drag starts once the pointer moves a few pixels.
+        _dragNode = node;
+        _dragStart = e.GetPosition(this);
+        _dragging = false;
+    }
+
+    private void OnDragMoved(object? sender, PointerEventArgs e)
+    {
+        if (_dragNode is not { } node) return;
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) { EndDrag(); return; }
+        var at = e.GetPosition(this);
+        if (!_dragging)
+        {
+            if (Math.Abs(at.X - _dragStart.X) < 4 && Math.Abs(at.Y - _dragStart.Y) < 4) return;
+            _dragging = true;
+            DragGhostText.Text = node.Name;
+            DragGhost.IsVisible = true;
+            e.Pointer.Capture(this);
+        }
+        Canvas.SetLeft(DragGhost, at.X + 12);
+        Canvas.SetTop(DragGhost, at.Y + 8);
+        bool over = IsOverSurface(e);
+        DragGhost.Opacity = over ? 0.95 : 0.55;
+        DropBox.IsVisible = over;
+        Cursor = over ? _dropCursor ??= new Cursor(StandardCursorType.DragCopy) : _noDropCursor ??= new Cursor(StandardCursorType.No);
+    }
+
+    private void OnDragReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (_dragNode is not { } node) return;
+        bool drop = _dragging && IsOverSurface(e);
+        int index = drop ? PanelIndexAt(e) : -1;
+        bool wasDragging = _dragging;
+        EndDrag();
+        if (wasDragging) e.Pointer.Capture(null);
+        if (drop) Model?.AddPanel(node, index);
+    }
+
+    private void OnDragKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape || !_dragging) return;
+        EndDrag();
+        e.Handled = true;
+    }
+
+    private void EndDrag()
+    {
+        _dragNode = null;
+        _dragging = false;
+        DragGhost.IsVisible = false;
+        DropBox.IsVisible = false;
+        Cursor = null;
+    }
+
+    private bool IsOverSurface(PointerEventArgs e)
+    {
+        var p = e.GetPosition(Surface);
+        return p.X >= 0 && p.Y >= 0 && p.X < Surface.Bounds.Width && p.Y < Surface.Bounds.Height;
+    }
+
+    /// <summary>The index of the panel under the pointer (the drop goes before it), or -1 for the end.</summary>
+    private int PanelIndexAt(PointerEventArgs e)
+    {
+        var panels = PanelList.GetRealizedContainers().ToList();
+        for (int i = 0; i < panels.Count; i++)
+        {
+            var p = e.GetPosition(panels[i]);
+            if (p.X >= 0 && p.Y >= 0 && p.X < panels[i].Bounds.Width && p.Y < panels[i].Bounds.Height)
+                return PanelList.IndexFromContainer(panels[i]);
+        }
+        return -1;
+    }
+
+    // ---- Number and text fields: Enter or leaving the field writes the value ----
+
+    private void OnFieldGotFocus(object? sender, FocusChangedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is PanelControlViewModel c) c.IsEditing = true;
+    }
+
+    private void OnFieldLostFocus(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is PanelControlViewModel c) c.IsEditing = false;
+    }
+
+    private void OnFieldKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (sender is not TextBox box || box.DataContext is not PanelControlViewModel c) return;
+        if (e.Key == Key.Enter)
+        {
+            c.Text = box.Text ?? string.Empty;
+            box.SelectAll();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            box.Text = c.Text;
+            box.SelectAll();
+            e.Handled = true;
+        }
+    }
+}

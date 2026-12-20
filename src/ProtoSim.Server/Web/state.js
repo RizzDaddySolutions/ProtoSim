@@ -27,6 +27,8 @@ export function on(event, fn) {
   app.listeners.get(event).add(fn);
 }
 
+export function off(event, fn) { app.listeners.get(event)?.delete(fn); }
+
 export function emit(event, arg) {
   for (const fn of app.listeners.get(event) || []) {
     try { fn(arg); } catch (e) { console.error(e); }
@@ -82,6 +84,11 @@ export function normalize(doc) {
   for (const c of doc.clients) { c.tags ||= []; c.settings ||= {}; c.group ||= ''; }
   for (const p of doc.logic) { p.blocks ||= []; p.wires ||= []; p.parameters ||= []; for (const b of p.blocks) b.params ||= {}; }
   for (const i of doc.logicInstances) i.arguments ||= {};
+  doc.equipment ||= [];
+  doc.dashboards ||= [];
+  const nodes = list => { for (const n of list) { n.children ||= []; n.tags ||= []; n.description ??= ''; for (const t of n.tags) { t.direction ||= 'Input'; t.label ??= ''; } nodes(n.children); } };
+  nodes(doc.equipment);
+  for (const d of doc.dashboards) d.panels ||= [];
   return doc;
 }
 
@@ -192,7 +199,7 @@ export function resolveRef(ref) {
   };
 }
 
-/** Rewrites tag references in every logic program and instance (after renaming a device or client). */
+/** Rewrites tag references in every logic program and instance and in the equipment model (after renaming a device, client or tag). */
 export function rewriteRefs(map) {
   const fix = v => (typeof v === 'string' ? map(v) ?? v : v);
   for (const p of app.doc.logic) {
@@ -200,5 +207,7 @@ export function rewriteRefs(map) {
     for (const prm of p.parameters) prm.default = fix(prm.default);
   }
   for (const i of app.doc.logicInstances) for (const k of Object.keys(i.arguments)) i.arguments[k] = fix(i.arguments[k]);
+  const nodes = list => { for (const n of list) { for (const t of n.tags) t.reference = fix(t.reference); nodes(n.children); } };
+  nodes(app.doc.equipment || []);
   emit('refs-rewritten', map);
 }

@@ -52,6 +52,7 @@ public sealed partial class MainViewModel : ObservableObject
             .Select(p => new PluginActionViewModel(p.DisplayName, p.Description, new RelayCommand(() => AddDevice(p)))).ToList();
         Logic = new LogicViewModel(TagDirectory);
         Logic.SaveProjectAsync = () => SaveAsync(false);
+        Equipment = new EquipmentViewModel(TagDirectory);
         Logging = new LoggingService();
         GlobalLog = new LogViewModel(Logging.ViewerLog, Logging);
         Devices.CollectionChanged += OnLogSourcesChanged;
@@ -64,7 +65,7 @@ public sealed partial class MainViewModel : ObservableObject
         SaveAsCommand = new AsyncRelayCommand(() => SaveAsync(true));
         StartAllCommand = new AsyncRelayCommand(StartAllAsync, () => Devices.Any(d => !d.IsRunning));
         StopAllCommand = new AsyncRelayCommand(StopAllAsync, () => Devices.Any(d => d.IsRunning));
-        RemoveSelectedCommand = new AsyncRelayCommand(RemoveSelectedAsync, () => _selected != null);
+        RemoveSelectedCommand = new AsyncRelayCommand(RemoveSelectedAsync, () => _selected is DeviceViewModel or ClientViewModel);
         DuplicateSelectedCommand = new RelayCommand(DuplicateSelected, () => _selectedDevice != null);
         SetThemeCommand = new RelayCommand(p => SetTheme(p as string));
         OpenLogViewerCommand = new RelayCommand(ShowLogViewer);
@@ -72,6 +73,7 @@ public sealed partial class MainViewModel : ObservableObject
         HelpCommand = new RelayCommand(ShowHelp);
         ExitCommand = new RelayCommand(() => Modal.MainWindow?.Close());
         ShowLogicCommand = new RelayCommand(ShowLogic);
+        ShowEquipmentCommand = new RelayCommand(ShowEquipment);
         ToggleLeftPanelCommand = new RelayCommand(() => LeftPanelCollapsed = !LeftPanelCollapsed);
         ToggleLogicDockCommand = new RelayCommand(ToggleLogicDock);
         Logic.ToggleDockCommand = ToggleLogicDockCommand;
@@ -104,6 +106,10 @@ public sealed partial class MainViewModel : ObservableObject
     public LogViewModel GlobalLog { get; }
     public ICommand OpenLogViewerCommand { get; }
     public ICommand ShowLogicCommand { get; }
+
+    /// <summary>The equipment model and dashboards (the Equipment page).</summary>
+    public EquipmentViewModel Equipment { get; }
+    public ICommand ShowEquipmentCommand { get; }
     public ICommand ToggleLogicDockCommand { get; }
 
     public string LogicSummary =>
@@ -235,6 +241,7 @@ public sealed partial class MainViewModel : ObservableObject
         RefreshClients();
         foreach (var d in Devices) d.Refresh(ReferenceEquals(d, _selected));
         Logic.Refresh(Devices, IsLogicSelected || _logicWindow != null, Clients.Select(c => c.Session));
+        Equipment.Refresh(ReferenceEquals(_selected, Equipment));
         GlobalLog.Drain();
         GlobalLog.RefreshStatus();
         OnPropertyChanged(nameof(LogicSummary));
@@ -464,6 +471,14 @@ public sealed partial class MainViewModel : ObservableObject
         Selected = GlobalLog;
     }
 
+    private void ShowEquipment()
+    {
+        _selectedDevice = null;
+        SelectedClient = null;
+        OnPropertyChanged(nameof(SelectedDevice));
+        Selected = Equipment;
+    }
+
     private void ShowLogic()
     {
         if (Logic.IsUndocked)
@@ -551,7 +566,7 @@ public sealed partial class MainViewModel : ObservableObject
             });
             return;
         }
-        if ((Devices.Count > 0 || Clients.Count > 0 || _legacyClients.Count > 0 || Logic.Programs.Count > 0) && !Confirm("Close the current project? Unsaved changes will be lost.")) return;
+        if ((Devices.Count > 0 || Clients.Count > 0 || _legacyClients.Count > 0 || Logic.Programs.Count > 0 || Equipment.Nodes.Count > 0) && !Confirm("Close the current project? Unsaved changes will be lost.")) return;
         await ClearAsync();
         _filePath = null;
         _savedConfiguration = null;
@@ -568,6 +583,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             // Only the local copy of a server's project goes away; everything keeps running on the server.
             Logic.Clear();
+            Equipment.Clear();
             foreach (var d in Devices) d.RemoveAllTags();
             Devices.Clear();
             _selectedDevice = null;
@@ -576,6 +592,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         await Logic.StopAsync();
         Logic.Clear();
+        Equipment.Clear();
         foreach (var d in Devices.ToList())
         {
             await d.StopRecordAndReplayAsync();
@@ -679,6 +696,8 @@ public sealed partial class MainViewModel : ObservableObject
 
             LoadClients(doc, missing);
             Logic.Load(doc.Logic, doc.LogicInstances, doc.LogicScanMs, doc.LogicAutoRun);
+            TagDirectory.Refresh(Devices, Clients.Select(c => c.Session));
+            Equipment.Load(doc.Equipment, doc.Dashboards);
 
             _filePath = path;
             _savedConfiguration = path == null ? null : ConfigurationText();
@@ -840,6 +859,8 @@ public sealed partial class MainViewModel : ObservableObject
         doc.LogicInstances = Logic.InstanceModels();
         doc.LogicScanMs = Logic.ScanMs;
         doc.LogicAutoRun = Logic.AutoRun;
+        doc.Equipment = Equipment.ToModels();
+        doc.Dashboards = Equipment.DashboardModels();
         return doc;
     }
 
@@ -891,7 +912,7 @@ public sealed partial class MainViewModel : ObservableObject
     private async Task ConnectServerAsync(RemoteClient client, ServerInfoDto info)
     {
         if (_remote != null) await DisconnectServerAsync(quiet: true);
-        else if ((Devices.Count > 0 || Clients.Count > 0 || _legacyClients.Count > 0 || Logic.Programs.Count > 0) && _filePath == null &&
+        else if ((Devices.Count > 0 || Clients.Count > 0 || _legacyClients.Count > 0 || Logic.Programs.Count > 0 || Equipment.Nodes.Count > 0) && _filePath == null &&
                  !Confirm("Close the current project to show the server's? Unsaved changes will be lost."))
         {
             client.Dispose();
@@ -926,6 +947,7 @@ public sealed partial class MainViewModel : ObservableObject
     private async Task LoadFromServerAsync(RemoteSession remote)
     {
         var selectedDevice = _selectedDevice?.Name;
+        bool equipmentShown = ReferenceEquals(_selected, Equipment);
         var bytes = await remote.Client.DownloadProjectAsync();
         var doc = JsonSerializer.Deserialize<ProjectDocument>(bytes, ProjectSerializer.Options) ?? new ProjectDocument();
         var state = await remote.Client.GetStateAsync(null, long.MaxValue);
@@ -935,7 +957,8 @@ public sealed partial class MainViewModel : ObservableObject
         finally { IsLoadingProject = false; }
         remote.KnownRevision = state.Revision;
         remote.MarkInSync();
-        if (selectedDevice != null && Devices.FirstOrDefault(d => d.Name == selectedDevice) is { } again) SelectedDevice = again;
+        if (equipmentShown) ShowEquipment();
+        else if (selectedDevice != null && Devices.FirstOrDefault(d => d.Name == selectedDevice) is { } again) SelectedDevice = again;
         ApplyRemoteState(state);
         OnPropertyChanged(nameof(Title));
     }
