@@ -10,6 +10,7 @@
   --window: #f3f3f3; --panel: #ffffff; --text: #1b1b1b; --muted: #5f5f5f; --card: #ffffff; --card-stroke: #e0e0e0;
   --control-stroke: #d0d0d0; --divider: #e6e6e6; --subtle: rgba(0,0,0,.0627); --accent-fill: #005fb8; --on-accent-fill: #fff;
   --block: #e8eef6; --block-text: #202020;
+  --comment: #fff4c2; --comment-border: #e2cf7a; --comment-text: #3b3413;
   /* Fluent theme (light) */
   --system-accent: #0078d7; --system-accent-hover: #1a86db; --system-accent-pressed: #2d8fdd;
   --button: rgba(0,0,0,.2); --button-hover: rgba(0,0,0,.1); --button-pressed: rgba(0,0,0,.3);
@@ -29,6 +30,7 @@
   --window: #202020; --panel: #2b2b2b; --text: #ffffff; --muted: #c8c8c8; --card: #2b2b2b; --card-stroke: #3d3d3d;
   --control-stroke: #4a4a4a; --divider: #383838; --subtle: rgba(255,255,255,.094); --accent-fill: #60cdff; --on-accent-fill: #000;
   --block: #454545; --block-text: #f5f5f5;
+  --comment: #4a4426; --comment-border: #6e6436; --comment-text: #f3edd2;
   --button: rgba(255,255,255,.2); --button-hover: rgba(255,255,255,.3); --button-pressed: rgba(255,255,255,.12);
   --input: rgba(0,0,0,.4); --input-focus: #1e1e1e; --input-border: rgba(255,255,255,.6); --input-border-hover: rgba(255,255,255,.8);
   --disabled-text: rgba(255,255,255,.36); --placeholder: rgba(255,255,255,.6); --check-border: rgba(255,255,255,.6);
@@ -315,6 +317,12 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none 
 .port .pin.on { background: var(--wire-on); border-color: var(--wire-on); }
 .port .pn { font-size: 11.5px; }
 .port .pv { font-family: var(--mono); font-size: 10.5px; color: var(--wire-on); margin: 0 5px; cursor: text; }
+/* A comment: a sticky note (Border.comment in LogicView.axaml). */
+.block.comment { background: var(--comment); color: var(--comment-text); border-color: var(--comment-border); padding: 8px 10px; cursor: move; display: flex; flex-direction: column; overflow: hidden; }
+.block.comment.selected { border-color: var(--select-wire); }
+.block.comment .t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 4px; flex: none; }
+.block.comment .ctext { font-size: 12.5px; white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden; flex: 1; min-height: 0; }
+.block.comment .ctext.empty { font-style: italic; opacity: .6; }
 .block .rz { position: absolute; }
 .block .rz.l { left: 0; top: 0; bottom: 0; width: 8px; cursor: ew-resize; } .block .rz.r { right: 0; top: 0; bottom: 0; width: 8px; cursor: ew-resize; }
 .block .rz.t { top: 0; left: 0; right: 0; height: 8px; cursor: ns-resize; } .block .rz.b { bottom: 0; left: 0; right: 0; height: 8px; cursor: ns-resize; }

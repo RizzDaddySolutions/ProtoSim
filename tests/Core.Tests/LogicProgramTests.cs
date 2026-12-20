@@ -111,6 +111,44 @@ public sealed class LogicProgramTests
     }
 
     [Fact]
+    public void CommentsAreKeptButNeverRun()
+    {
+        var program = PumpProgram();
+        var note = new LogicBlock { Id = "note", Type = BlockLibrary.CommentType, Width = 260, Height = 120, Label = "Why",
+            Params = { ["Text"] = "Starts the pump at {Low}, stops it at {High}.\nSee {Nowhere}, \"quoted\", too." } };
+        program.Blocks.Add(note);
+        Assert.True(BlockLibrary.Find("comment")!.IsComment);
+        Assert.Empty(BlockLibrary.Find("comment")!.Inputs);
+        Assert.Empty(BlockLibrary.Find("comment")!.Outputs);
+
+        // An unknown {reference} in a comment isn't a problem, and a comment alone doesn't make a parameter required.
+        var instance = new LogicInstance { ProgramId = program.Id, Arguments = { ["Level"] = "T/Level", ["Pump"] = "T/Pump" } };
+        var problems = new List<string>();
+        var bound = LogicBinding.Bind(program, instance, problems);
+        Assert.Empty(problems);
+        Assert.DoesNotContain(bound.Blocks, b => b.Id == "note");
+        program.Parameters.Add(new LogicParameter { Name = "Nowhere", Kind = LogicParameterKind.Text });
+        Assert.False(LogicBinding.UsedBy(program, "Nowhere"));
+
+        using var compiled = CompiledProgram.Compile(program, null, instance);
+        Assert.Empty(compiled.Problems);
+        Assert.DoesNotContain("note", compiled.Snapshot.Blocks.Keys);
+
+        // Renaming a parameter updates the comment's text too, and the comment survives JSON and CSV.
+        LogicBinding.RenameReferences(program, "Low", "Start");
+        Assert.StartsWith("Starts the pump at {Start}", note.Params["Text"]);
+        var fromCsv = Assert.Single(LogicExchange.FromCsv(LogicExchange.ToProgramCsv([program])).Programs).Blocks.Single(b => b.Id == "note");
+        var fromJson = Assert.Single(LogicExchange.FromJson(LogicExchange.ToJson(new LogicPackage { Programs = [program] })).Programs).Blocks.Single(b => b.Id == "note");
+        foreach (var back in new[] { fromCsv, fromJson })
+        {
+            Assert.Equal(note.Params["Text"], back.Params["Text"]);
+            Assert.Equal("Why", back.Label);
+            Assert.Equal(260, back.Width);
+            Assert.Equal(120, back.Height);
+        }
+    }
+
+    [Fact]
     public void RenamingAParameterUpdatesBlocks()
     {
         var program = PumpProgram();

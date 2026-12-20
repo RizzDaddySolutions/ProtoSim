@@ -39,6 +39,9 @@ public sealed class BlockDef(string type, string displayName, string category, s
     public IReadOnlyList<ParamDef> Parameters { get; } = parameters;
     internal Func<BlockRuntime> Create { get; } = create;
 
+    /// <summary>A comment: a note on the canvas that never runs (see <see cref="BlockLibrary.CommentType"/>).</summary>
+    public bool IsComment => BlockLibrary.IsComment(Type);
+
     public int InputIndex(string name) => IndexOf(Inputs, name);
     public int OutputIndex(string name) => IndexOf(Outputs, name);
 
@@ -199,7 +202,16 @@ public static class BlockLibrary
             [NIn("In")], OutN, [Num("Amplitude", "0.5")], () => new NoiseBlock()),
         new("DEADTIME", "Dead time", "Process", "Delays In by Delay ms (transport delay through a pipe or conveyor).",
             [NIn("In")], OutN, [Num("Delay", "1000", "ms")], () => new DeadTimeBlock()),
+
+        // ---- Comments ----
+        new(CommentType, "Comment", "Comments", "A note on the canvas. It doesn't run and has no inputs or outputs.",
+            [], [], [new("Text", ParamKind.Text, "", "Shown on the canvas. Press Enter for a new line.")], () => new CommentBlock()),
     ];
+
+    /// <summary>Block type of a comment. Comments are left out when a program is bound and compiled, so they never run.</summary>
+    public const string CommentType = "COMMENT";
+
+    public static bool IsComment(string? type) => string.Equals(type, CommentType, StringComparison.OrdinalIgnoreCase);
 
     private static readonly Dictionary<string, BlockDef> ByType = All.ToDictionary(d => d.Type, StringComparer.OrdinalIgnoreCase);
 
@@ -223,6 +235,11 @@ public static class BlockLibrary
     private sealed class Fn(Func<double[], double> f) : BlockRuntime
     {
         public override void Execute(ScanContext ctx) => Out[0] = f(In);
+    }
+
+    private sealed class CommentBlock : BlockRuntime
+    {
+        public override void Execute(ScanContext ctx) { }
     }
 
     private sealed class ConstBlock : BlockRuntime

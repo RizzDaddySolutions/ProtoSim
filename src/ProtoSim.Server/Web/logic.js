@@ -12,6 +12,13 @@ import { app, on, changed, flush, reload, projectTags, displayRef, resolveRef } 
 const BLOCK_W = 176;
 const HEAD_H = 44;
 const ROW_H = 22;
+// A comment starts as a 220 × 90 note and can be made as small as 120 × 40 (BlockViewModel uses the same sizes).
+const COMMENT_W = 220;
+const COMMENT_H = 90;
+const COMMENT_MIN_W = 120;
+const COMMENT_MIN_H = 40;
+/** A comment (BlockLibrary.CommentType): a note on the canvas that never runs. */
+const isComment = b => String(b?.type ?? '').toUpperCase() === 'COMMENT';
 const SVG = 'http://www.w3.org/2000/svg';
 const PARAM_KINDS = ['Tag', 'Number', 'Bool', 'Text'];
 const store = {
@@ -62,7 +69,7 @@ function values(p, inst, problems) {
   }
   return done;
 }
-const usedBy = (p, name) => p.blocks.some(b => Object.values(b.params || {}).some(v => references(v).some(r => r.toLowerCase() === name.toLowerCase())));
+const usedBy = (p, name) => p.blocks.some(b => !isComment(b) && Object.values(b.params || {}).some(v => references(v).some(r => r.toLowerCase() === name.toLowerCase())));
 const tagExists = ref => !!resolveRef(ref);
 
 /** Checks an instance: { ok, params: Map(name -> { value, problem, fromDefault }), problems, describe }. */
@@ -314,8 +321,10 @@ export function logicPage({ onUndock, isUndocked } = {}) {
 
   const blockEls = new Map();
   const portEls = new Map(); // `${blockId}:in|out:${i}` -> { pin, v, port, b }
-  const blockHeight = (b, def) => { const min = HEAD_H + Math.max(1, Math.max(def?.inputs.length || 0, def?.outputs.length || 0)) * ROW_H + 8; return b.height > 0 ? Math.max(min, b.height) : min; };
-  const blockWidth = b => (b.width > 0 ? Math.max(BLOCK_W, b.width) : BLOCK_W);
+  const minHeight = (b, def) => (isComment(b) ? COMMENT_MIN_H : HEAD_H + Math.max(1, Math.max(def?.inputs.length || 0, def?.outputs.length || 0)) * ROW_H + 8);
+  const minWidth = b => (isComment(b) ? COMMENT_MIN_W : BLOCK_W);
+  const blockHeight = (b, def) => { const min = minHeight(b, def); return b.height > 0 ? Math.max(min, b.height) : isComment(b) ? COMMENT_H : min; };
+  const blockWidth = b => (b.width > 0 ? Math.max(minWidth(b), b.width) : isComment(b) ? COMMENT_W : BLOCK_W);
   const portPos = (b, input, i) => ({ x: b.x + (input ? 0 : blockWidth(b)), y: b.y + HEAD_H + i * ROW_H + ROW_H / 2 });
   const curve = (a, b) => { const dx = Math.max(40, Math.abs(b.x - a.x) / 2); return `M${a.x},${a.y} C${a.x + dx},${a.y} ${b.x - dx},${b.y} ${b.x},${b.y}`; };
   const title = b => (b.label?.trim() ? b.label : app.blockMap.get(b.type)?.displayName || b.type);
@@ -332,6 +341,7 @@ export function logicPage({ onUndock, isUndocked } = {}) {
   }
 
   function renderBlock(b) {
+    if (isComment(b)) return renderComment(b);
     const def = app.blockMap.get(b.type);
     const t = h('div', { class: 't' }), s = h('div', { class: 's' });
     const head = h('div', { class: 'bhead' }, t, s);
@@ -350,14 +360,25 @@ export function logicPage({ onUndock, isUndocked } = {}) {
     };
     (def?.inputs || []).forEach((port, i) => ins.append(portRow(port, i, true)));
     (def?.outputs || []).forEach((port, i) => outs.append(portRow(port, i, false)));
+    head.addEventListener('pointerdown', e => beginMove(e, b, el));
+    el.addEventListener('pointerdown', e => { if (e.button === 0 && !e.target.closest('.pin')) { select({ block: b.id }); surface.focus({ preventScroll: true }); } });
+    el.addEventListener('dblclick', e => { if (e.target.closest('.pv')) return; select({ block: b.id }); showEditor(true); });
+    return finishBlock(b, el, t, s);
+  }
+  /** A comment: a sticky note dragged by its whole body, like the desktop's Border.comment. */
+  function renderComment(b) {
+    const t = h('div', { class: 't' }), s = h('div', { class: 'ctext' });
+    const el = h('div', { class: 'block comment', dataset: { id: b.id } }, t, s);
+    el.addEventListener('pointerdown', e => { if (!e.target.closest('.rz')) beginMove(e, b, el); });
+    el.addEventListener('dblclick', () => { select({ block: b.id }); showEditor(true); });
+    return finishBlock(b, el, t, s);
+  }
+  function finishBlock(b, el, t, s) {
     for (const dir of ['l', 'r', 't', 'b', 'tl', 'tr', 'bl', 'br']) {
       const handle = h('div', { class: `rz ${dir}` });
       handle.addEventListener('pointerdown', e => beginResize(e, b, el, dir));
       el.append(handle);
     }
-    head.addEventListener('pointerdown', e => beginMove(e, b, el));
-    el.addEventListener('pointerdown', e => { if (e.button === 0 && !e.target.closest('.pin')) { select({ block: b.id }); surface.focus({ preventScroll: true }); } });
-    el.addEventListener('dblclick', e => { if (e.target.closest('.pv')) return; select({ block: b.id }); showEditor(true); });
     el.addEventListener('contextmenu', e => {
       e.preventDefault();
       select({ block: b.id });
@@ -390,6 +411,7 @@ export function logicPage({ onUndock, isUndocked } = {}) {
     return substitute(b.params?.Tag ?? '', n => vals.get(n.toLowerCase()) ?? null).trim();
   }
   function hoverTip(b, error) {
+    if (isComment(b)) return 'Double-click to edit the comment';
     const def = app.blockMap.get(b.type);
     if (!b.params?.Tag?.trim()) return error || def?.description || '';
     const r = resolveRef(resolvedTag(b));
@@ -399,6 +421,15 @@ export function logicPage({ onUndock, isUndocked } = {}) {
   }
   function blockText(b, el = blockEls.get(b.id)) {
     if (!el) return;
+    if (isComment(b)) {
+      const label = b.label?.trim() || '', text = b.params?.Text || '';
+      el._t.hidden = !label;
+      if (el._t.textContent !== label) el._t.textContent = label;
+      const shown = text || 'Double-click to write a comment';
+      if (el._s.textContent !== shown) el._s.textContent = shown;
+      el._s.classList.toggle('empty', !text);
+      return;
+    }
     const t = title(b), s = subtitle(b);
     if (el._t.textContent !== t) el._t.textContent = t;
     if (el._s.textContent !== s) el._s.textContent = s;
@@ -539,7 +570,7 @@ export function logicPage({ onUndock, isUndocked } = {}) {
     e.preventDefault();
     e.stopPropagation();
     const def = app.blockMap.get(b.type);
-    const minH = blockHeight({ height: 0 }, def);
+    const minH = minHeight(b, def), minW = minWidth(b);
     const start = toWorld(e.clientX, e.clientY);
     const o = { x: b.x, y: b.y, w: blockWidth(b), h: blockHeight(b, def) };
     drag(e, ev => {
@@ -550,7 +581,7 @@ export function logicPage({ onUndock, isUndocked } = {}) {
       if (dir.includes('l')) { w = o.w - dx; x = o.x + dx; }
       if (dir.includes('b')) hh = o.h + dy;
       if (dir.includes('t')) { hh = o.h - dy; y = o.y + dy; }
-      const cw = Math.min(800, Math.max(BLOCK_W, w)), ch = Math.max(minH, hh);
+      const cw = Math.min(800, Math.max(minW, w)), ch = Math.max(minH, hh);
       if (dir.includes('l')) x = o.x + o.w - cw;
       if (dir.includes('t')) y = o.y + o.h - ch;
       Object.assign(b, { x: Math.round(x), y: Math.round(y), width: Math.round(cw), height: Math.round(ch) });
@@ -698,6 +729,11 @@ export function logicPage({ onUndock, isUndocked } = {}) {
             if (chosen != null) { set(chosen); renderEditor(); }
           });
           input = h('div', { class: 'tagpick' }, tb, pick);
+        } else if (isComment(b) && prm.kind === 'Text') {
+          // A comment's text takes several lines, like the desktop's IsMultiline box.
+          input = h('textarea', { class: 'tb', style: { minHeight: '90px', maxHeight: '260px', fontFamily: 'inherit', whiteSpace: 'pre-wrap', resize: 'vertical' } });
+          input.value = value;
+          input.addEventListener('change', () => set(input.value.trim().replace(/\r\n?/g, '\n')));
         } else {
           input = textbox(value);
           input.addEventListener('change', () => set(input.value.trim()));
@@ -858,7 +894,7 @@ export function logicPage({ onUndock, isUndocked } = {}) {
     }
   }
   async function removeParameter(p, prm) {
-    const uses = p.blocks.filter(b => Object.values(b.params || {}).some(v => references(v).some(r => r.toLowerCase() === prm.name.toLowerCase()))).length;
+    const uses = p.blocks.filter(b => !isComment(b) && Object.values(b.params || {}).some(v => references(v).some(r => r.toLowerCase() === prm.name.toLowerCase()))).length;
     if (uses && !await confirmBox('ProtoSim', `${uses} block(s) use {${prm.name}}. Delete the parameter anyway?`, 'Yes')) return;
     p.parameters.splice(p.parameters.indexOf(prm), 1);
     changed();

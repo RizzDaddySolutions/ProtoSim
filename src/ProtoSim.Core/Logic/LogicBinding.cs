@@ -108,6 +108,8 @@ public static partial class LogicBinding
         }
 
         var bound = program.Clone();
+        bound.Blocks.RemoveAll(b => BlockLibrary.IsComment(b.Type));
+        bound.Wires.RemoveAll(w => !bound.Blocks.Any(b => b.Id == w.FromBlock) || !bound.Blocks.Any(b => b.Id == w.ToBlock));
         var unknown = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var block in bound.Blocks)
             foreach (var key in block.Params.Keys.ToList())
@@ -165,9 +167,9 @@ public static partial class LogicBinding
         _ => null,
     };
 
-    /// <summary>True when any block setting refers to the parameter.</summary>
+    /// <summary>True when any block setting refers to the parameter. A comment's text doesn't count.</summary>
     public static bool UsedBy(LogicProgram program, string parameter) =>
-        program.Blocks.Any(b => b.Params.Values.Any(v => References(v).Any(r => string.Equals(r, parameter, StringComparison.OrdinalIgnoreCase))));
+        program.Blocks.Any(b => !BlockLibrary.IsComment(b.Type) && b.Params.Values.Any(v => References(v).Any(r => string.Equals(r, parameter, StringComparison.OrdinalIgnoreCase))));
 
     /// <summary>Renames <c>{old}</c> to <c>{new}</c> in every block setting.</summary>
     public static void RenameReferences(LogicProgram program, string oldName, string newName)

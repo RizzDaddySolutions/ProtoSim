@@ -19,6 +19,9 @@
                     <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="#FFFFFF" />
                     <SolidColorBrush x:Key="LogicBlockBackground" Color="#E8EEF6" />
                     <SolidColorBrush x:Key="LogicBlockForeground" Color="#202020" />
+                    <SolidColorBrush x:Key="LogicCommentBackground" Color="#FFF4C2" />
+                    <SolidColorBrush x:Key="LogicCommentBorder" Color="#E2CF7A" />
+                    <SolidColorBrush x:Key="LogicCommentForeground" Color="#3B3413" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Dark">
                     <SolidColorBrush x:Key="ApplicationWindowBackgroundBrush" Color="#202020" />
@@ -34,6 +37,9 @@
                     <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="#000000" />
                     <SolidColorBrush x:Key="LogicBlockBackground" Color="#454545" />
                     <SolidColorBrush x:Key="LogicBlockForeground" Color="#F5F5F5" />
+                    <SolidColorBrush x:Key="LogicCommentBackground" Color="#4A4426" />
+                    <SolidColorBrush x:Key="LogicCommentBorder" Color="#6E6436" />
+                    <SolidColorBrush x:Key="LogicCommentForeground" Color="#F3EDD2" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
 
