@@ -185,7 +185,7 @@ public sealed class PlcProgramViewModel : ObservableObject
 
     private void ColdStart()
     {
-        if (!MessageDialog.Confirm("Reset every variable to its initial value and restart the program?", "Cold start")) return;
+        if (!MessageDialog.Confirm("Reset every variable to its initial value, as after a power cycle? A program in RUN restarts; one in STOP stays in STOP.", "Cold start")) return;
         Command("coldstart", _host.ColdStart);
     }
 

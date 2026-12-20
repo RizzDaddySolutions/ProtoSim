@@ -99,7 +99,7 @@
                             </StackPanel>
                         </Button>
                         <Button Content="Cold start…" Command="{Binding ColdStartCommand}" Classes="toolbar"
-                                ToolTip.Tip="Reset every variable to its initial value and restart the program" />
+                                ToolTip.Tip="Reset every variable to its initial value, as after a power cycle" />
                     </WrapPanel>
                     <TextBlock DockPanel.Dock="Top" Classes="caption" TextWrapping="Wrap" Margin="0,0,0,8" Text="{Binding Info}" />
                     <Border DockPanel.Dock="Top" Classes="card" Padding="12,8" Margin="0,0,0,8"

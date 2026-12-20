@@ -1039,7 +1039,7 @@ function programTab(device, body, caps) {
     { header: 'Task', width: 70, update: (r, cell) => { cell.textContent = r.task; } },
     { header: 'Section', width: 110, cls: 'mono', update: (r, cell) => { cell.textContent = r.name; } },
     { header: 'Language', width: 80, update: (r, cell) => { cell.textContent = r.language; } },
-    { header: 'Status', width: 200, star: 1, update: (r, cell) => { cell.textContent = r.status; } },
+    { header: 'Status', width: 250, star: 1, update: (r, cell) => { cell.textContent = r.status; } },
   ], { rows: () => sections, selection: 'single', onSelect: list => showSource(list[0] || null) });
   grid.element.style.flex = 'none';
   grid.element.style.minWidth = '320px';
@@ -1059,7 +1059,7 @@ function programTab(device, body, caps) {
   const runBtn = btn('Run', { icon: 'play', toolbar: true, title: 'Put the program in RUN' });
   runBtn.style.marginLeft = '12px';
   const stopBtn = btn('Stop', { icon: 'stop', toolbar: true, title: 'Put the program in STOP; clients can still read and write memory' });
-  const coldBtn = btn('Cold start…', { toolbar: true, title: 'Reset every variable to its initial value and restart the program' });
+  const coldBtn = btn('Cold start…', { toolbar: true, title: 'Reset every variable to its initial value, as after a power cycle' });
 
   // Like MessageDialog.Show: keeps the line breaks of the message.
   const notice = message => dialog('Import program', h('p', { style: { whiteSpace: 'pre-wrap' } }, message), [{ label: 'OK', value: true, primary: true }], { cancelValue: true });
@@ -1070,7 +1070,7 @@ function programTab(device, body, caps) {
   runBtn.addEventListener('click', () => command('run'));
   stopBtn.addEventListener('click', () => command('stop'));
   coldBtn.addEventListener('click', async () => {
-    if (!await confirmBox('Cold start', 'Reset every variable to its initial value and restart the program?', 'Yes', 'No')) return; // MessageDialog.Confirm: Yes / No
+    if (!await confirmBox('Cold start', 'Reset every variable to its initial value, as after a power cycle? A program in RUN restarts; one in STOP stays in STOP.', 'Yes', 'No')) return; // MessageDialog.Confirm: Yes / No
     command('coldstart');
   });
   importBtn.addEventListener('click', async () => {
