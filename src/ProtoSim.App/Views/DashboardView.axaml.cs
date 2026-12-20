@@ -26,6 +26,8 @@ public partial class DashboardView : UserControl
         AddHandler(PointerMovedEvent, OnDragMoved, RoutingStrategies.Tunnel | RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(PointerReleasedEvent, OnDragReleased, RoutingStrategies.Tunnel | RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(KeyDownEvent, OnDragKeyDown, RoutingStrategies.Tunnel);
+        // Leaving the page (another project, or the app closing) leaves full screen too.
+        DetachedFromVisualTree += (_, _) => _fullScreen?.Close();
     }
 
     private EquipmentViewModel? Model => DataContext as EquipmentViewModel;
@@ -106,6 +108,57 @@ public partial class DashboardView : UserControl
                 return PanelList.IndexFromContainer(panels[i]);
         }
         return -1;
+    }
+
+    // ---- Full screen ----
+
+    /// <summary>The full-screen window this view opened, if any.</summary>
+    private Window? _fullScreen;
+
+    /// <summary>Set on the view shown in a full-screen window: Exit full screen closes it.</summary>
+    private Window? _host;
+
+    /// <summary>
+    /// Full screen / Exit full screen: shows the dashboard alone in a full-screen window, with the dashboard's name and
+    /// an Exit full screen button above it. Esc leaves full screen. The web UI does the same with the browser's
+    /// full-screen mode.
+    /// </summary>
+    private void OnFullScreenClick(object? sender, RoutedEventArgs e)
+    {
+        if (_host != null) _host.Close();
+        else if (_fullScreen != null) _fullScreen.Close();
+        else EnterFullScreen();
+    }
+
+    private void EnterFullScreen()
+    {
+        if (Model is not { } vm) return;
+        // A second view of the same dashboard, laid out for full screen: no toolbar and no equipment model.
+        var view = new DashboardView { DataContext = vm };
+        view.Toolbar.IsVisible = view.Side.IsVisible = view.SideSplitter.IsVisible = false;
+        view.Body.ColumnDefinitions[0].Width = view.Body.ColumnDefinitions[1].Width = new GridLength(0);
+        view.Body.Margin = new Thickness(12);
+        view.FullScreenBar.IsVisible = true;
+        var window = new Window
+        {
+            Title = "ProtoSim",
+            Content = view,
+            WindowState = WindowState.FullScreen,
+            ShowInTaskbar = false,
+            Background = this.FindResource("ApplicationWindowBackgroundBrush") as Avalonia.Media.IBrush,
+        };
+        view._host = window;
+        window.KeyDown += (_, k) => { if (k.Key == Key.Escape) { k.Handled = true; window.Close(); } };
+        window.Closed += (_, _) => _fullScreen = null;
+        _fullScreen = window;
+        if (TopLevel.GetTopLevel(this) is Window owner)
+        {
+            // Full screen on the screen the app is on.
+            window.Position = owner.Position;
+            window.Show(owner);
+        }
+        else window.Show();
+        window.Activate();
     }
 
     // ---- Logic attached to a node ----

@@ -9,6 +9,7 @@ namespace ProtoSim.App.Views;
 public partial class TagPickerWindow : Window
 {
     private IReadOnlyList<string> _all = [];
+    private string _noun = "tags";
     private List<TagChoice>? _choices;
 
     public TagPickerWindow()
@@ -21,10 +22,35 @@ public partial class TagPickerWindow : Window
         TagList.SelectionChanged += (_, _) => { if (_choices == null) OkButton.IsEnabled = TagList.SelectedItem != null; };
         // Arrow keys in the filter box move through the list, so the mouse isn't needed.
         FilterBox.AddHandler(KeyDownEvent, OnFilterKeyDown, RoutingStrategies.Tunnel);
+        TagList.AddHandler(PointerPressedEvent, OnChoicePressed, RoutingStrategies.Tunnel);
         Opened += (_, _) => FilterBox.Focus();
     }
 
     public string? Chosen { get; private set; }
+
+    /// <summary>The tag last clicked in Assign tags: Shift+click sets every tag from it to the one clicked.</summary>
+    private TagChoice? _anchor;
+
+    /// <summary>
+    /// Assign tags: Shift+click checks (or unchecks, like the tag last clicked) every shown tag between the tag last
+    /// clicked and this one. A plain click or Ctrl+click checks or unchecks one tag. The web UI's pickTags matches it.
+    /// </summary>
+    private void OnChoicePressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (_choices == null || (e.Source as Control)?.DataContext is not TagChoice choice || !e.GetCurrentPoint(TagList).Properties.IsLeftButtonPressed) return;
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Shift) && _anchor != null && TagList.ItemsSource is List<TagChoice> shown)
+        {
+            int from = shown.IndexOf(_anchor), to = shown.IndexOf(choice);
+            if (from >= 0 && to >= 0)
+            {
+                bool value = _anchor.IsChecked;
+                for (int i = Math.Min(from, to); i <= Math.Max(from, to); i++) shown[i].IsChecked = value;
+                e.Handled = true;
+                return;
+            }
+        }
+        _anchor = choice;
+    }
 
     private void OnFilterKeyDown(object? sender, KeyEventArgs e)
     {
@@ -47,7 +73,7 @@ public partial class TagPickerWindow : Window
         var items = _all.Where(r => words.All(w => r.Contains(w, StringComparison.OrdinalIgnoreCase))).ToList();
         TagList.ItemsSource = items;
         TagList.SelectedItem = selected != null && items.Contains(selected) ? selected : items.FirstOrDefault();
-        CountText.Text = $"{items.Count} of {_all.Count} tags";
+        CountText.Text = $"{items.Count} of {_all.Count} {_noun}";
     }
 
     private void UpdateCount()
@@ -70,11 +96,15 @@ public partial class TagPickerWindow : Window
         Close(true);
     }
 
-    /// <summary>Shows the list with <paramref name="current"/> selected; returns the chosen tag, or null when cancelled.</summary>
-    public static string? Pick(string title, IReadOnlyList<string> references, string current)
+    /// <summary>
+    /// Shows the list with <paramref name="current"/> selected; returns the chosen tag, or null when cancelled. Also
+    /// picks an equipment node (Add to node…), with <paramref name="noun"/> and <paramref name="placeholder"/> for nodes.
+    /// </summary>
+    public static string? Pick(string title, IReadOnlyList<string> references, string current, string noun = "tags", string? placeholder = null)
     {
-        var w = new TagPickerWindow { Title = title };
+        var w = new TagPickerWindow { Title = title, _noun = noun };
         w.Heading.Text = title;
+        if (placeholder != null) w.FilterBox.PlaceholderText = placeholder;
         w._all = references;
         w.ApplyFilter();
         var match = references.FirstOrDefault(r => string.Equals(r, current, StringComparison.OrdinalIgnoreCase))
@@ -97,6 +127,7 @@ public partial class TagPickerWindow : Window
         w.Heading.Text = title;
         w.OkButton.Content = "Assign";
         w.TagList.Classes.Add("many");
+        w.HintText.IsVisible = true;
         w._all = references;
         w._choices = references.Select(r => new TagChoice(r)).ToList();
         foreach (var c in w._choices) c.Changed = w.UpdateCount;

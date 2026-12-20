@@ -11,6 +11,7 @@ import { dataGrid } from './grid.js';
 import { propertyGrid, setGridEnabled } from './forms.js';
 import { logView } from './logview.js';
 import { select } from './nav.js';
+import { addTagsToNode, buildEquipment } from './dashboard.js';
 
 const lastTab = new Map(); // device name -> tab, like the desktop's SelectedTabIndex per device
 
@@ -530,6 +531,13 @@ function tagsTab(device, body) {
     buttons();
   }
 
+  /** Add to node…: assigns the selected tags to an equipment node the user picks. */
+  async function addToNode() {
+    const tags = grid.selected;
+    if (!tags.length) { await alertBox('Add to node', 'Select the tags to add first. Shift+click selects a range, Ctrl+click adds or removes single tags.'); return; }
+    await addTagsToNode(tags.map(t => `${device.name}/${t.name}`));
+  }
+
   async function clearAll() {
     if (!device.tags.length) return;
     if (!await confirmBox('Clear all tags?', `This will permanently remove all ${device.tags.length} tags from '${device.name}'. This cannot be undone. Continue?`, 'Yes')) return;
@@ -586,7 +594,10 @@ function tagsTab(device, body) {
     h('div', { class: 'toolbar-row' }, addBtn, dupBtn, removeBtn,
       btn('Clear all tags…', { toolbar: true, title: 'Remove every tag from this simulator', onclick: () => clearAll().catch(showError) }),
       btn('Import…', { toolbar: true, title: 'Import tags from a CSV or JSON file', onclick: () => importTags().catch(showError) }),
-      exportBtn, recordButton, recordStatus),
+      exportBtn,
+      btn('Add to node…', { toolbar: true, title: 'Assign the selected tags to an equipment node. Shift+click selects a range, Ctrl+click adds or removes single tags.', onclick: () => addToNode().catch(showError) }),
+      btn('Build equipment', { toolbar: true, title: 'Build the equipment model from the tag names: the parts separated by . or / become nodes, and the last part is the attribute', onclick: () => buildEquipment(device.tags.map(t => ({ ref: `${device.name}/${t.name}`, name: t.name }))).catch(showError) }),
+      recordButton, recordStatus),
     h('div', { class: 'help-text' }, `Address formats: ${plugin.addressHelp || ''}`),
     h('div', { class: 'filter-row' }, filter),
     grid.element);

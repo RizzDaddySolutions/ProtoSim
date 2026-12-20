@@ -144,6 +144,28 @@ public partial class DeviceView : UserControl
         device.RemoveTags(tags);
     }
 
+    private static MainViewModel? Main => Modal.MainWindow?.DataContext as MainViewModel;
+
+    /// <summary>Add to node…: assigns the selected tags to an equipment node the user picks.</summary>
+    private void OnAddTagsToNode(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not DeviceViewModel device || Main is not { } main) return;
+        var references = TagGrid.SelectedItems.OfType<TagViewModel>().Select(t => ProjectTagDirectory.Reference(device, t.Tag)).ToList();
+        if (references.Count == 0)
+        {
+            MessageDialog.Show("Select the tags to add first. Shift+click selects a range, Ctrl+click adds or removes single tags.", "Add to node", owner: OwnerWindow);
+            return;
+        }
+        main.Equipment.AddTagsToNode(references);
+    }
+
+    /// <summary>Build equipment: builds equipment nodes from the names of this simulator's tags.</summary>
+    private void OnBuildEquipment(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not DeviceViewModel device || Main is not { } main) return;
+        main.Equipment.BuildFromTagNames(device.Tags.Select(t => (ProjectTagDirectory.Reference(device, t.Tag), t.Tag.Name)).ToList());
+    }
+
     private void OnClearAllTags(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not DeviceViewModel { Tags.Count: > 0 } device) return;

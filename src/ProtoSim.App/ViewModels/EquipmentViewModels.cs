@@ -127,7 +127,7 @@ public sealed class EquipmentViewModel : ObservableObject
     public string TagsHeader => SelectedNode == null ? "ASSIGNED TAGS" : $"ASSIGNED TAGS · {SelectedNode.Name.ToUpperInvariant()}";
 
     public string TagsHint => SelectedNode == null ? "Select a node to see its tags."
-        : SelectedNode.Tags.Count == 0 ? "No tags assigned. Inputs become editable controls on dashboards; outputs are left out." : string.Empty;
+        : SelectedNode.Tags.Count == 0 ? "No tags assigned. Inputs become editable controls on dashboards; outputs are shown greyed out when a dashboard includes outputs." : string.Empty;
 
     public bool HasNoNodes => Nodes.Count == 0;
 
@@ -218,7 +218,7 @@ public sealed class EquipmentViewModel : ObservableObject
         foreach (var t in AllNodes().SelectMany(n => n.Tags)) if (rebuild) t.RefreshInfo();
         foreach (var panel in dashboard.Panels)
         {
-            if (rebuild) panel.Rebuild();
+            if (rebuild) panel.Rebuild(dashboard);
             panel.Refresh();
         }
     }
@@ -296,12 +296,73 @@ public sealed class EquipmentViewModel : ObservableObject
         foreach (var label in chosen)
         {
             var reference = _directory.StoredReference(label);
-            // A tag that can't be written (a read-only remote tag) is an output; everything else starts as an input.
-            var probe = _directory.Probe(reference);
-            var direction = probe is { CanEdit: false } ? EquipmentTagDirection.Output : EquipmentTagDirection.Input;
-            node.Tags.Add(new EquipmentTagViewModel(new EquipmentTag { Reference = reference, Direction = direction }, this));
+            node.Tags.Add(new EquipmentTagViewModel(new EquipmentTag { Reference = reference, Direction = DirectionOf(reference) }, this));
         }
         OnChanged();
+    }
+
+    /// <summary>A tag that can't be written (a read-only remote tag) is an output; everything else starts as an input.</summary>
+    private EquipmentTagDirection DirectionOf(string reference) =>
+        _directory.Probe(reference) is { CanEdit: false } ? EquipmentTagDirection.Output : EquipmentTagDirection.Input;
+
+    private static string Count(int n, string noun) => n == 1 ? $"1 {noun}" : $"{n} {noun}s";
+
+    /// <summary>
+    /// Add to node… on a device's Tags tab: assigns the selected tags (Shift+click selects a range, Ctrl+click adds or
+    /// removes single tags) to an equipment node the user picks. Mirrored by addTagsToNode in the web UI's dashboard.js.
+    /// </summary>
+    public void AddTagsToNode(IReadOnlyList<string> references)
+    {
+        if (references.Count == 0) return;
+        var nodes = AllNodes().ToList();
+        if (nodes.Count == 0)
+        {
+            Views.MessageDialog.Show("There are no equipment nodes yet. Add one on the Equipment page, or use Build equipment to build them from the tag names.", "Add to node");
+            return;
+        }
+        string PathOf(EquipmentNodeViewModel n) => n.Parent == null ? n.Name : $"{n.ParentPath} / {n.Name}";
+        var paths = nodes.Select(PathOf).ToList();
+        var chosen = Views.TagPickerWindow.Pick($"Add {Count(references.Count, "tag")} to a node", paths, SelectedNode == null ? "" : PathOf(SelectedNode),
+            noun: "nodes", placeholder: "Filter: type part of a node name");
+        if (chosen == null || nodes.ElementAtOrDefault(paths.IndexOf(chosen)) is not { } node) return;
+        var assigned = node.Tags.Select(t => t.Reference).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var added = references.Where(assigned.Add).ToList();
+        if (added.Count == 0)
+        {
+            Views.MessageDialog.Show($"The selected tags are already assigned to {node.Name}.", "Add to node");
+            return;
+        }
+        foreach (var reference in added)
+            node.Tags.Add(new EquipmentTagViewModel(new EquipmentTag { Reference = reference, Direction = DirectionOf(reference) }, this));
+        SelectedNode = node;
+        OnChanged();
+    }
+
+    /// <summary>
+    /// Build equipment on a device's Tags tab: builds nodes from the tag names (see <see cref="EquipmentTree.BuildFromTagNames"/>)
+    /// and says what it did. Mirrored by buildEquipment in the web UI's dashboard.js.
+    /// </summary>
+    public void BuildFromTagNames(IReadOnlyList<(string Reference, string Name)> tags)
+    {
+        var models = ToModels();
+        var result = EquipmentTree.BuildFromTagNames(models, tags.Select(t => new EquipmentTagSource(t.Reference, t.Name, DirectionOf(t.Reference))));
+        if (result.NodesAdded > 0 || result.TagsAssigned > 0)
+        {
+            Load(models, DashboardModels());
+            OnChanged();
+        }
+        Views.MessageDialog.Show(BuildMessage(result), "Build equipment");
+    }
+
+    /// <summary>The text Build equipment shows; the web UI's buildEquipment words it the same way.</summary>
+    private static string BuildMessage(EquipmentBuildResult r)
+    {
+        var text = r.TagsAssigned == 0
+            ? "Nothing to add. Tag names need a '.' or '/' between the equipment and the attribute, for example Line1.Pump1.Speed."
+            : $"Added {Count(r.NodesAdded, "node")} and assigned {Count(r.TagsAssigned, "tag")} to the equipment model.";
+        if (r.WithoutPath > 0) text += $" Skipped {Count(r.WithoutPath, "tag")} with no '.' or '/' in the name.";
+        if (r.AlreadyAssigned > 0) text += $" Skipped {Count(r.AlreadyAssigned, "tag")} already assigned to a node.";
+        return text;
     }
 
     private void UnassignTag()
@@ -394,8 +455,10 @@ public sealed class EquipmentViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Adds a panel for <paramref name="node"/> to the shown dashboard, before the panel at <paramref name="index"/>
-    /// (-1: at the end). Creates a dashboard when there is none. A node already on the dashboard isn't added twice.
+    /// Adds panels for <paramref name="node"/> to the shown dashboard, before the panel at <paramref name="index"/>
+    /// (-1: at the end): one for the node and one for each node below it with tags of its own (see
+    /// <see cref="EquipmentTree.PanelNodes"/>), so the node's panel keeps only the tags no child panel shows. Creates a
+    /// dashboard when there is none. A node already on the dashboard isn't added twice.
     /// </summary>
     public void AddPanel(EquipmentNodeViewModel node, int index)
     {
@@ -406,10 +469,11 @@ public sealed class EquipmentViewModel : ObservableObject
             SelectedDashboard = created;
         }
         var dashboard = SelectedDashboard!;
-        if (dashboard.Panels.Any(p => p.NodeId == node.Id)) return;
-        var panel = new DashboardPanelViewModel(new DashboardPanel { NodeId = node.Id }, this);
-        if (index < 0 || index > dashboard.Panels.Count) dashboard.Panels.Add(panel);
-        else dashboard.Panels.Insert(index, panel);
+        var ids = EquipmentTree.PanelNodes(node.ToModel(), dashboard.IncludeOutputs).Select(n => n.Id)
+            .Where(id => dashboard.Panels.All(p => p.NodeId != id)).ToList();
+        if (ids.Count == 0) return;
+        if (index < 0 || index > dashboard.Panels.Count) index = dashboard.Panels.Count;
+        foreach (var id in ids) dashboard.Panels.Insert(index++, new DashboardPanelViewModel(new DashboardPanel { NodeId = id }, this));
         OnChanged();
         Refresh(true);
     }
@@ -544,12 +608,16 @@ public sealed class EquipmentTagViewModel : ObservableObject
 
 public sealed class DashboardViewModel : ObservableObject
 {
+    private readonly EquipmentViewModel _owner;
     private string _name;
+    private bool _includeOutputs;
 
     public DashboardViewModel(Dashboard model, EquipmentViewModel owner)
     {
+        _owner = owner;
         Id = model.Id;
         _name = model.Name;
+        _includeOutputs = model.IncludeOutputs;
         foreach (var p in model.Panels) Panels.Add(new DashboardPanelViewModel(p, owner));
         Panels.CollectionChanged += (_, _) => owner.RaiseDashboardHint();
     }
@@ -558,16 +626,29 @@ public sealed class DashboardViewModel : ObservableObject
     public string Name { get => _name; set => SetProperty(ref _name, value); }
     public ObservableCollection<DashboardPanelViewModel> Panels { get; } = [];
 
-    public Dashboard ToModel() => new() { Id = Id, Name = Name, Panels = Panels.Select(p => p.ToModel()).ToList() };
+    /// <summary>The Include outputs check box: panels show outputs too, greyed out since they can't be written.</summary>
+    public bool IncludeOutputs
+    {
+        get => _includeOutputs;
+        set
+        {
+            if (!SetProperty(ref _includeOutputs, value)) return;
+            _owner.OnChanged();
+            _owner.Refresh(true);
+        }
+    }
+
+    public Dashboard ToModel() => new() { Id = Id, Name = Name, IncludeOutputs = IncludeOutputs, Panels = Panels.Select(p => p.ToModel()).ToList() };
 }
 
-/// <summary>A simulation panel: a control for each input under its node, generated by <see cref="EquipmentTree.PanelSections"/>.</summary>
+/// <summary>A simulation panel: a control for each tag under its node, generated by <see cref="EquipmentTree.PanelSections"/>.</summary>
 public sealed class DashboardPanelViewModel : ObservableObject
 {
     private readonly EquipmentViewModel _owner;
     private string _title = string.Empty;
     private string _path = string.Empty;
     private IReadOnlyList<PanelSectionViewModel> _sections = [];
+    private string _emptyText = string.Empty;
 
     public DashboardPanelViewModel(DashboardPanel model, EquipmentViewModel owner)
     {
@@ -585,14 +666,22 @@ public sealed class DashboardPanelViewModel : ObservableObject
     public bool IsEmpty => Sections.Count == 0;
     public ICommand RemoveCommand => _owner.RemovePanelCommand;
 
-    /// <summary>Generates the controls again from the node (its tags, names or the project's tags changed).</summary>
-    public void Rebuild()
+    /// <summary>The panel's empty text: it depends on the dashboard's Include outputs.</summary>
+    public string EmptyText { get => _emptyText; private set => SetProperty(ref _emptyText, value); }
+
+    /// <summary>
+    /// Generates the controls again from the node (its tags, names or the project's tags changed). Nodes below it that
+    /// have their own panel on <paramref name="dashboard"/> are left out, since that panel shows their tags.
+    /// </summary>
+    public void Rebuild(DashboardViewModel dashboard)
     {
         var node = _owner.FindNode(NodeId);
         Title = node?.Name ?? "Missing node";
         Path = node?.ParentPath ?? string.Empty;
+        EmptyText = dashboard.IncludeOutputs ? "No tags. Assign tags to this node, or the nodes under it." : "No inputs. Assign tags to this node, or the nodes under it, as inputs.";
         if (node == null) { Sections = []; return; }
-        Sections = EquipmentTree.PanelSections(node.ToModel())
+        var ownPanels = dashboard.Panels.Where(p => p != this).Select(p => p.NodeId).ToHashSet(StringComparer.Ordinal);
+        Sections = EquipmentTree.PanelSections(node.ToModel(), dashboard.IncludeOutputs, ownPanels)
             .Select(s => new PanelSectionViewModel(s.Heading, s.Inputs.Select(t => new PanelControlViewModel(t, _owner.Directory)).ToList()))
             .ToList();
     }
@@ -612,7 +701,10 @@ public sealed class PanelSectionViewModel(string heading, IReadOnlyList<PanelCon
     public IReadOnlyList<PanelControlViewModel> Controls { get; } = controls;
 }
 
-/// <summary>One input on a panel: a switch for a Bool tag, a text field for numbers and text.</summary>
+/// <summary>
+/// One tag on a panel: a switch for a Bool tag, a text field for numbers and text. An output (shown when the dashboard
+/// includes outputs) is greyed out: it shows the value but can't be written.
+/// </summary>
 public sealed class PanelControlViewModel : ObservableObject
 {
     private readonly ProjectTagDirectory _directory;
@@ -631,7 +723,8 @@ public sealed class PanelControlViewModel : ObservableObject
         Display = probe?.Display ?? directory.DisplayReference(tag.Reference);
         Label = EquipmentTree.InputLabel(tag, Display);
         IsBoolean = probe?.DataType == TagDataType.Bool;
-        ToolTip = probe == null ? $"No tag '{Display}'" : $"{Display} · {probe.DataType}";
+        IsOutput = tag.Direction == EquipmentTagDirection.Output;
+        ToolTip = probe == null ? $"No tag '{Display}'" : $"{Display} · {probe.DataType}{(IsOutput ? " · Output (read-only)" : "")}";
         Refresh();
     }
 
@@ -640,6 +733,9 @@ public sealed class PanelControlViewModel : ObservableObject
     public string Label { get; }
     public string ToolTip { get; }
     public bool IsBoolean { get; }
+
+    /// <summary>An output: greyed out, never written.</summary>
+    public bool IsOutput { get; }
     public bool IsMissing { get => _isMissing; private set { if (SetProperty(ref _isMissing, value)) { OnPropertyChanged(nameof(ShowsSwitch)); OnPropertyChanged(nameof(ShowsField)); } } }
     public bool ShowsSwitch => IsBoolean && !IsMissing;
     public bool ShowsField => !IsBoolean && !IsMissing;
@@ -678,6 +774,7 @@ public sealed class PanelControlViewModel : ObservableObject
 
     private async void Write(string value)
     {
+        if (IsOutput) return;
         try
         {
             await _directory.SetValueAsync(Reference, value);
@@ -695,8 +792,8 @@ public sealed class PanelControlViewModel : ObservableObject
     {
         var probe = _directory.Probe(Reference);
         IsMissing = probe == null;
-        CanEdit = probe is { CanEdit: true };
-        Problem = _writeError ?? (probe == null ? $"No tag '{Display}'" : probe.CanEdit ? null : probe.Problem ?? "The tag is read-only.");
+        CanEdit = !IsOutput && probe is { CanEdit: true };
+        Problem = _writeError ?? (probe == null ? $"No tag '{Display}'" : IsOutput ? null : probe.CanEdit ? null : probe.Problem ?? "The tag is read-only.");
         if (probe == null || (IsEditing && !force)) return;
         if (probe.Value != _text)
         {

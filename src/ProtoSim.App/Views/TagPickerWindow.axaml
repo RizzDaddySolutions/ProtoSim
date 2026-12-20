@@ -15,6 +15,8 @@
             <Button x:Name="CancelButton" Content="Cancel" IsCancel="True" MinWidth="88" />
             <Button x:Name="OkButton" Content="Choose" IsDefault="True" Classes="accent" MinWidth="88" />
         </StackPanel>
+        <TextBlock x:Name="HintText" DockPanel.Dock="Bottom" Classes="caption" Margin="0,6,0,0" IsVisible="False" TextWrapping="Wrap"
+                   Text="Shift+click checks or unchecks every tag from the last one clicked to this one." />
         <ListBox x:Name="TagList">
             <!-- Assign tags (PickMany): a check box per tag. The web UI's pickTags in dashboard.js matches it. -->
             <ListBox.DataTemplates>

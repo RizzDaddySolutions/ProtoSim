@@ -1,11 +1,12 @@
 // The Equipment and dashboards page, laid out like the desktop's Views/DashboardView.axaml: the dashboard toolbar, the
 // equipment model and the selected node's assigned tags on the left, and the dashboard on the right. Dragging a node
 // onto the dashboard adds a simulation panel with a control for each input under it (a switch for Bool tags, a field
-// for numbers and text). Outputs are left out, since they can't be written. The panel rules match ProtoSim.Core's
-// EquipmentTree.PanelSections. Logic programs (templates) can be attached to a node as instances, with their
+// for numbers and text), and a panel of its own for each node under it with tags of its own. Outputs are left out, or
+// greyed out when the dashboard's Include outputs is checked, since they can't be written. The panel rules match
+// ProtoSim.Core's EquipmentTree (PanelSections, PanelNodes and BuildFromTagNames). Logic programs (templates) can be attached to a node as instances, with their
 // parameters filled in for it.
 
-import { h, clear, icon, btn, combo, textbox, showError, confirmBox, promptBox, dialog, newId, drag, openMenu, dropButton } from './ui.js';
+import { h, clear, icon, btn, combo, checkbox, textbox, showError, confirmBox, promptBox, alertBox, dialog, newId, drag, openMenu, dropButton } from './ui.js';
 import { app, on, off, changed, projectTags, displayRef, resolveRef } from './state.js';
 import { dataGrid } from './grid.js';
 import { instanceValues, check as checkInstance, summary as instanceSummary } from './logic.js';
@@ -33,17 +34,36 @@ function parentPath(node) {
   return names.join(' / ');
 }
 
-/** The node's own inputs, then one section per node below it that has inputs, headed by its path ("Pump 1 / Motor"). */
-function panelSections(node) {
+/** The node's own tags a panel shows: its inputs, and its outputs when the dashboard includes outputs. */
+const shownTags = (n, includeOutputs) => n.tags.filter(t => t.reference && (includeOutputs || t.direction === 'Input'));
+
+/**
+ * The node's own tags, then one section per node below it that has some, headed by its path ("Pump 1 / Motor").
+ * Nodes in ownPanels (they have their own panel on the dashboard) are left out with everything under them.
+ */
+function panelSections(node, includeOutputs = false, ownPanels = new Set()) {
   const sections = [];
   const add = (n, heading) => {
-    const inputs = n.tags.filter(t => t.direction === 'Input' && t.reference);
+    const inputs = shownTags(n, includeOutputs);
     if (inputs.length) sections.push({ heading, inputs });
-    for (const c of n.children) add(c, heading ? `${heading} / ${c.name}` : c.name);
+    for (const c of n.children) if (!ownPanels.has(c.id)) add(c, heading ? `${heading} / ${c.name}` : c.name);
   };
   add(node, '');
   return sections;
 }
+
+/**
+ * The nodes that get a panel when a node is dropped on a dashboard: every node at or below it with tags of its own
+ * to show, depth first, so the node's panel keeps only the tags no child panel shows. A node with nothing to show
+ * anywhere still gets its (empty) panel.
+ */
+function panelNodes(node, includeOutputs = false) {
+  const list = [...walk([node])].map(x => x.node).filter(n => shownTags(n, includeOutputs).length);
+  return list.length ? list : [node];
+}
+
+/** The parts of a tag name separated by '.' or '/': "Line1.Pump1/Speed" is Line1, Pump1 and Speed. */
+const nameParts = name => name.split(/[./]/).map(x => x.trim()).filter(Boolean);
 
 function inputLabel(tag, display) {
   if (tag.label?.trim()) return tag.label.trim();
@@ -67,6 +87,9 @@ async function pickTags(title, refs) {
   const checked = new Set();
   const choices = refs.map(r => ({ ...r, box: null }));
   let assign = null;
+  // Shift+click checks (or unchecks, like the tag last clicked) every shown tag between the tag last clicked and this
+  // one; a plain click or Ctrl+click checks or unchecks one tag. Matches the desktop's TagPickerWindow.
+  let anchor = null, shownChoices = [];
   const update = () => {
     const shown = list.children.length;
     count.textContent = `${checked.size} selected · ${shown} of ${refs.length} tags`;
@@ -75,17 +98,32 @@ async function pickTags(title, refs) {
   const build = () => {
     clear(list);
     const words = filter.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    for (const c of choices.filter(x => words.every(w => x.display.toLowerCase().includes(w)))) {
-      const box = h('input', { type: 'checkbox', class: 'chk', checked: checked.has(c.ref) });
+    shownChoices = choices.filter(x => words.every(w => x.display.toLowerCase().includes(w)));
+    for (const c of shownChoices) {
+      const box = c.box = h('input', { type: 'checkbox', class: 'chk', checked: checked.has(c.ref) });
       box.addEventListener('change', () => { if (box.checked) checked.add(c.ref); else checked.delete(c.ref); update(); });
-      list.append(h('label', { class: 'mi check' }, box, h('span', null, c.display)));
+      const row = h('label', { class: 'mi check' }, box, h('span', null, c.display));
+      row.addEventListener('click', e => {
+        const from = shownChoices.indexOf(anchor), to = shownChoices.indexOf(c);
+        if (!e.shiftKey || from < 0 || to < 0) { if (e.target === box) anchor = c; return; }
+        e.preventDefault();
+        const value = checked.has(anchor.ref);
+        for (let i = Math.min(from, to); i <= Math.max(from, to); i++) {
+          const x = shownChoices[i];
+          if (value) checked.add(x.ref); else checked.delete(x.ref);
+          x.box.checked = value;
+        }
+        update();
+      });
+      list.append(row);
     }
     update();
   };
   filter.addEventListener('input', build);
   build();
   // Laid out like the desktop dialog: the count, then Cancel and Assign at the bottom right.
-  return dialog(title, [filter, list], [{ label: 'Cancel', value: null }, { label: 'Assign', value: () => [...checked], primary: true }], {
+  const hint = h('div', { class: 'caption', style: { marginTop: '6px' } }, 'Shift+click checks or unchecks every tag from the last one clicked to this one.');
+  return dialog(title, [filter, list, hint], [{ label: 'Cancel', value: null }, { label: 'Assign', value: () => [...checked], primary: true }], {
     cls: 'medium',
     onOpen: modal => {
       assign = modal.querySelector('.modal-actions .btn.accent');
@@ -96,6 +134,106 @@ async function pickTags(title, refs) {
   });
 }
 
+/** A tag that can't be written (a read-only remote tag) is an output; everything else starts as an input. */
+const directionOf = ref => { const r = resolveRef(ref); return r && !r.writable ? 'Output' : 'Input'; };
+const count = (n, noun) => (n === 1 ? `1 ${noun}` : `${n} ${noun}s`);
+const pathOf = n => { const p = parentPath(n); return p ? `${p} / ${n.name}` : n.name; };
+
+/** Picks an equipment node (the desktop's TagPickerWindow.Pick, worded for nodes): a filter box and the node paths. */
+function pickNode(title, nodes, current) {
+  const filter = textbox('', { placeholder: 'Filter: type part of a node name' });
+  const list = h('div', { class: 'choice-list', style: { height: '360px' } });
+  const countText = h('div', { class: 'caption', style: { alignSelf: 'center', marginRight: '12px' } });
+  let chosen = current, closeFn = null, ok = null;
+  const build = () => {
+    clear(list);
+    const words = filter.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const shown = nodes.filter(n => words.every(w => pathOf(n).toLowerCase().includes(w)));
+    if (!shown.includes(chosen)) chosen = shown[0] || null;
+    for (const n of shown) {
+      const row = h('div', { class: 'mi' + (n === chosen ? ' open' : '') }, h('span', null, pathOf(n)));
+      row.addEventListener('click', () => { chosen = n; for (const x of list.children) x.classList.toggle('open', x === row); });
+      row.addEventListener('dblclick', () => closeFn?.(n));
+      list.append(row);
+    }
+    countText.textContent = `${shown.length} of ${nodes.length} nodes`;
+    if (ok) ok.disabled = !chosen;
+  };
+  filter.addEventListener('input', build);
+  build();
+  return dialog(title, [filter, list], [{ label: 'Cancel', value: null }, { label: 'Choose', value: () => chosen, primary: true }], {
+    cls: 'medium',
+    onOpen: (modal, close) => {
+      closeFn = close;
+      ok = modal.querySelector('.modal-actions .btn.accent');
+      modal.querySelector('.modal-actions').prepend(countText);
+      build();
+      filter.focus();
+    },
+  });
+}
+
+/**
+ * Add to node… on a device's Tags tab (the desktop's EquipmentViewModel.AddTagsToNode): assigns the selected tags
+ * (Shift+click selects a range, Ctrl+click adds or removes single tags) to an equipment node the user picks.
+ */
+export async function addTagsToNode(refs) {
+  if (!refs.length) return;
+  const nodes = [...walk(app.doc.equipment)].map(x => x.node);
+  if (!nodes.length) {
+    await alertBox('Add to node', 'There are no equipment nodes yet. Add one on the Equipment page, or use Build equipment to build them from the tag names.');
+    return;
+  }
+  const n = await pickNode(`Add ${count(refs.length, 'tag')} to a node`, nodes, findNode(lastNodeId) || null);
+  if (!n) return;
+  const assigned = new Set(n.tags.map(t => t.reference.toLowerCase()));
+  const added = refs.filter(r => !assigned.has(r.toLowerCase()) && assigned.add(r.toLowerCase()));
+  if (!added.length) { await alertBox('Add to node', `The selected tags are already assigned to ${n.name}.`); return; }
+  for (const ref of added) n.tags.push({ reference: ref, direction: directionOf(ref), label: '' });
+  lastNodeId = n.id;
+  changed({ structure: true });
+}
+
+/**
+ * Build equipment on a device's Tags tab (the desktop's EquipmentViewModel.BuildFromTagNames, with the rules of
+ * ProtoSim.Core's EquipmentTree.BuildFromTagNames): the parts of a tag name separated by '.' or '/' become nested nodes
+ * and the tag is assigned to the deepest one; the last part is the attribute, so it becomes the tag's label rather than
+ * a node. The device's name is not part of a tag's name, so it never becomes a node. Nodes that already exist (same
+ * name, any case) are reused. Tags with no '.' or '/' in their name, and tags already assigned to a node, are skipped.
+ */
+export async function buildEquipment(tags) {
+  const assigned = new Set([...walk(app.doc.equipment)].flatMap(x => x.node.tags.map(t => t.reference.toLowerCase())));
+  let nodes = 0, added = 0, withoutPath = 0, already = 0;
+  for (const tag of tags) {
+    const parts = nameParts(tag.name);
+    if (parts.length < 2) { withoutPath++; continue; }
+    if (assigned.has(tag.ref.toLowerCase())) { already++; continue; }
+    assigned.add(tag.ref.toLowerCase());
+    let list = app.doc.equipment, node = null;
+    for (const part of parts.slice(0, -1)) {
+      node = list.find(x => x.name.toLowerCase() === part.toLowerCase());
+      if (!node) {
+        node = { id: newId(12), name: part, description: '', children: [], tags: [], logic: [] };
+        list.push(node);
+        nodes++;
+      }
+      list = node.children;
+    }
+    node.tags.push({ reference: tag.ref, direction: directionOf(tag.ref), label: parts[parts.length - 1] });
+    added++;
+  }
+  if (nodes || added) changed({ structure: true });
+  let text = !added
+    ? 'Nothing to add. Tag names need a \'.\' or \'/\' between the equipment and the attribute, for example Line1.Pump1.Speed.'
+    : `Added ${count(nodes, 'node')} and assigned ${count(added, 'tag')} to the equipment model.`;
+  if (withoutPath) text += ` Skipped ${count(withoutPath, 'tag')} with no '.' or '/' in the name.`;
+  if (already) text += ` Skipped ${count(already, 'tag')} already assigned to a node.`;
+  await alertBox('Build equipment', text);
+}
+
+/** The node last selected on the Equipment page: Add to node… offers it first, like the desktop. */
+let lastNodeId = null;
+
 const programOf = inst => app.doc.logic.find(p => p.id === inst.programId) || null;
 const findInstance = id => app.doc.logicInstances.find(i => i.id === id && programOf(i)) || null;
 /** The node's attached logic that still exists (an instance can be deleted in the logic designer). */
@@ -103,7 +241,8 @@ const logicOf = n => (n?.logic || []).map(findInstance).filter(Boolean);
 
 /** onOpenProgram(program, instance) shows a program in the logic designer. */
 export function dashboardPage({ onOpenProgram } = {}) {
-  const view = { nodeId: null, dashboardId: store.get('selected', null), tag: null, logic: null };
+  // The selected node outlives the page, like the desktop's EquipmentViewModel.SelectedNode (Add to node… selects it).
+  const view = { get nodeId() { return lastNodeId; }, set nodeId(v) { lastNodeId = v; }, dashboardId: store.get('selected', null), tag: null, logic: null };
   const collapsed = new Set();
   const dashboard = () => app.doc.dashboards.find(d => d.id === view.dashboardId) || null;
   const node = () => (view.nodeId ? findNode(view.nodeId) : null);
@@ -115,8 +254,12 @@ export function dashboardPage({ onOpenProgram } = {}) {
     btn('', { icon: 'edit', title: 'Rename this dashboard', onclick: () => renameDashboard().catch(showError) }),
     btn('Dashboard', { icon: 'add', title: 'Add a dashboard', onclick: () => addDashboard().catch(showError) }),
     btn('', { icon: 'delete', title: 'Delete this dashboard', onclick: () => deleteDashboard().catch(showError) }),
+    h('label', { class: 'check dash-outputs', title: 'Show output tags on the panels too, greyed out since they can\'t be written' },
+      checkbox(false, v => { const d = dashboard(); if (!d) return; d.includeOutputs = v; changed(); renderPanels(); }), 'Include outputs'),
+    btn('Full screen', { title: 'Show the dashboard on the whole screen (Esc leaves full screen)', onclick: () => toggleFullScreen() }),
     h('span', { class: 'caption', style: { marginLeft: '12px' } }, 'Drag a node from the equipment model onto the dashboard to add its simulation panel.'));
   const [renameBtn, , deleteBtn] = toolbar.querySelectorAll('.btn');
+  const outputsBox = toolbar.querySelector('.dash-outputs input');
 
   // ---- Left: equipment model and assigned tags ----
   const nodeButtons = {
@@ -133,14 +276,14 @@ export function dashboardPage({ onOpenProgram } = {}) {
   const unassignBtn = btn('', { icon: 'delete', cls: 'small', title: 'Unassign the selected tag', onclick: () => unassignTag() });
   const grid = dataGrid([
     { header: 'Tag', width: 120, star: 1, render: (t, c) => { c.textContent = displayRef(t.reference); c.title = displayRef(t.reference); } },
-    { header: 'Direction', width: 110, cls: 'combo', render: (t, c) => c.append(combo(DIRECTIONS, t.direction, v => { t.direction = v; edited(); }, { class: 'cb grid', title: 'Inputs get a control on dashboards; outputs are left out' })) },
+    { header: 'Direction', width: 110, cls: 'combo', render: (t, c) => c.append(combo(DIRECTIONS, t.direction, v => { t.direction = v; edited(); }, { class: 'cb grid', title: 'Inputs get a control on dashboards; outputs are shown greyed out when a dashboard includes outputs' })) },
     { header: 'Label', width: 84, render: (t, c) => { c.textContent = t.label || ''; }, edit: { get: t => t.label || '', set: (t, v) => { t.label = v.trim(); edited(); } } },
     { header: 'Type', width: 80, render: (t, c) => { c.textContent = resolveRef(t.reference)?.dataType || 'Missing'; } },
   ], {
     rows: () => node()?.tags || [],
     selection: 'single',
     onSelect: rows => { view.tag = rows[0] || null; buttons(); },
-    empty: () => (!node() ? 'Select a node to see its tags.' : 'No tags assigned. Inputs become editable controls on dashboards; outputs are left out.'),
+    empty: () => (!node() ? 'Select a node to see its tags.' : 'No tags assigned. Inputs become editable controls on dashboards; outputs are shown greyed out when a dashboard includes outputs.'),
   });
   // The logic attached to the selected node: instances of logic programs, with their parameters filled in for it.
   const logicHeader = h('div', { class: 'sectionHeader eq-head', style: { marginTop: '12px' } });
@@ -172,8 +315,19 @@ export function dashboardPage({ onOpenProgram } = {}) {
   // ---- Right: the dashboard ----
   const panels = h('div', { class: 'dash-panels' });
   const dashHint = h('div', { class: 'caption dash-hint' },
-    'Drag a node from the equipment model here to add a simulation panel. Each input gets a control: a switch for booleans and a field for numbers and text. Outputs are left out.');
+    'Drag a node from the equipment model here to add a simulation panel. Each input gets a control: a switch for booleans and a field for numbers and text. Nodes under it with tags of their own get their own panels. Check Include outputs to show outputs too, greyed out.');
   const surface = h('div', { class: 'dash-surface' }, panels, dashHint);
+  // Full screen shows the dashboard's name and Exit full screen above the panels (the desktop's FullScreenBar).
+  const fullTitle = h('div', { class: 'dash-full-title' });
+  const fullBar = h('div', { class: 'dash-full-bar', hidden: true }, fullTitle,
+    btn('Exit full screen', { icon: 'close', title: 'Leave full screen (Esc)', onclick: () => toggleFullScreen() }));
+  const dashMain = h('div', { class: 'dash-main' }, fullBar, surface);
+  const toggleFullScreen = () => {
+    if (document.fullscreenElement === dashMain) document.exitFullscreen().catch(showError);
+    else dashMain.requestFullscreen().catch(showError);
+  };
+  const onFullScreen = () => { fullBar.hidden = document.fullscreenElement !== dashMain; };
+  document.addEventListener('fullscreenchange', onFullScreen);
   const hsplit = h('div', { class: 'logic-vsplit' });
   hsplit.addEventListener('pointerdown', e => {
     e.preventDefault();
@@ -183,7 +337,7 @@ export function dashboardPage({ onOpenProgram } = {}) {
   const sideWidth = store.get('sideWidth', null);
   if (sideWidth) side.style.width = `${sideWidth}px`;
 
-  const element = h('div', { class: 'dash' }, toolbar, h('div', { class: 'dash-body' }, side, hsplit, surface));
+  const element = h('div', { class: 'dash' }, toolbar, h('div', { class: 'dash-body' }, side, hsplit, dashMain));
 
   // ---- Rendering ----
 
@@ -202,7 +356,9 @@ export function dashboardPage({ onOpenProgram } = {}) {
     unassignBtn.disabled = !n || !view.tag;
     attachBtn.disabled = !n;
     valuesBtn.disabled = openBtn.disabled = detachBtn.disabled = !view.logic;
-    renameBtn.disabled = deleteBtn.disabled = !d;
+    renameBtn.disabled = deleteBtn.disabled = outputsBox.disabled = !d;
+    outputsBox.checked = !!d?.includeOutputs;
+    fullTitle.textContent = d?.name || '';
   }
 
   function fillDashboards() {
@@ -294,6 +450,7 @@ export function dashboardPage({ onOpenProgram } = {}) {
     const d = dashboard();
     dashHint.hidden = !!d?.panels.length;
     if (!d) return;
+    const outputs = !!d.includeOutputs;
     for (const p of d.panels) {
       const n = findNode(p.nodeId);
       const path = n ? parentPath(n) : '';
@@ -302,8 +459,10 @@ export function dashboardPage({ onOpenProgram } = {}) {
       close.addEventListener('click', remove);
       const el = h('div', { class: 'dash-panel' },
         h('div', { class: 'panel-head' }, h('div', { class: 'texts' }, h('div', { class: 'panel-title' }, n?.name || 'Missing node'), path ? h('div', { class: 'caption' }, path) : null), close));
-      const sections = n ? panelSections(n) : [];
-      if (!sections.length) el.append(h('div', { class: 'caption panel-empty' }, 'No inputs. Assign tags to this node, or the nodes under it, as inputs.'));
+      // Nodes below with a panel of their own on this dashboard are left out: that panel shows their tags.
+      const ownPanels = new Set(d.panels.filter(x => x !== p).map(x => x.nodeId));
+      const sections = n ? panelSections(n, outputs, ownPanels) : [];
+      if (!sections.length) el.append(h('div', { class: 'caption panel-empty' }, outputs ? 'No tags. Assign tags to this node, or the nodes under it.' : 'No inputs. Assign tags to this node, or the nodes under it, as inputs.'));
       for (const s of sections) {
         if (s.heading) el.append(h('div', { class: 'panel-section' }, s.heading));
         for (const t of s.inputs) el.append(control(t));
@@ -324,9 +483,12 @@ export function dashboardPage({ onOpenProgram } = {}) {
     const display = r?.display || displayRef(tag.reference);
     const row = h('div', { class: 'panel-row' });
     const problem = h('div', { class: 'panel-problem' });
-    const label = h('span', { class: 'panel-label', title: r ? `${display} · ${r.dataType}` : `No tag '${display}'` }, inputLabel(tag, display));
-    const c = { reference: tag.reference, display, problem, writeError: null, input: null, sw: null, text: null };
+    // An output (Include outputs) is greyed out: it shows the value but can't be written.
+    const output = tag.direction === 'Output';
+    const label = h('span', { class: 'panel-label' + (output ? ' output' : ''), title: r ? `${display} · ${r.dataType}${output ? ' · Output (read-only)' : ''}` : `No tag '${display}'` }, inputLabel(tag, display));
+    const c = { reference: tag.reference, display, output, problem, writeError: null, input: null, sw: null, text: null };
     const write = async value => {
+      if (output) return;
       const now = resolveRef(tag.reference);
       try { if (!now) throw new Error('The tag is unavailable.'); await now.write(value); c.writeError = null; } catch (e) { c.writeError = e?.message || String(e); }
       update(c, true);
@@ -353,8 +515,8 @@ export function dashboardPage({ onOpenProgram } = {}) {
 
   function update(c, force = false) {
     const r = resolveRef(c.reference);
-    const editable = !!r && r.writable;
-    const why = c.writeError || (!r ? `No tag '${c.display}'` : editable ? null : r.error || 'The tag is read-only.');
+    const editable = !c.output && !!r && r.writable;
+    const why = c.writeError || (!r ? `No tag '${c.display}'` : c.output || editable ? null : r.error || 'The tag is read-only.');
     c.problem.textContent = why || '';
     c.problem.hidden = !why;
     const target = c.sw || c.input;
@@ -584,7 +746,11 @@ export function dashboardPage({ onOpenProgram } = {}) {
     openDashboard(app.doc.dashboards[Math.min(index, app.doc.dashboards.length - 1)]?.id || null);
   }
 
-  /** Adds a panel for the node before the panel at index (-1: at the end); creates a dashboard when there is none. */
+  /**
+   * Adds panels for the node before the panel at index (-1: at the end): one for the node and one for each node below
+   * it with tags of its own (panelNodes), so the node's panel keeps only the tags no child panel shows. Creates a
+   * dashboard when there is none. A node already on the dashboard isn't added twice.
+   */
   function addPanel(n, index) {
     let d = dashboard();
     if (!d) {
@@ -594,10 +760,10 @@ export function dashboardPage({ onOpenProgram } = {}) {
       store.set('selected', d.id);
       fillDashboards();
     }
-    if (d.panels.some(p => p.nodeId === n.id)) return;
-    const panel = { id: newId(12), nodeId: n.id };
-    if (index < 0 || index > d.panels.length) d.panels.push(panel);
-    else d.panels.splice(index, 0, panel);
+    const ids = panelNodes(n, !!d.includeOutputs).map(x => x.id).filter(id => !d.panels.some(p => p.nodeId === id));
+    if (!ids.length) return;
+    if (index < 0 || index > d.panels.length) index = d.panels.length;
+    d.panels.splice(index, 0, ...ids.map(id => ({ id: newId(12), nodeId: id })));
     changed();
     renderPanels();
   }
@@ -611,6 +777,11 @@ export function dashboardPage({ onOpenProgram } = {}) {
   return {
     element,
     live,
-    dispose: () => { off('structure', onStructure); off('refs-rewritten', onStructure); },
+    dispose: () => {
+      off('structure', onStructure);
+      off('refs-rewritten', onStructure);
+      document.removeEventListener('fullscreenchange', onFullScreen);
+      if (document.fullscreenElement === dashMain) document.exitFullscreen().catch(() => {});
+    },
   };
 }
