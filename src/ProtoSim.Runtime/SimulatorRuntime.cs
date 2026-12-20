@@ -108,6 +108,9 @@ public sealed class SimulatorRuntime : IAsyncDisposable
         if (_dirtySinceUtc == DateTime.MaxValue) _dirtySinceUtc = DateTime.UtcNow;
     }
 
+    /// <summary>True when the project has changes the project file doesn't have yet (always, when there is no file).</summary>
+    public bool HasUnsavedChanges => ProjectPath == null || _dirtySinceUtc != DateTime.MaxValue;
+
     public RuntimeDevice? FindDevice(string name) => _devices.FirstOrDefault(d => string.Equals(d.Name, name, StringComparison.OrdinalIgnoreCase));
     public ClientSession? FindClient(string id) => _clients.FirstOrDefault(c => c.Id == id);
     public NetworkLink? FindLink(string name) => _links.FirstOrDefault(l => string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase));

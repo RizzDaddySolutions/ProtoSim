@@ -59,6 +59,7 @@ public sealed partial class MainViewModel : ObservableObject
         Devices.CollectionChanged += OnLogSourcesChanged;
         InitDeviceGroups();
         InitClients();
+        InitTabs();
 
         NewCommand = new AsyncRelayCommand(NewProjectAsync);
         OpenCommand = new AsyncRelayCommand(OpenAsync);
@@ -167,7 +168,11 @@ public sealed partial class MainViewModel : ObservableObject
     public object? Selected
     {
         get => _selected;
-        private set { if (SetProperty(ref _selected, value)) OnPropertyChanged(nameof(IsLogicSelected)); }
+        private set
+        {
+            if (SetProperty(ref _selected, value)) OnPropertyChanged(nameof(IsLogicSelected));
+            OnPageShown(value);
+        }
     }
 
     public DeviceViewModel? SelectedDevice
@@ -246,6 +251,7 @@ public sealed partial class MainViewModel : ObservableObject
         GlobalLog.Drain();
         GlobalLog.RefreshStatus();
         OnPropertyChanged(nameof(LogicSummary));
+        RefreshTabs();
 
         int running = Devices.Count(d => d.IsRunning);
         long connections = Devices.Sum(d => d.Stats.ActiveConnections);
@@ -513,6 +519,7 @@ public sealed partial class MainViewModel : ObservableObject
         UiLayout.Current.LogicUndocked = undock;
         if (undock)
         {
+            RemoveLogicTab();
             if (IsLogicSelected)
             {
                 if (Devices.Count > 0) SelectedDevice = Devices[0];
@@ -583,6 +590,7 @@ public sealed partial class MainViewModel : ObservableObject
         await ClearAsync();
         _filePath = null;
         _savedConfiguration = null;
+        MarkPagesSaved(new ProjectDocument());
         OnPropertyChanged(nameof(Title));
     }
 
@@ -590,6 +598,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         SaveTagValues(); // the outgoing project's tags are all still here, even when called from LoadAsync
         _lastSavedTagValues = null;
+        Tabs.Clear();
         await ClearClientsAsync();
         _legacyClients = [];
         if (_remote != null)
@@ -714,6 +723,7 @@ public sealed partial class MainViewModel : ObservableObject
 
             _filePath = path;
             _savedConfiguration = path == null ? null : ConfigurationText();
+            if (path != null) MarkPagesSaved(BuildDocument());
             OnPropertyChanged(nameof(Title));
             if (Devices.Count > 0) SelectedDevice = Devices[0];
             else if (Clients.Count > 0) SelectedClient = Clients[0];
@@ -808,6 +818,7 @@ public sealed partial class MainViewModel : ObservableObject
             await remote.FlushAsync();
             await remote.Client.SaveProjectAsync();
             Logic.MarkProgramsSaved();
+            if (remote.SyncedDocument is { } synced) MarkPagesSaved(synced);
             StatusText = $"Saved the project on {remote.ServerName}";
             return true;
         }
@@ -833,6 +844,7 @@ public sealed partial class MainViewModel : ObservableObject
         await ProjectSerializer.SaveAsync(snapshot, path);
         _filePath = path;
         _savedConfiguration = ConfigurationText(snapshot);
+        MarkPagesSaved(snapshot);
         Logic.MarkProgramsSaved(snapshot.Logic, snapshot.LogicInstances);
         OnPropertyChanged(nameof(Title));
         StatusText = $"Saved {path}";
@@ -843,31 +855,7 @@ public sealed partial class MainViewModel : ObservableObject
     private ProjectDocument BuildDocument()
     {
         var doc = new ProjectDocument { Clients = Clients.Select(c => c.Session.ToDocument()).Concat(_legacyClients).ToList() };
-        foreach (var d in Devices)
-        {
-            var dd = new DeviceDocument
-            {
-                PluginId = d.Plugin.Id,
-                Name = d.Name,
-                AutoStart = d.AutoStart,
-                Group = d.Group.Length == 0 ? null : d.Group,
-                Settings = ProjectSerializer.ToElement(d.Settings),
-                Faults = d.Faults,
-                Tags = d.Tags.Select(t => TagDocument.From(t.Tag)).ToList(),
-                Scenario = d.ScenarioText == ScenarioScript.Help || string.IsNullOrWhiteSpace(d.ScenarioText) ? null : d.ScenarioText,
-            };
-            foreach (var area in d.DataModel.Areas)
-            {
-                var values = new Dictionary<int, ushort>();
-                for (int i = 0; i < area.Count; i++)
-                {
-                    var v = area.Read(i);
-                    if (v != 0) values[i] = v;
-                }
-                if (values.Count > 0) dd.Data[area.ShortName] = values;
-            }
-            doc.Devices.Add(dd);
-        }
+        foreach (var d in Devices) doc.Devices.Add(BuildDeviceDocument(d, withData: true));
         doc.Logic = Logic.ToModels();
         doc.LogicInstances = Logic.InstanceModels();
         doc.LogicScanMs = Logic.ScanMs;
@@ -875,6 +863,34 @@ public sealed partial class MainViewModel : ObservableObject
         doc.Equipment = Equipment.ToModels();
         doc.Dashboards = Equipment.DashboardModels();
         return doc;
+    }
+
+    /// <summary>One endpoint as it is saved; <paramref name="withData"/> adds its register memory.</summary>
+    private static DeviceDocument BuildDeviceDocument(DeviceViewModel d, bool withData)
+    {
+        var dd = new DeviceDocument
+        {
+            PluginId = d.Plugin.Id,
+            Name = d.Name,
+            AutoStart = d.AutoStart,
+            Group = d.Group.Length == 0 ? null : d.Group,
+            Settings = ProjectSerializer.ToElement(d.Settings),
+            Faults = d.Faults,
+            Tags = d.Tags.Select(t => TagDocument.From(t.Tag)).ToList(),
+            Scenario = d.ScenarioText == ScenarioScript.Help || string.IsNullOrWhiteSpace(d.ScenarioText) ? null : d.ScenarioText,
+        };
+        if (!withData) return dd;
+        foreach (var area in d.DataModel.Areas)
+        {
+            var values = new Dictionary<int, ushort>();
+            for (int i = 0; i < area.Count; i++)
+            {
+                var v = area.Read(i);
+                if (v != 0) values[i] = v;
+            }
+            if (values.Count > 0) dd.Data[area.ShortName] = values;
+        }
+        return dd;
     }
 
     // ---- Server (headless ProtoSim) ----
@@ -944,7 +960,7 @@ public sealed partial class MainViewModel : ObservableObject
         _remoteSimulationEnabled = info.SimulationEnabled;
         try
         {
-            await LoadFromServerAsync(remote);
+            await LoadFromServerAsync(remote, connecting: true);
         }
         catch (Exception ex)
         {
@@ -957,10 +973,11 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     /// <summary>Shows the server's current project (on connecting, and when someone else changed it).</summary>
-    private async Task LoadFromServerAsync(RemoteSession remote)
+    private async Task LoadFromServerAsync(RemoteSession remote, bool connecting = false)
     {
         var selectedDevice = _selectedDevice?.Name;
         bool equipmentShown = ReferenceEquals(_selected, Equipment);
+        var tabs = RememberTabs();
         var bytes = await remote.Client.DownloadProjectAsync();
         var doc = JsonSerializer.Deserialize<ProjectDocument>(bytes, ProjectSerializer.Options) ?? new ProjectDocument();
         var state = await remote.Client.GetStateAsync(null, long.MaxValue);
@@ -970,8 +987,12 @@ public sealed partial class MainViewModel : ObservableObject
         finally { IsLoadingProject = false; }
         remote.KnownRevision = state.Revision;
         remote.MarkInSync();
+        // What's saved is the server's project file: the project as loaded if the server has written it (or we only now
+        // connected and can't know better), otherwise still what was saved before.
+        if (remote.SyncedDocument is { } synced && (connecting || !state.Unsaved)) MarkPagesSaved(synced);
         if (equipmentShown) ShowEquipment();
         else if (selectedDevice != null && Devices.FirstOrDefault(d => d.Name == selectedDevice) is { } again) SelectedDevice = again;
+        RestoreTabs(tabs);
         ApplyRemoteState(state);
         OnPropertyChanged(nameof(Title));
     }
@@ -993,6 +1014,7 @@ public sealed partial class MainViewModel : ObservableObject
         Logic.ClearRemote();
         // Keep showing the server's project as an unsaved local copy; nothing of it runs until started here.
         _savedConfiguration = null;
+        MarkPagesSaved(new ProjectDocument());
         Logic.ForgetSavedPrograms();
         Engine.IsEnabled = _simulationEnabled;
         if (_shareOnNetwork) StartSharing(quiet: true);
@@ -1038,6 +1060,9 @@ public sealed partial class MainViewModel : ObservableObject
                 return;
             }
             ApplyRemoteState(state);
+            // The server has written what we sent to its project file: that is now the saved state.
+            if (!state.Unsaved && state.Revision == remote.KnownRevision && remote.SyncedDocument is { } synced && !ReferenceEquals(synced, _savedPagesSource))
+                MarkPagesSaved(synced);
             if (device?.SelectedArea is { } area && device.HasDataAreas && ReferenceEquals(device, _selected))
             {
                 var (start, count) = area.VisibleRange;

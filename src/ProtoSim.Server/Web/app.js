@@ -12,6 +12,7 @@ import { devicePage, deviceLogArrived } from './device.js';
 import { clientPage } from './client.js';
 import { logicPage } from './logic.js';
 import { dashboardPage } from './dashboard.js';
+import { buildTabs, projectSaved, removeLogicTab } from './tabs.js';
 
 const $ = id => document.getElementById(id);
 
@@ -213,6 +214,8 @@ function buildShell() {
     w.textContent = warnings.join('\n');
   });
   on('devices-info', () => { page?.info?.(); statusBar(); });
+  // After the handlers above, so a reloaded project's selection is settled before the tabs are matched to it.
+  buildTabs($('pageTabs'), { showNothing: () => select(null) });
 
   document.addEventListener('keydown', onKey);
   window.addEventListener('beforeunload', e => { if (app.pending || app.applying) { flush().catch(() => {}); e.preventDefault(); } });
@@ -248,7 +251,7 @@ function showSelection(force = false) {
   shown = key;
   page?.dispose?.();
   page = null;
-  const main = $('main');
+  const main = $('page');
   main.classList.toggle('logic-host', sel?.kind === 'logic' && !logicWindow);
   if (sel?.kind === 'logic' && !logicWindow) {
     logic ||= logicPage({ onUndock: toggleLogicDock, isUndocked: () => !!logicWindow });
@@ -305,8 +308,10 @@ function toggleLogicDock() {
     onDock: () => { logicWindow = null; localStorage.setItem('protosim.logicUndocked', '0'); app.selection = { kind: 'logic', key: '' }; showSelection(true); },
   });
   logicWindow.element.classList.add('logic-window');
+  removeLogicTab();
   localStorage.setItem('protosim.logicUndocked', '1');
-  if (app.selection?.kind === 'logic') { app.selection = null; showSelection(true); emit('select', null); }
+  // Like the desktop: the first device is shown in its place (or the start page when there is none).
+  if (app.selection?.kind === 'logic') { const first = app.doc?.devices[0]; select(first ? { kind: 'device', key: first.name.toLowerCase() } : null); }
   logic.live();
 }
 
@@ -409,6 +414,7 @@ async function openProject() {
 async function saveProject() {
   await flush();
   await api.post('/project/save');
+  projectSaved();
   toast('Project saved on the server.');
 }
 

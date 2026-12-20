@@ -71,6 +71,16 @@ public partial class MainWindow : Window
     {
         if (e.PropertyName is nameof(MainViewModel.ShowLinksPanel) or nameof(MainViewModel.LeftPanelCollapsed))
             ApplyPanels();
+        else if (e.PropertyName == nameof(MainViewModel.Selected))
+            Dispatcher.UIThread.Post(BringSelectedTabIntoView, DispatcherPriority.Loaded);
+    }
+
+    /// <summary>Keeps the selected page tab in view when there are more tabs than fit (the web UI scrolls it into view too).</summary>
+    private void BringSelectedTabIntoView()
+    {
+        if (_vm is not { } vm) return;
+        var index = vm.Tabs.IndexOf(vm.Tabs.FirstOrDefault(t => t.IsSelected)!);
+        if (index >= 0) PageTabList.ContainerFromIndex(index)?.BringIntoView();
     }
 
     /// <summary>Sizes the left panel and its lists from the view settings (hidden lists give their space to the others).</summary>
