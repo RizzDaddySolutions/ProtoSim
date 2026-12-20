@@ -125,6 +125,22 @@ label.check { display: inline-flex; align-items: center; gap: 8px; min-height: 3
 .content-grid.collapsed .navcol { display: none; }
 .content-grid.collapsed .navsplit { width: 22px; cursor: default; }
 .main { flex: 1; min-width: 0; min-height: 0; margin: 12px 12px 12px 0; display: flex; flex-direction: column; position: relative; }
+.page-host { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
+
+/* ---- Page tabs above the content area (AppStyles.axaml: Border.pageTabStrip, Border.pageTab, Button.pageTabTitle, ...) ---- */
+.page-tabs { flex: none; display: flex; overflow-x: auto; overflow-y: hidden; margin-bottom: 10px; border-bottom: 1px solid var(--control-stroke); scrollbar-width: thin; }
+.page-tab { flex: none; display: flex; align-items: center; margin-right: 2px; border-radius: 6px 6px 0 0; border-bottom: 2px solid transparent; }
+.page-tab:hover { background: var(--subtle); }
+.page-tab.selected { background: var(--subtle); border-bottom-color: var(--accent-fill); }
+.page-tab-title { display: flex; align-items: center; min-height: 34px; padding: 0 4px 0 12px; border: none; background: transparent; font-size: 13px; color: var(--muted); cursor: default; white-space: nowrap; }
+.page-tab-title:hover, .page-tab.selected .page-tab-title { color: var(--text); }
+.page-tab.selected .page-tab-title { font-weight: 600; }
+.page-tab-name { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.unsaved-dot { width: 8px; height: 8px; margin-left: 7px; border-radius: 50%; background: var(--accent-fill); flex: none; }
+.page-tab-close { display: grid; place-items: center; width: 22px; height: 22px; margin-right: 6px; padding: 0; border: none; border-radius: 4px; background: transparent; color: var(--muted); cursor: default; }
+.page-tab-close:hover { background: var(--button-hover); }
+.page-tab-close:active { background: var(--button-pressed); }
+.page-tab-close svg { width: 9px; height: 9px; }
 .navpanel { display: flex; flex-direction: column; min-height: 0; }
 .navpanel.local { flex: 3 1 0; }
 .navpanel.remote { flex: 2 1 0; }

@@ -18,6 +18,8 @@ export const app = {
   revision: -1,
   pending: false,
   applying: null,
+  /** The project text the server has, as of the last load or apply (tabs.js compares pages with what's saved). */
+  syncedDoc: null,
   selection: null,
   listeners: new Map(),
 };
@@ -55,6 +57,7 @@ export async function flush() {
   const run = previous.catch(() => {}).then(async () => {
     const result = await api.put('/project/apply', body, { contentType: 'application/json' });
     if (result && typeof result.revision === 'number') app.revision = result.revision;
+    app.syncedDoc = body;
   });
   app.applying = run;
   try {
@@ -97,6 +100,7 @@ export async function reload() {
   const state = await api.get('/state');
   const doc = await api.get('/project', { text: true });
   app.doc = normalize(JSON.parse(doc));
+  app.syncedDoc = JSON.stringify(app.doc);
   app.revision = state.revision;
   setLive(state);
   app.info = await api.get('/info');

@@ -65,11 +65,16 @@ public sealed class RemoteSession : IDisposable
     /// <summary>Remembers the current project as what the server has (after loading it from there).</summary>
     public void MarkInSync()
     {
-        _pushedSignature = Signature(_buildDocument());
+        var doc = _buildDocument();
+        SyncedDocument = doc;
+        _pushedSignature = Signature(doc);
         _pendingSignature = null;
     }
 
     public bool HasPendingChanges => _pendingSignature != null;
+
+    /// <summary>The project as the server has it (as of our last load or push), without tag values and register memory.</summary>
+    public ProjectDocument? SyncedDocument { get; private set; }
 
     /// <summary>
     /// Sends the project when it changed and then stayed unchanged for a moment (so typing isn't sent letter by letter).
@@ -93,6 +98,7 @@ public sealed class RemoteSession : IDisposable
             KnownRevision = await Client.ApplyProjectAsync(bytes);
             _pushedSignature = signature;
             _pendingSignature = null;
+            SyncedDocument = doc;
             LastError = null;
         }
         finally { _pushGate.Release(); }

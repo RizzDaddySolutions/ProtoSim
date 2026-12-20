@@ -14,6 +14,7 @@ internal static class State
             SimulationEnabled = rt.SimulationEnabled,
             LogicRunning = rt.LogicRunning,
             Revision = rt.Revision,
+            Unsaved = rt.HasUnsavedChanges,
             Warnings = rt.Warnings,
         };
         foreach (var d in rt.Devices)

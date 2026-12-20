@@ -332,6 +332,8 @@ public sealed class RuntimeStateDto
     public bool LogicRunning { get; set; }
     /// <summary>Changes whenever the project's configuration changes on the server.</summary>
     public long Revision { get; set; }
+    /// <summary>The server has changes it hasn't written to its project file yet; false from servers that predate this.</summary>
+    public bool Unsaved { get; set; }
     public List<DeviceStateDto> Devices { get; set; } = [];
     public List<LinkStateDto> Links { get; set; } = [];
     public List<ClientStateDto> Clients { get; set; } = [];
