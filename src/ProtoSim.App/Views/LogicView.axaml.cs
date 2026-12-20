@@ -512,6 +512,14 @@ public partial class LogicView : UserControl
     {
         if (sender is not Control { DataContext: BlockViewModel block } || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         block.Program.Selected = block;
+        if (block.IsComment && e.ClickCount >= 2)
+        {
+            // A comment is dragged by its whole body, so its double-click arrives here rather than as DoubleTapped.
+            Vm!.SelectedProgram = block.Program;
+            SetSelectionEditor(true);
+            e.Handled = true;
+            return;
+        }
         _dragBlock = block;
         _dragOffset = e.GetPosition(Surface) - new Point(block.X, block.Y);
         e.Pointer.Capture(Surface);
@@ -549,7 +557,7 @@ public partial class LogicView : UserControl
             : left ? rightEdge - Math.Max(0, _resizeX + delta.X) : _resizeWidth;
         double height = bottom ? _resizeHeight + delta.Y
             : top ? bottomEdge - Math.Max(0, _resizeY + delta.Y) : _resizeHeight;
-        width = Math.Clamp(width, BlockViewModel.Width, left ? Math.Min(800, rightEdge) : 800);
+        width = Math.Clamp(width, _resizeBlock.MinimumWidth, left ? Math.Min(800, rightEdge) : 800);
         height = Math.Max(_resizeBlock.MinimumHeight, height);
         _resizeBlock.Resize(width, height);
         if (left) _resizeBlock.X = rightEdge - width;

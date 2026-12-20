@@ -49,6 +49,10 @@
         <Style Selector="Border.block"><Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" /></Style>
         <Style Selector="Border.block.hasError"><Setter Property="BorderBrush" Value="{DynamicResource ErrorBrush}" /></Style>
         <Style Selector="Border.block.selected"><Setter Property="BorderBrush" Value="{DynamicResource SelectBrush}" /></Style>
+        <Style Selector="Border.comment"><Setter Property="BorderBrush" Value="{DynamicResource LogicCommentBorder}" /></Style>
+        <Style Selector="Border.comment.selected"><Setter Property="BorderBrush" Value="{DynamicResource SelectBrush}" /></Style>
+        <Style Selector="TextBlock.commentText"><Setter Property="FontSize" Value="12.5" /><Setter Property="Foreground" Value="{DynamicResource LogicCommentForeground}" /></Style>
+        <Style Selector="TextBlock.commentText.empty"><Setter Property="FontStyle" Value="Italic" /><Setter Property="Opacity" Value="0.6" /></Style>
         <Style Selector="TextBlock.status"><Setter Property="Foreground" Value="#D83B3B" /></Style>
         <Style Selector="TextBlock.status.running"><Setter Property="Foreground" Value="#2EA043" /></Style>
         <Style Selector="ItemsControl.canvas > ContentPresenter">
@@ -306,80 +310,100 @@
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate DataType="{x:Type vm:BlockViewModel}">
-                                        <Border Classes="block" Classes.hasError="{Binding HasError}" Classes.selected="{Binding IsSelected}"
-                                                Width="{Binding BlockWidth}" Height="{Binding Height}" CornerRadius="6" BorderThickness="1.5"
-                                                Background="{DynamicResource LogicBlockBackground}" BoxShadow="0 1 8 0 #30000000"
-                                                ToolTip.Tip="{Binding HoverToolTip}" DoubleTapped="OnBlockDoubleTapped">
-                                            <Border.ContextMenu>
-                                                <ContextMenu Opening="OnBlockContextMenuOpening">
-                                                    <MenuItem Header="_Edit properties" Click="OnEditBlock" />
-                                                    <MenuItem Header="_Delete" Click="OnDeleteBlock" />
-                                                </ContextMenu>
-                                            </Border.ContextMenu>
-                                            <Grid RowDefinitions="44,*">
-                                                <Border Background="{DynamicResource LogicBlockBackground}" CornerRadius="5,5,0,0" Padding="8,4,8,4"
-                                                        Cursor="SizeAll" PointerPressed="OnBlockPressed">
-                                                    <StackPanel VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
-                                                                   Foreground="{DynamicResource LogicBlockForeground}" />
-                                                        <TextBlock Text="{Binding Subtitle}" FontSize="10.5" TextTrimming="CharacterEllipsis"
-                                                                   Foreground="{DynamicResource LogicBlockForeground}" />
-                                                    </StackPanel>
-                                                </Border>
-                                                <ItemsControl Grid.Row="1" ItemsSource="{Binding Inputs}" HorizontalAlignment="Left" VerticalAlignment="Top">
-                                                    <ItemsControl.ItemTemplate>
-                                                        <DataTemplate DataType="{x:Type vm:PortViewModel}">
-                                                            <Grid Height="22" Width="86" ToolTip.Tip="{Binding ToolTip}">
-                                                                <Ellipse Classes="port" Classes.on="{Binding IsOn}" HorizontalAlignment="Left" Margin="-6.5,0,0,0" Tag="port"
-                                                                         PointerPressed="OnPortPressed" />
-                                                                <StackPanel Orientation="Horizontal" Margin="10,0,0,0" VerticalAlignment="Center">
-                                                                    <TextBlock Text="{Binding Name}" Classes="portName" />
-                                                                    <TextBlock Text="{Binding ValueText}" Classes="portValue" Margin="5,0,0,0" DoubleTapped="OnTagValueDoubleTapped" />
-                                                                </StackPanel>
-                                                            </Grid>
-                                                        </DataTemplate>
-                                                    </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
-                                                <ItemsControl Grid.Row="1" ItemsSource="{Binding Outputs}" HorizontalAlignment="Right" VerticalAlignment="Top">
-                                                    <ItemsControl.ItemTemplate>
-                                                        <DataTemplate DataType="{x:Type vm:PortViewModel}">
-                                                            <Grid Height="22" Width="86" ToolTip.Tip="{Binding ToolTip}">
-                                                                <StackPanel Orientation="Horizontal" Margin="0,0,10,0" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                                                    <TextBlock Text="{Binding ValueText}" Classes="portValue" Margin="0,0,5,0" DoubleTapped="OnTagValueDoubleTapped" />
-                                                                    <TextBlock Text="{Binding Name}" Classes="portName" />
-                                                                </StackPanel>
-                                                                <Ellipse Classes="port" Classes.on="{Binding IsOn}" HorizontalAlignment="Right" Margin="0,0,-6.5,0" Tag="port"
-                                                                         PointerPressed="OnPortPressed" />
-                                                            </Grid>
-                                                        </DataTemplate>
-                                                    </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
-                                                <Border Grid.RowSpan="2" Width="8" HorizontalAlignment="Left" VerticalAlignment="Stretch"
-                                                        Background="Transparent" Tag="left" Cursor="SizeWestEast"
-                                                        PointerPressed="OnResizePressed" PointerMoved="OnResizeMoved" PointerReleased="OnResizeReleased" />
-                                                <Border Grid.RowSpan="2" Width="8" HorizontalAlignment="Right" VerticalAlignment="Stretch"
-                                                        Background="Transparent" Tag="right" Cursor="SizeWestEast"
-                                                        PointerPressed="OnResizePressed" PointerMoved="OnResizeMoved" PointerReleased="OnResizeReleased" />
-                                                <Border Grid.RowSpan="2" Height="8" HorizontalAlignment="Stretch" VerticalAlignment="Top"
-                                                        Background="Transparent" Tag="top" Cursor="SizeNorthSouth"
-                                                        PointerPressed="OnResizePressed" PointerMoved="OnResizeMoved" PointerReleased="OnResizeReleased" />
-                                                <Border Grid.RowSpan="2" Height="8" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
-                                                        Background="Transparent" Tag="bottom" Cursor="SizeNorthSouth"
-                                                        PointerPressed="OnResizePressed" PointerMoved="OnResizeMoved" PointerReleased="OnResizeReleased" />
-                                                <Border Grid.RowSpan="2" Width="14" Height="14" HorizontalAlignment="Left" VerticalAlignment="Top"
-                                                        Background="Transparent" Tag="top-left" Cursor="TopLeftCorner"
-                                                        PointerPressed="OnResizePressed" PointerMoved="OnResizeMoved" PointerReleased="OnResizeReleased" />
-                                                <Border Grid.RowSpan="2" Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Top"
-                                                        Background="Transparent" Tag="top-right" Cursor="TopRightCorner"
-                                                        PointerPressed="OnResizePressed" PointerMoved="OnResizeMoved" PointerReleased="OnResizeReleased" />
-                                                <Border Grid.RowSpan="2" Width="14" Height="14" HorizontalAlignment="Left" VerticalAlignment="Bottom"
-                                                        Background="Transparent" Tag="bottom-left" Cursor="BottomLeftCorner"
-                                                        PointerPressed="OnResizePressed" PointerMoved="OnResizeMoved" PointerReleased="OnResizeReleased" />
-                                                <Border Grid.RowSpan="2" Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                                                        Background="Transparent" CornerRadius="0,0,4,0" Tag="bottom-right" Cursor="BottomRightCorner"
-                                                        PointerPressed="OnResizePressed" PointerMoved="OnResizeMoved" PointerReleased="OnResizeReleased" />
-                                            </Grid>
-                                        </Border>
+                                        <Panel Width="{Binding BlockWidth}" Height="{Binding Height}">
+                                            <Border Classes="block" IsVisible="{Binding IsNotComment}" Classes.hasError="{Binding HasError}" Classes.selected="{Binding IsSelected}"
+                                                    Width="{Binding BlockWidth}" Height="{Binding Height}" CornerRadius="6" BorderThickness="1.5"
+                                                    Background="{DynamicResource LogicBlockBackground}" BoxShadow="0 1 8 0 #30000000"
+                                                    ToolTip.Tip="{Binding HoverToolTip}" DoubleTapped="OnBlockDoubleTapped">
+                                                <Border.ContextMenu>
+                                                    <ContextMenu Opening="OnBlockContextMenuOpening">
+                                                        <MenuItem Header="_Edit properties" Click="OnEditBlock" />
+                                                        <MenuItem Header="_Delete" Click="OnDeleteBlock" />
+                                                    </ContextMenu>
+                                                </Border.ContextMenu>
+                                                <Grid RowDefinitions="44,*">
+                                                    <Border Background="{DynamicResource LogicBlockBackground}" CornerRadius="5,5,0,0" Padding="8,4,8,4"
+                                                            Cursor="SizeAll" PointerPressed="OnBlockPressed">
+                                                        <StackPanel VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                                                       Foreground="{DynamicResource LogicBlockForeground}" />
+                                                            <TextBlock Text="{Binding Subtitle}" FontSize="10.5" TextTrimming="CharacterEllipsis"
+                                                                       Foreground="{DynamicResource LogicBlockForeground}" />
+                                                        </StackPanel>
+                                                    </Border>
+                                                    <ItemsControl Grid.Row="1" ItemsSource="{Binding Inputs}" HorizontalAlignment="Left" VerticalAlignment="Top">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate DataType="{x:Type vm:PortViewModel}">
+                                                                <Grid Height="22" Width="86" ToolTip.Tip="{Binding ToolTip}">
+                                                                    <Ellipse Classes="port" Classes.on="{Binding IsOn}" HorizontalAlignment="Left" Margin="-6.5,0,0,0" Tag="port"
+                                                                             PointerPressed="OnPortPressed" />
+                                                                    <StackPanel Orientation="Horizontal" Margin="10,0,0,0" VerticalAlignment="Center">
+                                                                        <TextBlock Text="{Binding Name}" Classes="portName" />
+                                                                        <TextBlock Text="{Binding ValueText}" Classes="portValue" Margin="5,0,0,0" DoubleTapped="OnTagValueDoubleTapped" />
+                                                                    </StackPanel>
+                                                                </Grid>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                    <ItemsControl Grid.Row="1" ItemsSource="{Binding Outputs}" HorizontalAlignment="Right" VerticalAlignment="Top">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate DataType="{x:Type vm:PortViewModel}">
+                                                                <Grid Height="22" Width="86" ToolTip.Tip="{Binding ToolTip}">
+                                                                    <StackPanel Orientation="Horizontal" Margin="0,0,10,0" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                                        <TextBlock Text="{Binding ValueText}" Classes="portValue" Margin="0,0,5,0" DoubleTapped="OnTagValueDoubleTapped" />
+                                                                        <TextBlock Text="{Binding Name}" Classes="portName" />
+                                                                    </StackPanel>
+                                                                    <Ellipse Classes="port" Classes.on="{Binding IsOn}" HorizontalAlignment="Right" Margin="0,0,-6.5,0" Tag="port"
+                                                                             PointerPressed="OnPortPressed" />
+                                                                </Grid>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </Grid>
+                                            </Border>
+                                            <!-- A comment: a sticky note dragged by its whole body. logic.js draws the same note. -->
+                                            <Border Classes="comment" Classes.selected="{Binding IsSelected}" IsVisible="{Binding IsComment}"
+                                                    CornerRadius="6" BorderThickness="1.5" Padding="10,8" Cursor="SizeAll"
+                                                    Background="{DynamicResource LogicCommentBackground}" BoxShadow="0 1 8 0 #30000000"
+                                                    ToolTip.Tip="{Binding HoverToolTip}" PointerPressed="OnBlockPressed">
+                                                <Border.ContextMenu>
+                                                    <ContextMenu Opening="OnBlockContextMenuOpening">
+                                                        <MenuItem Header="_Edit properties" Click="OnEditBlock" />
+                                                        <MenuItem Header="_Delete" Click="OnDeleteBlock" />
+                                                    </ContextMenu>
+                                                </Border.ContextMenu>
+                                                <DockPanel>
+                                                    <TextBlock DockPanel.Dock="Top" Text="{Binding Label}" IsVisible="{Binding HasLabel}" FontWeight="SemiBold"
+                                                               TextTrimming="CharacterEllipsis" Foreground="{DynamicResource LogicCommentForeground}" Margin="0,0,0,4" />
+                                                    <TextBlock Text="{Binding CommentText}" Classes="commentText" Classes.empty="{Binding IsCommentEmpty}"
+                                                               TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
+                                                </DockPanel>
+                                            </Border>
+                                            <Border Width="8" HorizontalAlignment="Left" VerticalAlignment="Stretch"
+                                                    Background="Transparent" Tag="left" Cursor="SizeWestEast"
+                                                    PointerPressed="OnResizePressed" PointerMoved="OnResizeMoved" PointerReleased="OnResizeReleased" />
+                                            <Border Width="8" HorizontalAlignment="Right" VerticalAlignment="Stretch"
+                                                    Background="Transparent" Tag="right" Cursor="SizeWestEast"
+                                                    PointerPressed="OnResizePressed" PointerMoved="OnResizeMoved" PointerReleased="OnResizeReleased" />
+                                            <Border Height="8" HorizontalAlignment="Stretch" VerticalAlignment="Top"
+                                                    Background="Transparent" Tag="top" Cursor="SizeNorthSouth"
+                                                    PointerPressed="OnResizePressed" PointerMoved="OnResizeMoved" PointerReleased="OnResizeReleased" />
+                                            <Border Height="8" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
+                                                    Background="Transparent" Tag="bottom" Cursor="SizeNorthSouth"
+                                                    PointerPressed="OnResizePressed" PointerMoved="OnResizeMoved" PointerReleased="OnResizeReleased" />
+                                            <Border Width="14" Height="14" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                                    Background="Transparent" Tag="top-left" Cursor="TopLeftCorner"
+                                                    PointerPressed="OnResizePressed" PointerMoved="OnResizeMoved" PointerReleased="OnResizeReleased" />
+                                            <Border Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                                    Background="Transparent" Tag="top-right" Cursor="TopRightCorner"
+                                                    PointerPressed="OnResizePressed" PointerMoved="OnResizeMoved" PointerReleased="OnResizeReleased" />
+                                            <Border Width="14" Height="14" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                                                    Background="Transparent" Tag="bottom-left" Cursor="BottomLeftCorner"
+                                                    PointerPressed="OnResizePressed" PointerMoved="OnResizeMoved" PointerReleased="OnResizeReleased" />
+                                            <Border Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                                    Background="Transparent" CornerRadius="0,0,4,0" Tag="bottom-right" Cursor="BottomRightCorner"
+                                                    PointerPressed="OnResizePressed" PointerMoved="OnResizeMoved" PointerReleased="OnResizeReleased" />
+                                        </Panel>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
@@ -435,6 +459,8 @@
                                                             <StackPanel Margin="0,0,0,8">
                                                                 <TextBlock Text="{Binding Name}" Margin="0,0,0,2" />
                                                                 <TextBox Text="{Binding Value, UpdateSourceTrigger=LostFocus}" MinHeight="30" IsVisible="{Binding IsText}" />
+                                                                <TextBox Text="{Binding Value, UpdateSourceTrigger=LostFocus}" MinHeight="90" MaxHeight="260" IsVisible="{Binding IsMultiline}"
+                                                                         AcceptsReturn="True" TextWrapping="Wrap" />
                                                                 <CheckBox IsChecked="{Binding BoolValue}" Content="{Binding Name}" IsVisible="{Binding IsBool}" />
                                                                 <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Value}" MinHeight="30" HorizontalAlignment="Stretch" IsVisible="{Binding IsChoice}" />
                                                                 <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsTag}">

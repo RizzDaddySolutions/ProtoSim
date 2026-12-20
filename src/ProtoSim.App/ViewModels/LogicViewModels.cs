@@ -823,7 +823,7 @@ public sealed class ProgramViewModel : ObservableObject
     public void RemoveParameter(ParameterViewModel? p)
     {
         if (p == null) return;
-        int uses = Blocks.Count(b => b.Model.Params.Values.Any(v => LogicBinding.References(v).Any(r => string.Equals(r, p.Name, StringComparison.OrdinalIgnoreCase))));
+        int uses = Blocks.Count(b => !b.IsComment && b.Model.Params.Values.Any(v => LogicBinding.References(v).Any(r => string.Equals(r, p.Name, StringComparison.OrdinalIgnoreCase))));
         if (uses > 0 && !Views.MessageDialog.Confirm($"{uses} block(s) use {{{p.Name}}}. Delete the parameter anyway?")) return;
         Parameters.Remove(p);
         OnParametersChanged();
@@ -1204,6 +1204,12 @@ public sealed class BlockViewModel : ObservableObject
     public const double HeaderHeight = 44;
     public const double RowHeight = 22;
 
+    // A comment starts as a 220 × 90 note and can be made as small as 120 × 40 (logic.js uses the same sizes).
+    public const double CommentWidth = 220;
+    public const double CommentHeight = 90;
+    public const double CommentMinWidth = 120;
+    public const double CommentMinHeight = 40;
+
     private bool _isSelected;
     private string? _error;
 
@@ -1223,13 +1229,24 @@ public sealed class BlockViewModel : ObservableObject
     public IReadOnlyList<PortViewModel> Inputs { get; }
     public IReadOnlyList<PortViewModel> Outputs { get; }
     public IReadOnlyList<ParamViewModel> Params { get; }
-    public double BlockWidth => Model.Width > 0 ? Math.Max(Width, Model.Width) : Width;
-    public double Height => Model.Height > 0 ? Math.Max(MinimumHeight, Model.Height) : MinimumHeight;
-    public double MinimumHeight => HeaderHeight + Math.Max(1, Math.Max(Inputs.Count, Outputs.Count)) * RowHeight + 8;
+    public double BlockWidth => Model.Width > 0 ? Math.Max(MinimumWidth, Model.Width) : DefaultWidth;
+    public double Height => Model.Height > 0 ? Math.Max(MinimumHeight, Model.Height) : DefaultHeight;
+    public double MinimumWidth => IsComment ? CommentMinWidth : Width;
+    public double MinimumHeight => IsComment ? CommentMinHeight : HeaderHeight + Math.Max(1, Math.Max(Inputs.Count, Outputs.Count)) * RowHeight + 8;
+    private double DefaultWidth => IsComment ? CommentWidth : Width;
+    private double DefaultHeight => IsComment ? CommentHeight : MinimumHeight;
+
+    /// <summary>A note on the canvas: drawn as a sticky note with its text, never run.</summary>
+    public bool IsComment => Def.IsComment;
+    public bool IsNotComment => !IsComment;
+
+    /// <summary>The comment's text, or a hint while it is empty.</summary>
+    public string CommentText => Model.Param("Text") is { Length: > 0 } text ? text : "Double-click to write a comment";
+    public bool IsCommentEmpty => Model.Param("Text").Length == 0;
 
     public void Resize(double width, double height)
     {
-        var newWidth = Math.Clamp(width, Width, 800);
+        var newWidth = Math.Clamp(width, MinimumWidth, 800);
         var newHeight = Math.Max(MinimumHeight, height);
         if (Model.Width == newWidth && Model.Height == newHeight) return;
         Model.Width = newWidth;
@@ -1259,6 +1276,7 @@ public sealed class BlockViewModel : ObservableObject
     }
 
     public string Title => string.IsNullOrWhiteSpace(Model.Label) ? Def.DisplayName : Model.Label;
+    public bool HasLabel => !string.IsNullOrWhiteSpace(Model.Label);
 
     public string ResolvedTagReference
     {
@@ -1276,7 +1294,7 @@ public sealed class BlockViewModel : ObservableObject
     public string Label
     {
         get => Model.Label;
-        set { Model.Label = value?.Trim() ?? string.Empty; OnPropertyChanged(); OnPropertyChanged(nameof(Title)); }
+        set { Model.Label = value?.Trim() ?? string.Empty; OnPropertyChanged(); OnPropertyChanged(nameof(Title)); OnPropertyChanged(nameof(HasLabel)); }
     }
 
     /// <summary>A one-line summary of the parameters, shown under the title.</summary>
@@ -1297,6 +1315,7 @@ public sealed class BlockViewModel : ObservableObject
     {
         get
         {
+            if (IsComment) return "Double-click to edit the comment";
             if (!Model.Params.TryGetValue("Tag", out var tag) || string.IsNullOrWhiteSpace(tag)) return Error ?? Def.Description;
             var values = LogicBinding.Values(Program.ToModel(), Program.LiveInstance?.ToModel(Program.Id));
             var resolved = Program.Owner.ProjectTags.DisplayReference(LogicBinding.Substitute(tag, values));
@@ -1324,13 +1343,22 @@ public sealed class BlockViewModel : ObservableObject
         foreach (var p in Params) p.OnReplaced();
         OnPropertyChanged(nameof(Subtitle));
         OnPropertyChanged(nameof(HoverToolTip));
+        OnCommentChanged();
     }
 
     internal void OnParamChanged()
     {
         OnPropertyChanged(nameof(Subtitle));
         OnPropertyChanged(nameof(HoverToolTip));
+        OnCommentChanged();
         Program.OnChanged();
+    }
+
+    private void OnCommentChanged()
+    {
+        if (!IsComment) return;
+        OnPropertyChanged(nameof(CommentText));
+        OnPropertyChanged(nameof(IsCommentEmpty));
     }
 
     internal void OnLiveInstanceChanged()
@@ -1472,7 +1500,10 @@ public sealed class ParamViewModel : ObservableObject
     public string Name => Def.Name;
     public string Help => Def.Help;
     public bool IsNumber => Def.Kind == ParamKind.Number;
-    public bool IsText => Def.Kind is ParamKind.Number or ParamKind.Text;
+    public bool IsText => Def.Kind is ParamKind.Number or ParamKind.Text && !IsMultiline;
+
+    /// <summary>A comment's text: edited in a box that takes several lines.</summary>
+    public bool IsMultiline => _block.IsComment && Def.Kind == ParamKind.Text;
     public bool IsBool => Def.Kind == ParamKind.Bool;
     public bool IsChoice => Def.Kind == ParamKind.Choice;
     public bool IsTag => Def.Kind == ParamKind.Tag;
@@ -1497,6 +1528,7 @@ public sealed class ParamViewModel : ObservableObject
         set
         {
             value = (value ?? string.Empty).Trim();
+            if (IsMultiline) value = value.ReplaceLineEndings("\n");
             if (IsTag) value = _block.Program.Owner.ProjectTags.StoredReference(value);
             // A number setting may also be a program parameter, e.g. {HighLimit}.
             if (IsNumber && !value.Contains('{') && !double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
