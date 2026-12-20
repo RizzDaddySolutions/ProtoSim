@@ -123,6 +123,7 @@ public sealed class DeviceViewModel : ObservableObject
         }, () => HasClientEndpoint);
         if (DataModel is ICredentialProvider credentials) ApiClients = new ApiClientsViewModel(credentials);
         if (DataModel is IJsonDatabaseHost database) Database = new DatabaseViewModel(database, () => Name);
+        if (DataModel is IPlcProgramHost program) Program = new ProgramViewModel(program, this);
 
         StartCommand = new AsyncRelayCommand(StartAsync, () => RemoteSession.Current != null ? !IsRunning : _server == null);
         StopCommand = new AsyncRelayCommand(StopAsync, () => RemoteSession.Current != null ? _state is ServerState.Running or ServerState.Starting : _server != null);
@@ -526,6 +527,10 @@ public sealed class DeviceViewModel : ObservableObject
     public DatabaseViewModel? Database { get; }
     public bool HasDatabase => Database != null;
 
+    /// <summary>Set for devices that run an imported PLC program (e.g. Modicon M580); shows the Program tab.</summary>
+    public ProgramViewModel? Program { get; }
+    public bool HasProgram => Program != null;
+
     /// <summary>Opens on the Data tab when there is one, otherwise on Tags.</summary>
     public int SelectedTabIndex { get => _selectedTabIndex; set => SetProperty(ref _selectedTabIndex, value); }
     private int _selectedTabIndex;
@@ -771,6 +776,7 @@ public sealed class DeviceViewModel : ObservableObject
         SelectedArea?.Refresh();
         ApiClients?.Refresh();
         Database?.Refresh();
+        Program?.Refresh();
         SyncConnections();
     }
 
@@ -789,6 +795,7 @@ public sealed class DeviceViewModel : ObservableObject
             State = state;
         }
         Stats.Update(s.Statistics);
+        if (s.Program != null) Program?.ApplyRemote(s.Program);
         bool scenarioWasRunning = IsScenarioRunning;
         _remoteScenario = s;
         if (scenarioWasRunning != IsScenarioRunning) ScenarioStateChanged();
@@ -840,6 +847,7 @@ public sealed class DeviceViewModel : ObservableObject
     {
         _remoteScenario = null;
         _remoteReplay = null;
+        Program?.ClearRemote();
         _remoteConnections = [];
         RemoteLogSeq = 0;
         State = ServerState.Stopped;
@@ -913,6 +921,22 @@ public sealed class DeviceViewModel : ObservableObject
     {
         foreach (var t in tags.ToList()) RemoveTag(t);
         SelectedTags = [];
+    }
+
+    /// <summary>Replaces every tag (e.g. after importing a PLC program), with the loading overlay on large lists.</summary>
+    public async Task ReplaceTagsAsync(IReadOnlyList<SimTag> tags)
+    {
+        IsImporting = true;
+        try
+        {
+            RemoveAllTags();
+            for (int i = 0; i < tags.Count; i++)
+            {
+                AddTag(tags[i]);
+                if ((i & 63) == 63) await Task.Delay(1); // let the loading overlay render on large imports
+            }
+        }
+        finally { IsImporting = false; }
     }
 
     public void RemoveAllTags()

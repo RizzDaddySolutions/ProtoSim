@@ -165,9 +165,9 @@ public class UmasTests
         var settings = new M580Settings { Port = 0, BindAddress = "127.0.0.1" };
         var model = new M580DataModel(settings);
         await using var server = new M580Server(settings, model, new ServerContext(new TrafficLog(), new FaultSettings(), new ServerStatistics()));
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
         using var tcp = new TcpClient();
-        await tcp.ConnectAsync(server.LocalEndPoint!);
+        await tcp.ConnectAsync(server.LocalEndPoint!, TestContext.Current.CancellationToken);
         var payload = new byte[1021];
         for (int i = 1; i < payload.Length; i++) payload[i] = 0x54;
         var resp = await M580DeviceTests.Exchange(tcp.GetStream(), [0x5A, 0x00, 0x0A, .. payload]);

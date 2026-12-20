@@ -50,7 +50,7 @@ public class M580DeviceTests
         var copy = System.Text.Json.JsonSerializer.Deserialize<M580Settings>(System.Text.Json.JsonSerializer.Serialize(settings))!;
         var model = new M580DataModel(copy);
         Assert.Equal("TankDemo", model.GetStatus().ProjectName);
-        Assert.Empty(model.GetStatus().Warnings.Where(w => w.Contains("couldn't")));
+        Assert.DoesNotContain(model.GetStatus().Warnings, w => w.Contains("couldn't"));
     }
 
     [Fact]
@@ -60,7 +60,7 @@ public class M580DeviceTests
         var model = ImportSample(out _, settings);
         var plugin = new M580Plugin();
         await using var server = (M580Server)plugin.CreateServer(settings, model, new ServerContext(new TrafficLog(), new FaultSettings(), new ServerStatistics()));
-        await server.StartAsync();
+        await server.StartAsync(TestContext.Current.CancellationToken);
         Assert.Equal(PlcRunState.Running, model.GetStatus().State);
 
         var start = model.Bind("Start_PB", TagDataType.Bool, WordOrder.CDAB);
@@ -69,7 +69,7 @@ public class M580DeviceTests
         Assert.True((bool)model.Bind("Pump_Run", TagDataType.Bool, WordOrder.CDAB).Read());
 
         using var tcp = new TcpClient();
-        await tcp.ConnectAsync(server.LocalEndPoint!);
+        await tcp.ConnectAsync(server.LocalEndPoint!, TestContext.Current.CancellationToken);
         var stream = tcp.GetStream();
         // FC 3, %MW100..101 (Level, REAL low word first)
         var resp = await Exchange(stream, [0x03, 0x00, 100, 0x00, 2]);
