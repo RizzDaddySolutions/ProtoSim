@@ -73,7 +73,7 @@ const usedBy = (p, name) => p.blocks.some(b => !isComment(b) && Object.values(b.
 const tagExists = ref => !!resolveRef(ref);
 
 /** Checks an instance: { ok, params: Map(name -> { value, problem, fromDefault }), problems, describe }. */
-function check(p, inst) {
+export function check(p, inst) {
   const problems = [];
   const vals = values(p, inst, problems);
   const params = new Map();
@@ -105,7 +105,7 @@ function check(p, inst) {
   };
 }
 
-function summary(p, inst, c) {
+export function summary(p, inst, c) {
   const total = p.parameters.length;
   if (!total) return 'No parameters';
   const set = p.parameters.filter(prm => argOf(inst, prm.name).trim());
@@ -149,10 +149,85 @@ export async function pickTag(title, extra = [], current = '') {
 
 // ---- The designer ----
 
+/** Tags are shown by name; client tags are stored by id. */
+function storedRef(text) {
+  const t = projectTags().find(x => x.display.toLowerCase() === text.toLowerCase());
+  return t ? t.ref : text;
+}
+const instancesOf = p => (app.doc?.logicInstances || []).filter(i => i.programId === p?.id);
+
+/**
+ * InstanceValuesWindow: every parameter of one instance, with what it resolves to. Used by the logic designer and
+ * by the Equipment page when logic is attached to a node. onChange runs after each edit.
+ */
+export function instanceValues(p, first, onChange) {
+  let inst = first;
+  const heading = h('div', { style: { fontSize: '18px', fontWeight: '600' } });
+  const sub = h('div', { class: 'caption' });
+  const picker = h('select', { class: 'cb', style: { minWidth: '200px', height: '32px' } });
+  const prev = btn('', { icon: 'left', title: 'Previous instance' });
+  const next = btn('', { icon: 'right', title: 'Next instance' });
+  const filter = textbox('', { placeholder: 'Filter parameters', style: { flex: '1', minHeight: '30px' } });
+  const onlyProblems = h('label', { class: 'check', style: { marginLeft: '12px' } }, checkbox(false, () => build()), 'Only problems');
+  const rows = h('div', { class: 'iv-rows' });
+  const blockProblems = h('div', { class: 'error-text', style: { marginBottom: '8px', whiteSpace: 'pre-wrap' } });
+  const goto = i => { inst = i; build(); };
+  const list = () => instancesOf(p);
+  picker.addEventListener('change', () => goto(list().find(i => i.id === picker.value)));
+  prev.addEventListener('click', () => { const l = list(); goto(l[(l.indexOf(inst) - 1 + l.length) % l.length]); });
+  next.addEventListener('click', () => { const l = list(); goto(l[(l.indexOf(inst) + 1) % l.length]); });
+  filter.addEventListener('input', () => build());
+  function build() {
+    const c = check(p, inst);
+    heading.textContent = `${inst.name} · ${p.name}`;
+    const set = p.parameters.filter(x => argOf(inst, x.name).trim()).length;
+    sub.textContent = `${set} of ${p.parameters.length} values set · ${c.ok ? 'every value and tag binds' : 'some values have problems'}`;
+    clear(picker);
+    for (const i of list()) picker.append(h('option', { value: i.id }, i.name));
+    picker.value = inst.id;
+    prev.disabled = next.disabled = list().length < 2;
+    clear(rows);
+    const f = filter.value.trim().toLowerCase();
+    const only = onlyProblems.querySelector('input').checked;
+    for (const prm of p.parameters) {
+      const pc = c.params.get(prm.name);
+      if (f && !`${prm.name} ${prm.description}`.toLowerCase().includes(f)) continue;
+      if (only && !pc?.problem) continue;
+      const key = Object.keys(inst.arguments || {}).find(k => k.toLowerCase() === prm.name.toLowerCase()) ?? prm.name;
+      const value = textbox(prm.kind === 'Tag' ? displayRef(inst.arguments?.[key] || '') : inst.arguments?.[key] || '', { placeholder: prm.default ? (prm.kind === 'Tag' ? displayRef(prm.default) : prm.default) : '(required)', style: { minHeight: '30px' } });
+      if (prm.kind === 'Tag') value.setAttribute('list', 'ivTagRefs');
+      const apply = v => { inst.arguments ||= {}; if (v) inst.arguments[key] = v; else delete inst.arguments[key]; changed(); onChange?.(); build(); };
+      value.addEventListener('change', () => apply(prm.kind === 'Tag' ? storedRef(value.value.trim()) : value.value.trim()));
+      const pick = prm.kind === 'Tag' ? btn('', { icon: 'search', title: 'Choose from the project\'s tags', onclick: async () => { const t = await pickTag(`Tag for ${prm.name}`, [], pc?.value); if (t != null) apply(t); } }) : h('span');
+      const dot = h('span', { class: 'iv-status' + (pc?.problem ? ' bad' : pc?.value ? ' ok' : ''), title: pc?.problem || (pc?.fromDefault ? 'Uses the default' : 'Set for this instance') });
+      rows.append(h('div', { class: 'iv-row' }, dot,
+        h('div', { title: prm.description || '' }, h('div', { style: { fontWeight: '600' } }, prm.name), prm.description ? h('div', { class: 'caption' }, prm.description) : null),
+        h('span', { class: 'caption' }, prm.kind), value, pick,
+        h('div', { style: { marginLeft: '8px', minWidth: '0' } },
+          h('div', { class: 'mono', style: { fontSize: '12px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, title: pc?.value || '' }, prm.kind === 'Tag' ? displayRef(pc?.value || '') : pc?.value || ''),
+          pc?.problem ? h('div', { class: 'error-text', style: { fontSize: '11.5px' } }, pc.problem) : null)));
+    }
+    if (!p.parameters.length) rows.append(h('div', { class: 'caption', style: { padding: '8px' } }, 'This program has no parameters. Add them on the Parameters tab.'));
+    blockProblems.textContent = c.problems.join('\n');
+  }
+  build();
+  const refList = h('datalist', { id: 'ivTagRefs' }, ...projectTags().map(t => h('option', { value: t.display })));
+  return dialog('Instance values', [
+    refList,
+    h('div', { class: 'row', style: { marginBottom: '10px', flex: 'none' } }, h('div', { style: { flex: '1' } }, heading, sub), prev, picker, next),
+    h('div', { class: 'row', style: { marginBottom: '8px', flex: 'none' } }, filter, onlyProblems),
+    h('div', { class: 'iv-table' },
+      h('div', { class: 'iv-row iv-head' }, h('span'), h('span', { class: 'sectionHeader' }, 'Parameter'), h('span', { class: 'sectionHeader' }, 'Type'), h('span', { class: 'sectionHeader' }, 'Value'), h('span'), h('span', { class: 'sectionHeader', style: { marginLeft: '8px' } }, 'Resolves to')),
+      rows),
+    blockProblems,
+    h('div', { class: 'caption', style: { flex: 'none' } }, 'Changes apply straight away. A value can use other parameters, e.g. TANK{Tank Number}.LEVEL. Leave a value empty to use the default.'),
+  ], [{ label: 'Close', value: true, primary: true }], { cls: 'wide', cancelValue: true });
+}
+
+
 export function logicPage({ onUndock, isUndocked } = {}) {
   const view = { programId: store.get('program', null), instanceId: null, selection: null, zoom: 1, editor: false };
   const program = () => app.doc?.logic.find(p => p.id === view.programId) || null;
-  const instancesOf = p => (app.doc?.logicInstances || []).filter(i => i.programId === p?.id);
   const liveInstance = () => instancesOf(program()).find(i => i.id === view.instanceId) || null;
   const running = () => !!app.live?.logicRunning;
 
@@ -777,11 +852,6 @@ export function logicPage({ onUndock, isUndocked } = {}) {
         h('div', { class: 'caption', style: { fontSize: '12px' } }, 'Programs are templates. Give a program parameters (Parameters tab) and use them in block settings as {Name}, e.g. a Tag in block reading {Level}, or {Unit}/Level. Each instance (Instances tab) runs the program with its own values and its own timers, counters and latches, so 20 identical pumps are one program and 20 instance rows. The engine runs every instance once per scan at the fixed scan rate: blocks are evaluated in wiring order, left to right through the data flow. Bool signals are 0/1 and wires carrying true turn green while running. Tag in reads any device\'s tag; Tag out writes one (its own simulation pauses while logic runs). Loops are allowed: a block fed by its own output sees the previous scan\'s value, so tanks, thermal models and control loops can be built from Integrator, Lag, PID and Hysteresis blocks. Edits apply immediately while running; timers and counters keep their state.')));
     }
   }
-  /** Tags are shown by name; client tags are stored by id. */
-  function storedRef(text) {
-    const t = projectTags().find(x => x.display.toLowerCase() === text.toLowerCase());
-    return t ? t.ref : text;
-  }
   const refList = h('datalist', { id: 'logicTagRefs' });
   const fillRefs = () => { clear(refList); for (const t of projectTags()) refList.append(h('option', { value: t.display })); };
 
@@ -939,68 +1009,7 @@ export function logicPage({ onUndock, isUndocked } = {}) {
     renderEditor();
   }
 
-  /** InstanceValuesWindow: every parameter of one instance, with what it resolves to. */
-  function editValues(p, first) {
-    let inst = first;
-    const heading = h('div', { style: { fontSize: '18px', fontWeight: '600' } });
-    const sub = h('div', { class: 'caption' });
-    const picker = h('select', { class: 'cb', style: { minWidth: '200px', height: '32px' } });
-    const prev = btn('', { icon: 'left', title: 'Previous instance' });
-    const next = btn('', { icon: 'right', title: 'Next instance' });
-    const filter = textbox('', { placeholder: 'Filter parameters', style: { flex: '1', minHeight: '30px' } });
-    const onlyProblems = h('label', { class: 'check', style: { marginLeft: '12px' } }, checkbox(false, () => build()), 'Only problems');
-    const rows = h('div', { class: 'iv-rows' });
-    const blockProblems = h('div', { class: 'error-text', style: { marginBottom: '8px', whiteSpace: 'pre-wrap' } });
-    const goto = i => { inst = i; build(); };
-    const list = () => instancesOf(p);
-    picker.addEventListener('change', () => goto(list().find(i => i.id === picker.value)));
-    prev.addEventListener('click', () => { const l = list(); goto(l[(l.indexOf(inst) - 1 + l.length) % l.length]); });
-    next.addEventListener('click', () => { const l = list(); goto(l[(l.indexOf(inst) + 1) % l.length]); });
-    filter.addEventListener('input', () => build());
-    function build() {
-      const c = check(p, inst);
-      heading.textContent = `${inst.name} · ${p.name}`;
-      const set = p.parameters.filter(x => argOf(inst, x.name).trim()).length;
-      sub.textContent = `${set} of ${p.parameters.length} values set · ${c.ok ? 'every value and tag binds' : 'some values have problems'}`;
-      clear(picker);
-      for (const i of list()) picker.append(h('option', { value: i.id }, i.name));
-      picker.value = inst.id;
-      prev.disabled = next.disabled = list().length < 2;
-      clear(rows);
-      const f = filter.value.trim().toLowerCase();
-      const only = onlyProblems.querySelector('input').checked;
-      for (const prm of p.parameters) {
-        const pc = c.params.get(prm.name);
-        if (f && !`${prm.name} ${prm.description}`.toLowerCase().includes(f)) continue;
-        if (only && !pc?.problem) continue;
-        const key = Object.keys(inst.arguments || {}).find(k => k.toLowerCase() === prm.name.toLowerCase()) ?? prm.name;
-        const value = textbox(prm.kind === 'Tag' ? displayRef(inst.arguments?.[key] || '') : inst.arguments?.[key] || '', { placeholder: prm.default ? (prm.kind === 'Tag' ? displayRef(prm.default) : prm.default) : '(required)', style: { minHeight: '30px' } });
-        if (prm.kind === 'Tag') value.setAttribute('list', 'logicTagRefs');
-        const apply = v => { inst.arguments ||= {}; if (v) inst.arguments[key] = v; else delete inst.arguments[key]; changed(); refreshInstanceChecks(); build(); };
-        value.addEventListener('change', () => apply(prm.kind === 'Tag' ? storedRef(value.value.trim()) : value.value.trim()));
-        const pick = prm.kind === 'Tag' ? btn('', { icon: 'search', title: 'Choose from the project\'s tags', onclick: async () => { const t = await pickTag(`Tag for ${prm.name}`, [], pc?.value); if (t != null) apply(t); } }) : h('span');
-        const dot = h('span', { class: 'iv-status' + (pc?.problem ? ' bad' : pc?.value ? ' ok' : ''), title: pc?.problem || (pc?.fromDefault ? 'Uses the default' : 'Set for this instance') });
-        rows.append(h('div', { class: 'iv-row' }, dot,
-          h('div', { title: prm.description || '' }, h('div', { style: { fontWeight: '600' } }, prm.name), prm.description ? h('div', { class: 'caption' }, prm.description) : null),
-          h('span', { class: 'caption' }, prm.kind), value, pick,
-          h('div', { style: { marginLeft: '8px', minWidth: '0' } },
-            h('div', { class: 'mono', style: { fontSize: '12px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, title: pc?.value || '' }, prm.kind === 'Tag' ? displayRef(pc?.value || '') : pc?.value || ''),
-            pc?.problem ? h('div', { class: 'error-text', style: { fontSize: '11.5px' } }, pc.problem) : null)));
-      }
-      if (!p.parameters.length) rows.append(h('div', { class: 'caption', style: { padding: '8px' } }, 'This program has no parameters. Add them on the Parameters tab.'));
-      blockProblems.textContent = c.problems.join('\n');
-    }
-    build();
-    return dialog('Instance values', [
-      h('div', { class: 'row', style: { marginBottom: '10px', flex: 'none' } }, h('div', { style: { flex: '1' } }, heading, sub), prev, picker, next),
-      h('div', { class: 'row', style: { marginBottom: '8px', flex: 'none' } }, filter, onlyProblems),
-      h('div', { class: 'iv-table' },
-        h('div', { class: 'iv-row iv-head' }, h('span'), h('span', { class: 'sectionHeader' }, 'Parameter'), h('span', { class: 'sectionHeader' }, 'Type'), h('span', { class: 'sectionHeader' }, 'Value'), h('span'), h('span', { class: 'sectionHeader', style: { marginLeft: '8px' } }, 'Resolves to')),
-        rows),
-      blockProblems,
-      h('div', { class: 'caption', style: { flex: 'none' } }, 'Changes apply straight away. A value can use other parameters, e.g. TANK{Tank Number}.LEVEL. Leave a value empty to use the default.'),
-    ], [{ label: 'Close', value: true, primary: true }], { cls: 'wide', cancelValue: true }).then(() => renderBottom());
-  }
+  const editValues = (p, inst) => instanceValues(p, inst, refreshInstanceChecks).then(() => renderBottom());
 
   // ---- Programs ----
   function fillPrograms() {
@@ -1172,5 +1181,12 @@ export function logicPage({ onUndock, isUndocked } = {}) {
     if (key !== lastLiveKey) { lastLiveKey = key; renderEditor(); }
   }
   if (app.doc) rebuildAll();
-  return { element, live, addAtCenter, refresh: rebuildAll };
+  return {
+    element, live, addAtCenter, refresh: rebuildAll,
+    /** Shows a program, with one of its instances live (logic attached to an equipment node). */
+    openProgram: (id, instanceId) => {
+      openProgram(id);
+      if (instanceId && instancesOf(program()).some(i => i.id === instanceId)) { view.instanceId = instanceId; fillInstances(); renderBottom(); }
+    },
+  };
 }

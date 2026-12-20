@@ -499,6 +499,16 @@ public sealed class LogicViewModel : ObservableObject
         SelectedProgram = AddProgram(program, [new LogicInstance { Name = program.Name, ProgramId = program.Id }]);
     }
 
+    /// <summary>Asks for a name and adds an empty program with no instances (the Equipment page attaches one to a node).</summary>
+    public ProgramViewModel? NewProgram()
+    {
+        if (AskProgramName("New program", UniqueName(), null) is not { } name) return null;
+        return AddProgram(new LogicProgram { Name = name }, []);
+    }
+
+    public InstanceViewModel? FindInstance(string id) =>
+        Programs.SelectMany(p => p.Instances).FirstOrDefault(i => i.Id == id);
+
     private void DuplicateProgram()
     {
         if (SelectedProgram == null || !ConfirmProgramChange() || SelectedProgram is not { } source) return;
@@ -917,6 +927,20 @@ public sealed class ProgramViewModel : ObservableObject
         LiveInstance ??= vm;
         OnPropertyChanged(nameof(HasNoInstances));
         OnChanged();
+    }
+
+    /// <summary>Adds an instance named <paramref name="name"/> (numbered when the name is taken) and returns it.</summary>
+    public InstanceViewModel AddInstance(string name)
+    {
+        var used = Instances.Select(i => i.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var unique = name;
+        for (int n = 2; used.Contains(unique); n++) unique = $"{name} {n}";
+        var vm = new InstanceViewModel(new LogicInstance { Name = unique, ProgramId = Id }, this);
+        Instances.Add(vm);
+        LiveInstance ??= vm;
+        OnPropertyChanged(nameof(HasNoInstances));
+        OnChanged();
+        return vm;
     }
 
     public void RemoveInstance(InstanceViewModel? i)

@@ -19,6 +19,9 @@
         <Style Selector="TextBlock.panelTitle"><Setter Property="FontSize" Value="15" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
         <Style Selector="TextBlock.panelSection"><Setter Property="FontSize" Value="12" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" /><Setter Property="Margin" Value="0,10,0,2" /></Style>
         <Style Selector="TextBlock.problem"><Setter Property="FontSize" Value="12" /><Setter Property="Foreground" Value="#D83B3B" /><Setter Property="TextWrapping" Value="Wrap" /></Style>
+        <Style Selector="Border.bindStatus"><Setter Property="Width" Value="12" /><Setter Property="Height" Value="12" /><Setter Property="CornerRadius" Value="6" /><Setter Property="Background" Value="#2EA043" /></Style>
+        <Style Selector="Border.bindStatus.bad"><Setter Property="Background" Value="#D83B3B" /></Style>
+        <Style Selector="ListBox.logicList ListBoxItem"><Setter Property="Padding" Value="8,4" /><Setter Property="MinHeight" Value="40" /></Style>
         <Style Selector="ToggleSwitch"><Setter Property="MinWidth" Value="0" /><Setter Property="Margin" Value="0" /></Style>
     </UserControl.Styles>
 
@@ -46,7 +49,7 @@
 
         <Grid x:Name="Body" ColumnDefinitions="400,5,*" Margin="12,0,12,12">
             <!-- Left: the equipment model and the selected node's tags -->
-            <Grid RowDefinitions="Auto,Auto,*,5,Auto,Auto,*">
+            <Grid RowDefinitions="Auto,Auto,*,5,Auto,Auto,*,Auto,Auto,Auto">
                 <TextBlock Text="EQUIPMENT MODEL" Classes="sectionHeader" Margin="4,0,0,6" />
                 <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,6">
                     <Button Command="{Binding AddNodeCommand}" Classes="small" ToolTip.Tip="Add a top-level node">
@@ -103,6 +106,37 @@
                     </DataGrid>
                     <TextBlock Classes="caption" Margin="12,40,12,12" TextWrapping="Wrap" IsHitTestVisible="False" Text="{Binding TagsHint}" />
                 </Panel>
+
+                <!-- The logic attached to the selected node: instances of logic programs, with their parameters filled in for it. -->
+                <TextBlock Grid.Row="7" Text="{Binding LogicHeader}" Classes="sectionHeader" Margin="4,12,0,6" TextTrimming="CharacterEllipsis" />
+                <StackPanel Grid.Row="8" Orientation="Horizontal" Margin="0,0,0,6">
+                    <Button x:Name="AttachLogicButton" IsEnabled="{Binding SelectedNode, Converter={x:Static ObjectConverters.IsNotNull}}" Classes="small" Click="OnAttachLogicClick"
+                            ToolTip.Tip="Attach a logic program to the selected node and fill in its parameters">
+                        <StackPanel Orientation="Horizontal"><PathIcon Data="{StaticResource IconAdd}" Margin="0,0,6,0" /><TextBlock Text="Attach logic…" /><PathIcon Data="{StaticResource IconDown}" Width="10" Height="10" Margin="6,0,0,0" /></StackPanel>
+                    </Button>
+                    <Button Command="{Binding EditLogicValuesCommand}" Classes="small" Content="Values…" ToolTip.Tip="Edit the selected logic's parameter values" />
+                    <Button Command="{Binding OpenLogicCommand}" Classes="small" Content="Open in designer" ToolTip.Tip="Edit the selected logic's program in the logic designer" />
+                    <Button Command="{Binding DetachLogicCommand}" Classes="small" ToolTip.Tip="Remove the selected logic from the node"><PathIcon Data="{StaticResource IconDelete}" /></Button>
+                </StackPanel>
+                <Panel Grid.Row="9" Height="132">
+                    <ListBox Classes="logicList" ItemsSource="{Binding SelectedNodeLogic}" SelectedItem="{Binding SelectedLogic}"
+                             Background="{DynamicResource ApplicationPanelBackgroundBrush}" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate DataType="vm:InstanceViewModel">
+                                <Grid ColumnDefinitions="22,*" Background="Transparent" DoubleTapped="OnLogicDoubleTapped" ToolTip.Tip="{Binding StatusText}">
+                                    <Border Classes="bindStatus" Classes.bad="{Binding HasProblems}" VerticalAlignment="Center" HorizontalAlignment="Left" />
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <TextBlock FontWeight="SemiBold" TextTrimming="CharacterEllipsis">
+                                            <Run Text="{Binding Name}" /><Run Text="  ·  " Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontWeight="Normal" /><Run Text="{Binding Program.Name}" FontWeight="Normal" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding Summary}" Classes="caption" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock Classes="caption" Margin="12" TextWrapping="Wrap" IsHitTestVisible="False" Text="{Binding LogicHint}" />
+                </Panel>
             </Grid>
 
             <GridSplitter Grid.Column="1" Width="5" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />
@@ -119,6 +153,11 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate DataType="vm:DashboardPanelViewModel">
                                     <Border Classes="panel">
+                                        <Border.ContextMenu>
+                                            <ContextMenu>
+                                                <MenuItem Header="Remove panel" Command="{Binding RemoveCommand}" CommandParameter="{Binding}" />
+                                            </ContextMenu>
+                                        </Border.ContextMenu>
                                         <StackPanel>
                                             <Grid ColumnDefinitions="*,Auto">
                                                 <StackPanel VerticalAlignment="Center">

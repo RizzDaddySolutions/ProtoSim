@@ -2,11 +2,13 @@
 // equipment model and the selected node's assigned tags on the left, and the dashboard on the right. Dragging a node
 // onto the dashboard adds a simulation panel with a control for each input under it (a switch for Bool tags, a field
 // for numbers and text). Outputs are left out, since they can't be written. The panel rules match ProtoSim.Core's
-// EquipmentTree.PanelSections.
+// EquipmentTree.PanelSections. Logic programs (templates) can be attached to a node as instances, with their
+// parameters filled in for it.
 
-import { h, clear, icon, btn, combo, textbox, showError, confirmBox, promptBox, dialog, newId, drag } from './ui.js';
+import { h, clear, icon, btn, combo, textbox, showError, confirmBox, promptBox, dialog, newId, drag, openMenu, dropButton } from './ui.js';
 import { app, on, off, changed, projectTags, displayRef, resolveRef } from './state.js';
 import { dataGrid } from './grid.js';
+import { instanceValues, check as checkInstance, summary as instanceSummary } from './logic.js';
 
 const DIRECTIONS = ['Input', 'Output'];
 const store = {
@@ -94,8 +96,14 @@ async function pickTags(title, refs) {
   });
 }
 
-export function dashboardPage() {
-  const view = { nodeId: null, dashboardId: store.get('selected', null), tag: null };
+const programOf = inst => app.doc.logic.find(p => p.id === inst.programId) || null;
+const findInstance = id => app.doc.logicInstances.find(i => i.id === id && programOf(i)) || null;
+/** The node's attached logic that still exists (an instance can be deleted in the logic designer). */
+const logicOf = n => (n?.logic || []).map(findInstance).filter(Boolean);
+
+/** onOpenProgram(program, instance) shows a program in the logic designer. */
+export function dashboardPage({ onOpenProgram } = {}) {
+  const view = { nodeId: null, dashboardId: store.get('selected', null), tag: null, logic: null };
   const collapsed = new Set();
   const dashboard = () => app.doc.dashboards.find(d => d.id === view.dashboardId) || null;
   const node = () => (view.nodeId ? findNode(view.nodeId) : null);
@@ -134,13 +142,27 @@ export function dashboardPage() {
     onSelect: rows => { view.tag = rows[0] || null; buttons(); },
     empty: () => (!node() ? 'Select a node to see its tags.' : 'No tags assigned. Inputs become editable controls on dashboards; outputs are left out.'),
   });
+  // The logic attached to the selected node: instances of logic programs, with their parameters filled in for it.
+  const logicHeader = h('div', { class: 'sectionHeader eq-head', style: { marginTop: '12px' } });
+  const attachBtn = dropButton(btn('Attach logic…', { icon: 'add', cls: 'small', chevron: true, title: 'Attach a logic program to the selected node and fill in its parameters' }), () => [
+    ...app.doc.logic.map(p => ({ label: p.name, action: () => attachLogic(p) })),
+    ...(app.doc.logic.length ? ['-'] : []),
+    { label: 'New program…', action: () => attachLogic(null) },
+  ]);
+  const valuesBtn = btn('Values…', { cls: 'small', title: 'Edit the selected logic\'s parameter values', onclick: () => editLogic(view.logic).catch(showError) });
+  const openBtn = btn('Open in designer', { cls: 'small', title: 'Edit the selected logic\'s program in the logic designer', onclick: () => openLogic(view.logic) });
+  const detachBtn = btn('', { icon: 'delete', cls: 'small', title: 'Remove the selected logic from the node', onclick: () => detachLogic().catch(showError) });
+  const logicList = h('div', { class: 'eq-logic-list' });
+  const logicHint = h('div', { class: 'caption eq-hint' });
+  const logicBox = h('div', { class: 'eq-box eq-logic' }, logicList, logicHint);
   const treeBox = h('div', { class: 'eq-box' }, tree, treeHint);
   const tagsBox = h('div', { class: 'eq-box' }, grid.element);
   const vsplit = h('div', { class: 'dash-hsplit', title: '' });
   const side = h('div', { class: 'dash-side' },
     h('div', { class: 'sectionHeader eq-head' }, 'EQUIPMENT MODEL'),
     h('div', { class: 'eq-tools' }, nodeButtons.add, nodeButtons.child, nodeButtons.rename, nodeButtons.remove, nodeButtons.panel),
-    treeBox, vsplit, tagsHeader, h('div', { class: 'eq-tools' }, assignBtn, unassignBtn), tagsBox);
+    treeBox, vsplit, tagsHeader, h('div', { class: 'eq-tools' }, assignBtn, unassignBtn), tagsBox,
+    logicHeader, h('div', { class: 'eq-tools' }, attachBtn, valuesBtn, openBtn, detachBtn), logicBox);
   vsplit.addEventListener('pointerdown', e => {
     e.preventDefault();
     const sy = e.clientY, start = treeBox.getBoundingClientRect().height, total = treeBox.getBoundingClientRect().height + tagsBox.getBoundingClientRect().height;
@@ -169,6 +191,7 @@ export function dashboardPage() {
     changed();
     renderTree();
     renderTagsHeader();
+    renderLogic();
     renderPanels();
   }
 
@@ -177,6 +200,8 @@ export function dashboardPage() {
     nodeButtons.child.disabled = nodeButtons.rename.disabled = nodeButtons.remove.disabled = nodeButtons.panel.disabled = !n;
     assignBtn.disabled = !n;
     unassignBtn.disabled = !n || !view.tag;
+    attachBtn.disabled = !n;
+    valuesBtn.disabled = openBtn.disabled = detachBtn.disabled = !view.logic;
     renameBtn.disabled = deleteBtn.disabled = !d;
   }
 
@@ -213,11 +238,49 @@ export function dashboardPage() {
     tagsHeader.textContent = n ? `ASSIGNED TAGS · ${n.name.toUpperCase()}` : 'ASSIGNED TAGS';
   }
 
+  // Rows of the logic list, so status dots and summaries update without rebuilding it.
+  let logicRows = [];
+
+  function renderLogic() {
+    const n = node();
+    logicHeader.textContent = n ? `LOGIC · ${n.name.toUpperCase()}` : 'LOGIC';
+    const list = logicOf(n);
+    if (view.logic && !list.includes(view.logic)) view.logic = null;
+    clear(logicList);
+    logicRows = [];
+    for (const inst of list) {
+      const dot = h('span', { class: 'iv-status ok' });
+      const sum = h('div', { class: 'caption' });
+      const row = h('div', { class: 'eq-logic-row' + (inst === view.logic ? ' selected' : '') }, dot,
+        h('div', { class: 'texts' }, h('div', { class: 'name' }, inst.name, h('span', { class: 'prog' }, `  ·  ${programOf(inst).name}`)), sum));
+      row.addEventListener('click', () => { view.logic = inst; renderLogic(); buttons(); });
+      row.addEventListener('dblclick', () => editLogic(inst).catch(showError));
+      logicList.append(row);
+      logicRows.push({ inst, row, dot, sum });
+    }
+    logicHint.textContent = n && !list.length ? 'No logic attached. Attach a logic program to simulate this equipment, then fill in its parameters.' : '';
+    logicHint.hidden = !logicHint.textContent;
+    liveLogic();
+  }
+
+  function liveLogic() {
+    for (const r of logicRows) {
+      const p = programOf(r.inst);
+      if (!p) continue;
+      const c = checkInstance(p, r.inst);
+      r.dot.classList.toggle('bad', !c.ok);
+      r.row.title = c.ok ? 'All values are valid and every tag is found' : c.describe();
+      const s = instanceSummary(p, r.inst, c);
+      if (r.sum.textContent !== s) r.sum.textContent = s;
+    }
+  }
+
   function selectNode(n) {
     view.nodeId = n?.id || null;
     view.tag = null;
     renderTree();
     renderTagsHeader();
+    renderLogic();
     grid.refresh();
     buttons();
   }
@@ -234,8 +297,9 @@ export function dashboardPage() {
     for (const p of d.panels) {
       const n = findNode(p.nodeId);
       const path = n ? parentPath(n) : '';
+      const remove = () => { d.panels.splice(d.panels.indexOf(p), 1); changed(); renderPanels(); };
       const close = h('button', { type: 'button', class: 'btn icon-only panel-close', title: 'Remove panel' }, icon('close'));
-      close.addEventListener('click', () => { d.panels.splice(d.panels.indexOf(p), 1); changed(); renderPanels(); });
+      close.addEventListener('click', remove);
       const el = h('div', { class: 'dash-panel' },
         h('div', { class: 'panel-head' }, h('div', { class: 'texts' }, h('div', { class: 'panel-title' }, n?.name || 'Missing node'), path ? h('div', { class: 'caption' }, path) : null), close));
       const sections = n ? panelSections(n) : [];
@@ -244,6 +308,12 @@ export function dashboardPage() {
         if (s.heading) el.append(h('div', { class: 'panel-section' }, s.heading));
         for (const t of s.inputs) el.append(control(t));
       }
+      // Right-click: the panel's context menu, like the desktop's.
+      el.addEventListener('contextmenu', e => {
+        if (e.target.closest('input')) return;
+        e.preventDefault();
+        openMenu({ x: e.clientX, y: e.clientY }, [{ label: 'Remove panel', action: remove }]);
+      });
       panels.append(el);
     }
     live();
@@ -303,7 +373,7 @@ export function dashboardPage() {
     }
   }
 
-  function live() { for (const c of controls) update(c); grid.update(); }
+  function live() { for (const c of controls) update(c); grid.update(); liveLogic(); }
 
   function rebuild() {
     if (view.nodeId && !node()) view.nodeId = null;
@@ -311,6 +381,7 @@ export function dashboardPage() {
     renderTree();
     renderTagsHeader();
     grid.refresh();
+    renderLogic();
     renderPanels();
     buttons();
   }
@@ -360,7 +431,7 @@ export function dashboardPage() {
     const list = parent ? parent.children : app.doc.equipment;
     const name = await askName('New node', uniqueName('Node', list.map(n => n.name)), list, null, 'node', ' here');
     if (!name) return;
-    const n = { id: newId(12), name, description: '', children: [], tags: [] };
+    const n = { id: newId(12), name, description: '', children: [], tags: [], logic: [] };
     list.push(n);
     if (parent) collapsed.delete(parent.id);
     view.nodeId = n.id;
@@ -382,13 +453,16 @@ export function dashboardPage() {
   async function removeNode() {
     const n = node();
     if (!n) return;
-    if ((n.children.length || n.tags.length) &&
-        !await confirmBox('ProtoSim', `Delete node '${n.name}' and everything under it? Dashboard panels for these nodes are removed too.`, 'Yes')) return;
+    const all = [...walk([n])].map(x => x.node);
+    const logic = new Set(all.flatMap(logicOf));
+    if ((n.children.length || n.tags.length || logic.size) &&
+        !await confirmBox('ProtoSim', `Delete node '${n.name}' and everything under it? Dashboard panels and logic attached to these nodes are removed too.`, 'Yes')) return;
     const list = siblingsOf(n);
     const parent = parentOf(n);
     const index = list.indexOf(n);
     list.splice(index, 1);
-    const gone = new Set([...walk([n])].map(x => x.node.id));
+    if (logic.size) app.doc.logicInstances = app.doc.logicInstances.filter(i => !logic.has(i));
+    const gone = new Set(all.map(x => x.id));
     for (const d of app.doc.dashboards) d.panels = d.panels.filter(p => !gone.has(p.nodeId));
     const next = list.length ? list[Math.min(index, list.length - 1)] : parent;
     view.nodeId = next?.id || null;
@@ -422,6 +496,56 @@ export function dashboardPage() {
     grid.refresh();
     edited();
     buttons();
+  }
+
+  // ---- Logic ----
+
+  /**
+   * Attaches an instance of program p (null: a new program) to the selected node, named after the node. A program
+   * with parameters opens the values window so they can be filled in; a new one opens in the logic designer.
+   */
+  async function attachLogic(p) {
+    const n = node();
+    if (!n) return;
+    const created = !p;
+    if (!p) {
+      const name = await askName('New program', uniqueName('Program', app.doc.logic.map(x => x.name)), app.doc.logic, null, 'program');
+      if (!name) return;
+      p = { id: newId(12), name, enabled: true, description: '', parameters: [], blocks: [], wires: [] };
+      app.doc.logic.push(p);
+    }
+    const used = new Set(app.doc.logicInstances.filter(i => i.programId === p.id).map(i => i.name.toLowerCase()));
+    let name = n.name;
+    for (let k = 2; used.has(name.toLowerCase()); k++) name = `${n.name} ${k}`;
+    const inst = { id: newId(12), name, programId: p.id, enabled: true, arguments: {} };
+    app.doc.logicInstances.push(inst);
+    (n.logic ||= []).push(inst.id);
+    view.logic = inst;
+    changed({ structure: true });
+    if (created) openLogic(inst);
+    else if (p.parameters.length) await editLogic(inst);
+  }
+
+  async function editLogic(inst) {
+    const p = inst && programOf(inst);
+    if (!p) return;
+    await instanceValues(p, inst, liveLogic);
+    renderLogic();
+  }
+
+  function openLogic(inst) {
+    const p = inst && programOf(inst);
+    if (p) onOpenProgram?.(p, inst);
+  }
+
+  async function detachLogic() {
+    const n = node(), inst = view.logic;
+    if (!n || !inst) return;
+    if (!await confirmBox('ProtoSim', `Remove '${inst.name}' (${programOf(inst).name}) from ${n.name}? The instance and its values are deleted; the program stays.`, 'Yes')) return;
+    n.logic = (n.logic || []).filter(id => id !== inst.id);
+    app.doc.logicInstances = app.doc.logicInstances.filter(i => i !== inst);
+    view.logic = null;
+    changed({ structure: true });
   }
 
   function openDashboard(id) {

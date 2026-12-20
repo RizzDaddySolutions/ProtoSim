@@ -59,4 +59,18 @@ public class EquipmentTests
         Assert.Equal(child.Id, Assert.Single(dashboard.Panels).NodeId);
         Assert.Same(child, EquipmentTree.Find([root], child.Id));
     }
+
+    [Fact]
+    public void Attached_logic_is_cloned_and_missing_instances_dropped()
+    {
+        var child = new EquipmentNode { Name = "Motor", Logic = ["a", "gone"] };
+        var root = new EquipmentNode { Name = "Pump", Logic = ["b", "b"], Children = [child] };
+
+        var copy = root.Clone();
+        EquipmentTree.RemoveMissingLogic([root], ["a", "b"]);
+
+        Assert.Equal(["b"], root.Logic);
+        Assert.Equal(["a"], child.Logic);
+        Assert.Equal(["a", "gone"], copy.Children[0].Logic);
+    }
 }

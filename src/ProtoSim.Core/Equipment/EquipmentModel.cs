@@ -22,6 +22,12 @@ public sealed class EquipmentNode
     public List<EquipmentNode> Children { get; set; } = [];
     public List<EquipmentTag> Tags { get; set; } = [];
 
+    /// <summary>
+    /// <see cref="Logic.LogicInstance.Id"/>s of the logic attached to the node: instances of logic programs (templates)
+    /// whose parameters are filled in for this piece of equipment.
+    /// </summary>
+    public List<string> Logic { get; set; } = [];
+
     public static string NewId() => Guid.NewGuid().ToString("N")[..12];
 
     public EquipmentNode Clone() => new()
@@ -31,6 +37,7 @@ public sealed class EquipmentNode
         Description = Description,
         Children = Children.Select(c => c.Clone()).ToList(),
         Tags = Tags.Select(t => t.Clone()).ToList(),
+        Logic = [.. Logic],
     };
 }
 
@@ -120,6 +127,13 @@ public static class EquipmentTree
         foreach (var (node, _) in Walk(roots))
             foreach (var tag in node.Tags)
                 if (map(tag.Reference) is { } changed) tag.Reference = changed;
+    }
+
+    /// <summary>Drops attached logic whose instance no longer exists (it was deleted in the logic designer).</summary>
+    public static void RemoveMissingLogic(IEnumerable<EquipmentNode> roots, IEnumerable<string> instanceIds)
+    {
+        var ids = instanceIds.ToHashSet(StringComparer.Ordinal);
+        foreach (var (node, _) in Walk(roots)) node.Logic = node.Logic.Where(ids.Contains).Distinct(StringComparer.Ordinal).ToList();
     }
 
     /// <summary>Removes panels whose node no longer exists.</summary>
