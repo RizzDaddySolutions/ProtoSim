@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<FEFExchangeFile>
+	<fileHeader company="Schneider Automation" product="Control Expert V15.1" dateTime="date_and_time#2024-5-14-10:12:00" content="Project source file" DTDVersion="41"></fileHeader>
+	<contentHeader name="TankDemo" version="0.0.12" dateTime="date_and_time#2024-5-14-10:11:40"></contentHeader>
+	<program>
+		<identProgram name="Main" type="section" task="MAST"></identProgram>
+		<STSource>(* Tank filling demo for ProtoSim's M580 emulation *)
+IF Start_PB THEN
+    Pump_Run := TRUE;
+END_IF;
+IF Stop_PB OR Alarm_High THEN
+    Pump_Run := FALSE;
+END_IF;
+
+(* Simulated process: the level rises while the pump runs *)
+IF Pump_Run THEN
+    Level := Level + Fill_Rate;
+ELSE
+    Level := MAX(0.0, Level - 0.2);
+END_IF;
+Alarm_High := Level &gt;= Level_SP;
+
+Fill_Timer(IN := Pump_Run, PT := t#10s);
+Run_Edge(CLK := Pump_Run);
+IF Run_Edge.Q THEN
+    Cycle_Count := Cycle_Count + 1;
+END_IF;
+
+FOR i := 1 TO 4 DO
+    Valves[i] := Pump_Run AND (i &lt;= 2);
+END_FOR;
+
+Motor1.Running := Pump_Run;
+Motor1.Speed := SEL(Pump_Run, 0.0, 1450.0);
+Scaler(IN := Level, IN_MIN := 0.0, IN_MAX := 100.0, OUT_MIN := 4.0, OUT_MAX := 20.0, OUT =&gt; Level_mA);
+%MW200 := REAL_TO_INT(Level * 10.0);
+</STSource>
+	</program>
+	<program>
+		<identProgram name="Alarms_FBD" type="section" task="MAST"></identProgram>
+		<FBDSource nbRows="10" nbColumns="20">
+			<networkFBD>
+				<FFBBlock instanceName="" typeName="AND" additionnalPinNumber="0" enEnO="false" width="7" height="5">
+					<objPosition posX="10" posY="2"></objPosition>
+				</FFBBlock>
+			</networkFBD>
+		</FBDSource>
+	</program>
+	<FBSource nameOfFBType="FB_Scale" version="0.01" dateTime="dt#2024-05-14-10:00:00">
+		<inputParameters>
+			<variables name="IN" typeName="REAL"></variables>
+			<variables name="IN_MIN" typeName="REAL"></variables>
+			<variables name="IN_MAX" typeName="REAL"><variableInit value="100.0"></variableInit></variables>
+			<variables name="OUT_MIN" typeName="REAL"></variables>
+			<variables name="OUT_MAX" typeName="REAL"><variableInit value="100.0"></variableInit></variables>
+		</inputParameters>
+		<outputParameters>
+			<variables name="OUT" typeName="REAL"></variables>
+		</outputParameters>
+		<privateLocalVariables>
+			<variables name="Span" typeName="REAL"></variables>
+		</privateLocalVariables>
+		<FBProgram name="Body">
+			<STSource>Span := IN_MAX - IN_MIN;
+IF Span = 0.0 THEN
+    OUT := OUT_MIN;
+ELSE
+    OUT := OUT_MIN + (LIMIT(IN_MIN, IN, IN_MAX) - IN_MIN) * (OUT_MAX - OUT_MIN) / Span;
+END_IF;
+</STSource>
+		</FBProgram>
+	</FBSource>
+	<DDTSource DDTName="T_Motor" version="0.01" dateTime="dt#2024-05-14-10:00:00">
+		<structure>
+			<variables name="Running" typeName="BOOL"><comment>Motor is running</comment></variables>
+			<variables name="Speed" typeName="REAL"><comment>rpm</comment></variables>
+			<variables name="Faults" typeName="INT"></variables>
+		</structure>
+	</DDTSource>
+	<dataBlock>
+		<variables name="Start_PB" typeName="EBOOL" topologicalAddress="%M0"><comment>Start push button</comment></variables>
+		<variables name="Stop_PB" typeName="EBOOL" topologicalAddress="%M1"><comment>Stop push button</comment></variables>
+		<variables name="Pump_Run" typeName="EBOOL" topologicalAddress="%M2"><comment>Pump running</comment></variables>
+		<variables name="Level" typeName="REAL" topologicalAddress="%MW100"><comment>Tank level in %</comment></variables>
+		<variables name="Level_mA" typeName="REAL" topologicalAddress="%MW102"><comment>Level as 4-20 mA</comment></variables>
+		<variables name="Cycle_Count" typeName="DINT" topologicalAddress="%MW110"><comment>Pump starts</comment></variables>
+		<variables name="Level_SP" typeName="REAL"><comment>High level alarm setpoint</comment><variableInit value="80.0"></variableInit></variables>
+		<variables name="Fill_Rate" typeName="REAL"><variableInit value="0.5"></variableInit></variables>
+		<variables name="Alarm_High" typeName="BOOL"></variables>
+		<variables name="Fill_Timer" typeName="TON"></variables>
+		<variables name="Run_Edge" typeName="R_TRIG"></variables>
+		<variables name="Valves" typeName="ARRAY[1..4] OF BOOL"></variables>
+		<variables name="Motor1" typeName="T_Motor"></variables>
+		<variables name="Scaler" typeName="FB_Scale"></variables>
+		<variables name="i" typeName="INT"></variables>
+	</dataBlock>
+</FEFExchangeFile>

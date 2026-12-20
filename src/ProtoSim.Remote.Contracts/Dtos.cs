@@ -250,6 +250,45 @@ public sealed class DeviceStateDto
     /// <summary>Only for the device asked about with ?device=.</summary>
     public List<LogEntryDto>? Log { get; set; }
     public List<ConnectionDto>? Connections { get; set; }
+
+    /// <summary>The Program tab of an emulated PLC; only for the device asked about with ?device=.</summary>
+    public PlcStatusDto? Program { get; set; }
+}
+
+/// <summary>Run state and statistics of a PLC program (the Program tab).</summary>
+public sealed class PlcStatusDto
+{
+    /// <summary>NoProgram, Offline, Stopped, Running or Halted.</summary>
+    public string State { get; set; } = "NoProgram";
+    public string ProjectName { get; set; } = string.Empty;
+    public string FileName { get; set; } = string.Empty;
+    public DateTime? ImportedUtc { get; set; }
+    public string? Error { get; set; }
+    public long Cycles { get; set; }
+    public double LastScanMs { get; set; }
+    public double MaxScanMs { get; set; }
+    public int PeriodMs { get; set; }
+    public int VariableCount { get; set; }
+    public long ProgramVersion { get; set; }
+    public List<PlcSectionDto> Sections { get; set; } = [];
+    public List<string> Warnings { get; set; } = [];
+}
+
+public sealed class PlcSectionDto
+{
+    public string Task { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string Language { get; set; } = string.Empty;
+    public bool Runs { get; set; }
+    public string Status { get; set; } = string.Empty;
+}
+
+/// <summary>Result of importing a PLC program on the server.</summary>
+public sealed class PlcImportDto
+{
+    public string Summary { get; set; } = string.Empty;
+    public int TagCount { get; set; }
+    public List<string> Warnings { get; set; } = [];
 }
 
 public sealed class LinkPointStateDto

@@ -130,4 +130,21 @@ internal static class Mapping
         AddressHelp = p.AddressHelp,
         SupportsClient = p.SupportsClient,
     };
+
+    public static PlcStatusDto ToDto(this Core.Protocols.PlcProgramStatus s) => new()
+    {
+        State = s.State.ToString(),
+        ProjectName = s.ProjectName,
+        FileName = s.FileName,
+        ImportedUtc = s.ImportedUtc,
+        Error = s.Error,
+        Cycles = s.Cycles,
+        LastScanMs = s.LastScanMs,
+        MaxScanMs = s.MaxScanMs,
+        PeriodMs = s.PeriodMs,
+        VariableCount = s.VariableCount,
+        ProgramVersion = s.ProgramVersion,
+        Sections = s.Sections.Select(x => new PlcSectionDto { Task = x.Task, Name = x.Name, Language = x.Language, Runs = x.Runs, Status = x.Status }).ToList(),
+        Warnings = [.. s.Warnings],
+    };
 }

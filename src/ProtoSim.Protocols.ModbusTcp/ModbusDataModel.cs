@@ -10,15 +10,27 @@ public sealed class ModbusDataModel : IDeviceDataModel
 
     private readonly ModbusDeviceSettings _settings;
 
-    public ModbusDataModel(ModbusDeviceSettings settings)
+    public ModbusDataModel(ModbusDeviceSettings settings) : this(settings, aliasInputs: false) { }
+
+    /// <param name="aliasInputs">
+    /// True for a Modicon PLC, which has no separate input tables: function code 2 reads the coils (%M) and
+    /// function code 4 reads the holding registers (%MW).
+    /// </param>
+    public ModbusDataModel(ModbusDeviceSettings settings, bool aliasInputs)
     {
         _settings = settings;
         Coils = new ModbusDataArea(this, ModbusAreaKind.Coils, () => settings.CoilCount);
-        DiscreteInputs = new ModbusDataArea(this, ModbusAreaKind.DiscreteInputs, () => settings.DiscreteInputCount);
-        InputRegisters = new ModbusDataArea(this, ModbusAreaKind.InputRegisters, () => settings.InputRegisterCount);
         HoldingRegisters = new ModbusDataArea(this, ModbusAreaKind.HoldingRegisters, () => settings.HoldingRegisterCount);
-        Areas = [HoldingRegisters, InputRegisters, Coils, DiscreteInputs];
+        DiscreteInputs = aliasInputs ? Coils : new ModbusDataArea(this, ModbusAreaKind.DiscreteInputs, () => settings.DiscreteInputCount);
+        InputRegisters = aliasInputs ? HoldingRegisters : new ModbusDataArea(this, ModbusAreaKind.InputRegisters, () => settings.InputRegisterCount);
+        Areas = aliasInputs ? [HoldingRegisters, Coils] : [HoldingRegisters, InputRegisters, Coils, DiscreteInputs];
     }
+
+    /// <summary>
+    /// Handles function codes the standard handler doesn't know (e.g. Schneider's UMAS, code 90). Returns the response
+    /// PDU, or null to answer Illegal Function. Called without <see cref="Sync"/> held.
+    /// </summary>
+    public Func<byte[], byte[]?>? CustomFunction { get; set; }
 
     public ModbusDataArea Coils { get; }
     public ModbusDataArea DiscreteInputs { get; }

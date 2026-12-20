@@ -1,5 +1,5 @@
 // A local endpoint's page, like the desktop's Views/DeviceView.axaml: header (name, state, Start/Stop) and the tabs
-// Server, Data, Tags & simulation, Scenario, API clients, Database, Traffic, Connections and Fault injection.
+// Server, Program, Data, Tags & simulation, Scenario, API clients, Database, Traffic, Connections and Fault injection.
 
 import { api, enc } from './api.js';
 import {
@@ -107,12 +107,15 @@ export function devicePage(device) {
   let caps = null;
 
   function buildTabs() {
-    const names = ['Server', ...(caps?.areas?.length ? ['Data'] : []), 'Tags & simulation', 'Scenario',
+    const names = ['Server', ...(caps?.program ? ['Program'] : []), ...(caps?.areas?.length ? ['Data'] : []), 'Tags & simulation', 'Scenario',
       ...(caps?.credentials ? ['API clients'] : []), ...(caps?.database ? ['Database'] : []), 'Traffic', 'Connections', 'Fault injection'];
     const key = device.name.toLowerCase();
     const initial = names.includes(lastTab.get(key)) ? lastTab.get(key) : 'Server';
+    // Until the capabilities arrive, the device's extra tabs (Program, Data...) aren't listed yet: showing Server
+    // meanwhile mustn't overwrite the remembered tab, or the page would leave e.g. Program after every reload.
+    let restoring = !caps;
     const strip = tabStrip(names, null, n => {
-      lastTab.set(device.name.toLowerCase(), n);
+      if (!restoring) lastTab.set(device.name.toLowerCase(), n);
       tab?.dispose?.();
       clear(body);
       body.className = 'tab-body';
@@ -122,11 +125,13 @@ export function devicePage(device) {
     element.insertBefore(strip.bar, body.parentNode === element ? body : null);
     if (body.parentNode !== element) element.append(body);
     strip.activate(initial);
+    restoring = false;
   }
 
   function renderTab(n) {
     switch (n) {
       case 'Server': return serverTab(device, body, state);
+      case 'Program': return programTab(device, body, caps);
       case 'Data': return dataTab(device, body, caps.areas);
       case 'Tags & simulation': return tagsTab(device, body);
       case 'Scenario': return scenarioTab(device, body);
@@ -166,7 +171,7 @@ export function devicePage(device) {
   infoChanged();
   flush().then(() => api.get(`/devices/${enc(device.name)}/capabilities`)).then(c => {
     caps = c;
-    if (c.areas?.length || c.credentials || c.database) buildTabs();
+    if (c.areas?.length || c.credentials || c.database || c.program) buildTabs();
   }).catch(() => {});
 
   return { element, live, info: infoChanged, dispose: () => tab?.dispose?.() };
@@ -999,6 +1004,145 @@ function databaseTab(device, body, caps) {
     h('div', { style: { display: 'flex', flex: '1', minHeight: '0' } }, grid.element, text));
   load();
   return null;
+}
+
+// ---- Program (imported PLC program, e.g. Modicon M580) ----
+// The desktop's twin is PlcProgramViewModel and the Program tab in DeviceView.axaml: keep wording, order and behaviour the same.
+
+const NO_PROGRAM_TEXT = 'No program yet. Import a Control Expert export (.XEF or .ZEF): in Control Expert, choose File > Export project.';
+const NO_SECTION_TEXT = 'Select a section to see its source.';
+const PLC_STATE_TEXT = { NoProgram: 'No program', Offline: 'Device stopped', Stopped: 'STOP', Running: 'RUN', Halted: 'HALT' };
+const pad2 = n => String(n).padStart(2, '0');
+const localStamp = iso => { const d = new Date(iso); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+
+function programTab(device, body, caps) {
+  body.classList.add('pad');
+  const base = () => `/devices/${enc(device.name)}/program`;
+  const stat = label => { const v = h('div', { class: 'statValue' }, '0'); return { el: h('div', { class: 'card stat' }, h('div', { class: 'caption' }, label), v), v }; };
+  const s = {
+    state: stat('State'), cycles: stat('Cycles'), last: stat('Last scan (ms)'), max: stat('Max scan (ms)'), period: stat('MAST period (ms)'), variables: stat('Variables'),
+  };
+  const info = h('div', { class: 'help-text' }, NO_PROGRAM_TEXT);
+  const error = h('div', { class: 'card', style: { padding: '8px 12px', marginBottom: '8px', color: 'var(--error)', whiteSpace: 'pre-wrap', flex: 'none' }, hidden: true });
+  const warnHead = h('div', { class: 'sectionHeader', style: { marginBottom: '4px' } });
+  const warnText = h('div', { style: { whiteSpace: 'pre-wrap', maxHeight: '96px', overflowY: 'auto', userSelect: 'text' } });
+  const warnings = h('div', { class: 'card', style: { padding: '8px 12px', marginBottom: '8px', flex: 'none' }, hidden: true }, warnHead, warnText);
+  const source = h('textarea', { class: 'tb', spellcheck: 'false', readonly: true, wrap: 'off', style: { flex: '1', minHeight: '120px' } });
+  source.value = NO_SECTION_TEXT;
+
+  let status = null;
+  let sections = [];
+  let sectionsVersion = -1;
+  let selected = null;
+  let sourceRequest = 0;
+  const grid = dataGrid([
+    { header: 'Task', width: 70, update: (r, cell) => { cell.textContent = r.task; } },
+    { header: 'Section', width: 110, cls: 'mono', update: (r, cell) => { cell.textContent = r.name; } },
+    { header: 'Language', width: 80, update: (r, cell) => { cell.textContent = r.language; } },
+    { header: 'Status', width: 250, star: 1, update: (r, cell) => { cell.textContent = r.status; } },
+  ], { rows: () => sections, selection: 'single', onSelect: list => showSource(list[0] || null) });
+  grid.element.style.flex = 'none';
+  grid.element.style.minWidth = '320px';
+  grid.element.style.marginRight = '10px';
+
+  async function showSource(row) {
+    selected = row;
+    const ticket = ++sourceRequest;
+    if (!row) { source.value = NO_SECTION_TEXT; return; }
+    try {
+      const text = await api.request('GET', `${base()}/sections/${enc(row.name)}`, undefined, { text: true });
+      if (ticket === sourceRequest) source.value = text;
+    } catch (e) { if (ticket === sourceRequest) source.value = ''; showError(e); }
+  }
+
+  const importBtn = btn('Import program…', { icon: 'import', toolbar: true, title: "Load a Control Expert export (.XEF or .ZEF). Replaces the program and this device's tags." });
+  const runBtn = btn('Run', { icon: 'play', toolbar: true, title: 'Put the program in RUN' });
+  runBtn.style.marginLeft = '12px';
+  const stopBtn = btn('Stop', { icon: 'stop', toolbar: true, title: 'Put the program in STOP; clients can still read and write memory' });
+  const coldBtn = btn('Cold start…', { toolbar: true, title: 'Reset every variable to its initial value, as after a power cycle' });
+
+  // Like MessageDialog.Show: keeps the line breaks of the message.
+  const notice = message => dialog('Import program', h('p', { style: { whiteSpace: 'pre-wrap' } }, message), [{ label: 'OK', value: true, primary: true }], { cancelValue: true });
+
+  async function command(action) {
+    try { await api.post(`${base()}/${action}`); await refresh(); } catch (e) { showError(e); }
+  }
+  runBtn.addEventListener('click', () => command('run'));
+  stopBtn.addEventListener('click', () => command('stop'));
+  coldBtn.addEventListener('click', async () => {
+    if (!await confirmBox('Cold start', 'Reset every variable to its initial value, as after a power cycle? A program in RUN restarts; one in STOP stays in STOP.', 'Yes', 'No')) return; // MessageDialog.Confirm: Yes / No
+    command('coldstart');
+  });
+  importBtn.addEventListener('click', async () => {
+    const types = caps.program?.fileTypes?.length ? caps.program.fileTypes : ['.xef', '.zef'];
+    const file = await pickFile(types.join(','));
+    if (!file) return;
+    const tagCount = device.tags?.length || 0;
+    if (tagCount > 0 && !await confirmBox('Import program', `Replace the program and all ${tagCount} tags of this device with the contents of ${file.name}?`, 'Yes', 'No')) return;
+    importBtn.disabled = true;
+    try {
+      await flush();
+      const result = await api.post(`${base()}?file=${enc(file.name)}`, file, { contentType: 'application/octet-stream' });
+      await reload(); // the server replaced the tags and the device settings (which carry the program)
+      sectionsVersion = -1;
+      await refresh();
+      const n = result.warnings?.length || 0;
+      await notice(n === 0 ? result.summary : `${result.summary}\n\n${n} warnings: see the list on the Program tab.`);
+    } catch (e) {
+      await notice(e.message);
+    } finally { importBtn.disabled = false; }
+  });
+
+  function apply(st) {
+    status = st;
+    const state = st?.state || 'NoProgram';
+    s.state.v.textContent = PLC_STATE_TEXT[state] || PLC_STATE_TEXT.NoProgram;
+    s.cycles.v.textContent = n0(st?.cycles || 0);
+    s.last.v.textContent = (st?.lastScanMs || 0).toFixed(2);
+    s.max.v.textContent = (st?.maxScanMs || 0).toFixed(2);
+    s.period.v.textContent = String(st?.periodMs || 0);
+    s.variables.v.textContent = n0(st?.variableCount || 0);
+    info.textContent = state === 'NoProgram' && !st?.projectName
+      ? NO_PROGRAM_TEXT
+      : `${st.projectName} from ${st.fileName}` + (st.importedUtc ? `, imported ${localStamp(st.importedUtc)}.` : '.');
+    error.textContent = st?.error || '';
+    error.hidden = !st?.error;
+    const w = st?.warnings || [];
+    warnings.hidden = w.length === 0;
+    warnHead.textContent = `WARNINGS (${w.length})`;
+    if (warnText.textContent !== w.join('\n')) warnText.textContent = w.join('\n');
+    runBtn.disabled = !(state === 'Stopped' || state === 'Halted');
+    stopBtn.disabled = state !== 'Running';
+    coldBtn.disabled = !(state === 'Running' || state === 'Stopped' || state === 'Halted');
+
+    const next = st?.sections || [];
+    if ((st?.programVersion ?? -1) === sectionsVersion && next.length === sections.length) {
+      next.forEach((x, i) => Object.assign(sections[i], x)); // statuses change; keep the selection
+      grid.update();
+      return;
+    }
+    sectionsVersion = st?.programVersion ?? -1;
+    const keep = selected?.name;
+    sections = next.map(x => ({ ...x }));
+    grid.refresh();
+    const pick = sections.find(x => x.name === keep) || sections[0] || null;
+    if (pick) grid.select([pick]); else showSource(null);
+  }
+
+  async function refresh() {
+    try { apply(await api.get(base())); } catch (e) { showError(e); }
+  }
+
+  body.append(
+    h('div', { class: 'toolbar-row' }, importBtn, runBtn, stopBtn, coldBtn),
+    info,
+    error,
+    h('div', { class: 'wrap', style: { marginBottom: '2px', flex: 'none' } }, Object.values(s).map(x => x.el)),
+    warnings,
+    h('div', { style: { display: 'flex', flex: '1', minHeight: '0' } }, grid.element, source));
+  apply(liveDevice(device.name)?.program || null);
+  refresh();
+  return { live: () => { const p = liveDevice(device.name)?.program; if (p) apply(p); } };
 }
 
 // ---- Traffic ----

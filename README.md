@@ -81,6 +81,18 @@ ProtoSim is a cross-platform industrial protocol simulator for Windows, macOS an
 
 **Modbus RTU (serial)** runs a slave on a COM port (default 19200 8E1, unit 1, frames end after 3.5 character times), and **Modbus RTU over TCP** carries the same RTU frames (unit + PDU + CRC-16, no MBAP header) over TCP, like a serial device server. Both share the Modbus TCP request handler, memory tables and tag addresses. Bad-CRC frames are ignored, other unit IDs get no reply by default, and unit 0 is a silent broadcast. Use a virtual COM port pair such as com0com to test the serial slave without hardware.
 
+## Modicon M580 (emulated PLC)
+
+The **Modicon M580 (emulated PLC)** endpoint runs a Control Expert program instead of a register table, so clients see a PLC whose memory changes the way the real program would change it.
+
+- **Program tab**: **Import program…** loads a Control Expert export. In Control Expert choose *File > Export project* and save it as `.XEF` (XML) or `.ZEF` (zipped XEF). `.STU` and `.STA` archives are closed binary formats and can't be read. Importing replaces the device's tags with one tag per variable (located variables keep their address, e.g. `%MW100`; the others are named by their path, e.g. `Motor1.Speed`). The tab shows the run state, cycle count, scan times, each section with its language and status, the source of the selected section, and any import warnings. **Run**, **Stop** and **Cold start…** work like the PLC's own commands. The program is saved in the project.
+- **Runtime**: MAST and FAST tasks at their own periods with a watchdog (a section that runs too long halts the PLC, like a real one). Structured Text sections and SR subroutines run; DDTs, arrays, DFBs with ST bodies, the standard functions, and TON/TOF/TP, CTU/CTD/CTUD, R_TRIG/F_TRIG, SR/RS are supported, with integer wraparound and the common system bits and words (`%S0`, `%S4`–`%S7` clocks, `%S13`, `%S18`, `%S20`, `%SW0`, `%SW30`–`%SW32`, `%SW49`–`%SW53`). Ladder, FBD, SFC and IL sections are imported and shown but not run yet; the Status column says so.
+- **Modbus TCP**: `%MW` is the holding-register table and `%M` the coil table, read and written with the usual function codes (FC 2 and 4 read the same `%M` and `%MW`). 32-bit values are stored low word first (CDAB) and structures follow M580 alignment, so addresses match the real controller.
+- **UMAS** (Modbus function code 90) answers on the same port: identification, project information, the data dictionary (symbol table and types), reading and writing variables by reference, monitoring, and Start/Stop. This is what OFS (OPC Factory Server) and other Schneider tools use to browse symbols. The implementation follows the public protocol descriptions (Apache PLC4X) and **hasn't been tested against a real OFS yet**. Turn it off in the server settings to look like a plain Modbus device.
+- **OPC DA clients**: ProtoSim has no OPC DA server of its own. Point OFS (or Kepware, Matrikon and similar Modbus/OPC DA bridges) at the device's IP address and port; OFS can use the symbols over UMAS, the others the `%MW`/`%M` addresses over Modbus.
+- Tag addresses: variable names and paths (`Level`, `Motor1.Speed`, `Valves[2]`), located addresses (`%MW100`, `%MD10`, `%MF20`, `%M5`, `%MW10.3`, `%SW50`, `%S6`), and the Modbus forms `HR:100` / `400101`.
+- A sample program is in [docs/samples/m580-tank-demo.xef](docs/samples/m580-tank-demo.xef). More detail in [docs/m580.md](docs/m580.md).
+
 ## OPC UA
 
 Built on the official OPC Foundation .NET Standard stack (2.0.3).
@@ -241,6 +253,7 @@ src/
   ProtoSim.Core                 Protocol-agnostic: plugin contracts, data model, register codec,
                                 simulation engine, traffic log, statistics, fault settings, project format
   ProtoSim.Protocols.ModbusTcp  Modbus TCP, RTU (serial) and RTU-over-TCP plugins: data model, request handler, servers
+  ProtoSim.Protocols.Modicon    Emulated Modicon M580: Control Expert XEF/ZEF import, IEC 61131-3 ST runtime, UMAS on Modbus TCP
   ProtoSim.Protocols.OpcUa      OPC UA plugin: variable model, node manager, server
   ProtoSim.Protocols.Rest       REST API plugin: loopback HTTP/1.1 server, OAuth 2.0 client credentials,
                                 tag endpoints, JSON document database
@@ -257,6 +270,7 @@ src/
   ProtoSim.Remote.Contracts     Configuration API messages and client (with certificate pinning), shared by the server and the desktop app
 tests/
   ModbusTcp.Tests               Codec, addressing, request handler, RTU framing/CRC, loopback tests, the Modbus TCP client and Writeable tags
+  Modicon.Tests                 ST runtime, XEF import, the M580 over Modbus TCP, and UMAS requests
   OpcUa.Tests                   Variable model and loopback tests with the OPC UA client (browse, read, write, subscribe, security, login, Writeable)
   Rest.Tests                    Token, auth, tag, CRUD/query, persistence/export and loopback HTTP tests
   Bacnet.Tests                  Address rules and loopback tests with a BACnet client (discovery, reads, commands, COV, DCC, faults)

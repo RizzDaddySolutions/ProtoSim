@@ -6,6 +6,7 @@
     <Project Path="src/ProtoSim.Protocols.Iec61499/ProtoSim.Protocols.Iec61499.csproj" />
     <Project Path="src/ProtoSim.Protocols.Dnp3/ProtoSim.Protocols.Dnp3.csproj" />
     <Project Path="src/ProtoSim.Protocols.ModbusTcp/ProtoSim.Protocols.ModbusTcp.csproj" />
+    <Project Path="src/ProtoSim.Protocols.Modicon/ProtoSim.Protocols.Modicon.csproj" />
     <Project Path="src/ProtoSim.Protocols.Mqtt/ProtoSim.Protocols.Mqtt.csproj" />
     <Project Path="src/ProtoSim.Protocols.MTConnect/ProtoSim.Protocols.MTConnect.csproj" />
     <Project Path="src/ProtoSim.Protocols.OpcUa/ProtoSim.Protocols.OpcUa.csproj" />
@@ -44,6 +45,9 @@
   </Folder>
   <Folder Name="/tests/SparkplugB.Tests/">
     <Project Path="tests/SparkplugB.Tests/ProtoSim.SparkplugB.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tests/Modicon.Tests/">
+    <Project Path="tests/Modicon.Tests/ProtoSim.Modicon.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/ModbusTcp.Tests/">
     <Project Path="tests/ModbusTcp.Tests/ProtoSim.ModbusTcp.Tests.csproj" />

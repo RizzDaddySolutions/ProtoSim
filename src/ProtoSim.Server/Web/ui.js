@@ -233,8 +233,8 @@ export function dialog(title, body, buttons, { cancelValue = null, onOpen, cls =
 
 export const alertBox = (title, message) => dialog(title, h('p', null, message), [{ label: 'OK', value: true, primary: true }], { cancelValue: true });
 
-export const confirmBox = (title, message, ok = 'OK') =>
-  dialog(title, h('p', null, message), [{ label: ok, value: true, primary: true }, { label: 'Cancel', value: false }], { cancelValue: false });
+export const confirmBox = (title, message, ok = 'OK', cancel = 'Cancel') =>
+  dialog(title, h('p', null, message), [{ label: ok, value: true, primary: true }, { label: cancel, value: false }], { cancelValue: false });
 
 /** TextPromptDialog: a message and one text box. */
 export async function promptBox(title, message = '', value = '') {

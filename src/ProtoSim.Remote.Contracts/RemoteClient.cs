@@ -150,6 +150,9 @@ public sealed class RemoteClient : IDisposable
 
     public Task DropConnectionAsync(string device, long id) => SendAsync(HttpMethod.Post, $"api/devices/{E(device)}/connections/{id}/drop");
     public Task ResetStatisticsAsync(string device) => SendAsync(HttpMethod.Post, $"api/devices/{E(device)}/statistics/reset");
+
+    /// <summary>Program tab of an emulated PLC: action is run, stop or coldstart.</summary>
+    public Task PlcCommandAsync(string device, string action) => SendAsync(HttpMethod.Post, $"api/devices/{E(device)}/program/{action}");
     public Task<AreaValuesDto> GetAreaAsync(string device, string area, int start, int count, CancellationToken ct = default) =>
         GetAsync<AreaValuesDto>($"api/devices/{E(device)}/areas/{E(area)}?start={start}&count={count}", ct);
     public Task WriteAreaAsync(string device, string area, int start, ushort[] values) =>
