@@ -91,7 +91,7 @@ export function normalize(doc) {
   doc.dashboards ||= [];
   const nodes = list => { for (const n of list) { n.children ||= []; n.tags ||= []; n.logic ||= []; n.description ??= ''; for (const t of n.tags) { t.direction ||= 'Input'; t.label ??= ''; } nodes(n.children); } };
   nodes(doc.equipment);
-  for (const d of doc.dashboards) { d.panels ||= []; d.includeOutputs ??= false; }
+  for (const d of doc.dashboards) { d.panels ||= []; d.includeOutputs ??= false; for (const p of d.panels) { p.order ||= []; p.hidden ||= []; } }
   return doc;
 }
 
