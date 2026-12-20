@@ -168,6 +168,7 @@ export function logicPage({ onUndock, isUndocked } = {}) {
   const renameBtn = btn('', { icon: 'edit', title: 'Rename this program', onclick: () => renameProgram().catch(showError) });
   const addBtn = btn('Program', { icon: 'add', title: 'Add a program', onclick: () => newProgram().catch(showError) });
   const deleteBtn = btn('', { icon: 'delete', title: 'Delete this program', onclick: () => deleteProgram().catch(showError) });
+  const commentBtn = btn('Comment', { icon: 'add', title: 'Add a comment to the canvas and type its text', onclick: () => addComment().catch(showError) });
   const runBtn = btn('Run', { icon: 'play', title: 'Run every enabled program. Tags written by Tag out blocks stop simulating while logic runs.' });
   runBtn.querySelector('svg').style.color = '#2EA043';
   const stopBtn = btn('Stop', { icon: 'stop' });
@@ -178,7 +179,7 @@ export function logicPage({ onUndock, isUndocked } = {}) {
   const status = h('span', { class: 'logic-status' }, 'Stopped');
   const grip = h('span', { class: 'grip', title: 'Drag to undock the designer into its own window, or drop it on the main window to dock it' }, icon('grip'));
   grip.addEventListener('dblclick', () => onUndock?.());
-  const toolbar = h('div', { class: 'logic-toolbar' }, grip, programBox, renameBtn, addBtn, deleteBtn, runBtn, stopBtn,
+  const toolbar = h('div', { class: 'logic-toolbar' }, grip, programBox, renameBtn, addBtn, deleteBtn, commentBtn, runBtn, stopBtn,
     h('span', { style: { margin: '0 6px' } }, 'Scan'), scan, h('span', { style: { margin: '0 12px 0 6px' } }, 'ms'), liveLabel, liveBox, status);
 
   runBtn.addEventListener('click', async () => { try { await flush(); await api.post('/logic/run'); } catch (e) { showError(e); } });
@@ -247,7 +248,7 @@ export function logicPage({ onUndock, isUndocked } = {}) {
       for (const b of app.blocks.filter(x => x.category === c)) {
         const item = h('div', { class: 'palette-item', title: b.description }, b.displayName);
         item.addEventListener('pointerdown', e => startDrop(e, b.displayName, (pos, ev) => addBlock(b.type, pos.x, pos.y)));
-        item.addEventListener('dblclick', () => addAtCenter(b.type));
+        item.addEventListener('dblclick', () => addAtCenter(b.type).catch(showError));
         body.append(item);
       }
       const head = h('div', { class: 'exp-head' }, h('span', { class: 't' }, c), h('span', { class: 'chev' }, icon(open ? 'up' : 'down')));
@@ -284,10 +285,16 @@ export function logicPage({ onUndock, isUndocked } = {}) {
     }, ev => {
       if (!ghost) return;
       ghost.remove();
+      // Anywhere over the canvas counts, also over the selection editor or a hint, like the desktop's IsOverCanvas.
+      const r = canvas.getBoundingClientRect();
+      if (ev.clientX < r.left || ev.clientX >= r.right || ev.clientY < r.top || ev.clientY >= r.bottom) return;
       const target = document.elementFromPoint(ev.clientX, ev.clientY);
-      if (!target || !canvas.contains(target) || !program()) return;
-      const pos = toWorld(ev.clientX, ev.clientY);
-      drop({ x: pos.x - 20, y: pos.y - 15 }, ev, target);
+      const ctrl = ev.ctrlKey;
+      ensureProgram().then(ok => {
+        if (!ok) return;
+        const pos = toWorld(ev.clientX, ev.clientY);
+        drop({ x: pos.x - 20, y: pos.y - 15 }, { ctrlKey: ctrl }, target);
+      }).catch(showError);
     });
   }
 
@@ -666,10 +673,24 @@ export function logicPage({ onUndock, isUndocked } = {}) {
     renderLive();
     select({ block: b.id });
   }
-  function addAtCenter(type) {
+  /** The selected program; with none, asks for a name and adds one (the desktop's EnsureProgram). False when cancelled. */
+  async function ensureProgram() {
+    if (!program()) await newProgram();
+    return !!program();
+  }
+  /** Adds a block in the middle of the visible canvas (double-click in a panel, or the Comment button). */
+  async function addAtCenter(type) {
+    if (!await ensureProgram()) return false;
     const r = canvas.getBoundingClientRect();
     const c = toWorld(r.left + r.width / 2, r.top + r.height / 2);
-    addBlock(type, c.x - BLOCK_W / 2, c.y - 40);
+    addBlock(type, c.x - (type === 'COMMENT' ? COMMENT_W : BLOCK_W) / 2, c.y - 40);
+    return true;
+  }
+  /** Adds a comment and opens the selection editor with the cursor in its text, ready to type. */
+  async function addComment() {
+    if (!await addAtCenter('COMMENT')) return;
+    showEditor(true);
+    editor.querySelector('textarea.comment-text')?.focus();
   }
 
   // ---- Selection editor ----
@@ -731,7 +752,7 @@ export function logicPage({ onUndock, isUndocked } = {}) {
           input = h('div', { class: 'tagpick' }, tb, pick);
         } else if (isComment(b) && prm.kind === 'Text') {
           // A comment's text takes several lines, like the desktop's IsMultiline box.
-          input = h('textarea', { class: 'tb', style: { minHeight: '90px', maxHeight: '260px', fontFamily: 'inherit', whiteSpace: 'pre-wrap', resize: 'vertical' } });
+          input = h('textarea', { class: 'tb comment-text', style: { minHeight: '90px', maxHeight: '260px', fontFamily: 'inherit', whiteSpace: 'pre-wrap', resize: 'vertical' } });
           input.value = value;
           input.addEventListener('change', () => set(input.value.trim().replace(/\r\n?/g, '\n')));
         } else {

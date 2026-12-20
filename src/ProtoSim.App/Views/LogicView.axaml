@@ -112,6 +112,12 @@
             <Button Command="{Binding RemoveProgramCommand}" Classes="logic" ToolTip.Tip="Delete this program">
                 <PathIcon Data="{StaticResource IconDelete}" />
             </Button>
+            <Button Click="OnAddComment" Classes="logic" ToolTip.Tip="Add a comment to the canvas and type its text">
+                <StackPanel Orientation="Horizontal">
+                    <PathIcon Data="{StaticResource IconAdd}" Margin="0,0,6,0" />
+                    <TextBlock Text="Comment" />
+                </StackPanel>
+            </Button>
             <Button Command="{Binding RunCommand}" Classes="logic"
                     ToolTip.Tip="Run every enabled program. Tags written by Tag out blocks stop simulating while logic runs.">
                 <StackPanel Orientation="Horizontal">
