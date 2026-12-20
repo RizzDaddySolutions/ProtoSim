@@ -18,6 +18,8 @@
         </Style>
         <Style Selector="TextBlock.panelTitle"><Setter Property="FontSize" Value="15" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
         <Style Selector="TextBlock.panelSection"><Setter Property="FontSize" Value="12" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" /><Setter Property="Margin" Value="0,10,0,2" /></Style>
+        <!-- An output (Include outputs): greyed out, since it can't be written. -->
+        <Style Selector="TextBlock.output"><Setter Property="Opacity" Value="0.55" /></Style>
         <Style Selector="TextBlock.problem"><Setter Property="FontSize" Value="12" /><Setter Property="Foreground" Value="#D83B3B" /><Setter Property="TextWrapping" Value="Wrap" /></Style>
         <Style Selector="Border.bindStatus"><Setter Property="Width" Value="12" /><Setter Property="Height" Value="12" /><Setter Property="CornerRadius" Value="6" /><Setter Property="Background" Value="#2EA043" /></Style>
         <Style Selector="Border.bindStatus.bad"><Setter Property="Background" Value="#D83B3B" /></Style>
@@ -28,7 +30,7 @@
     <Panel>
     <DockPanel>
         <!-- Dashboard toolbar, like the logic designer's program toolbar. -->
-        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="12,8,12,8" VerticalAlignment="Center">
+        <StackPanel x:Name="Toolbar" DockPanel.Dock="Top" Orientation="Horizontal" Margin="12,8,12,8" VerticalAlignment="Center">
             <ComboBox ItemsSource="{Binding Dashboards}" SelectedItem="{Binding SelectedDashboard}" DisplayMemberBinding="{Binding Name}"
                       MinWidth="170" Height="32" Margin="0,0,6,0" VerticalAlignment="Center" ToolTip.Tip="Dashboard" PlaceholderText="No dashboards" />
             <Button Command="{Binding RenameDashboardCommand}" Classes="logic" ToolTip.Tip="Rename this dashboard">
@@ -43,13 +45,17 @@
             <Button Command="{Binding RemoveDashboardCommand}" Classes="logic" ToolTip.Tip="Delete this dashboard">
                 <PathIcon Data="{StaticResource IconDelete}" />
             </Button>
+            <CheckBox Content="Include outputs" IsChecked="{Binding SelectedDashboard.IncludeOutputs}" Margin="6,0,6,0" VerticalAlignment="Center"
+                      IsEnabled="{Binding SelectedDashboard, Converter={x:Static ObjectConverters.IsNotNull}}"
+                      ToolTip.Tip="Show output tags on the panels too, greyed out since they can't be written" />
+            <Button Click="OnFullScreenClick" Classes="logic" Content="Full screen" ToolTip.Tip="Show the dashboard on the whole screen (Esc leaves full screen)" />
             <TextBlock Classes="caption" VerticalAlignment="Center" Margin="12,0,0,0"
                        Text="Drag a node from the equipment model onto the dashboard to add its simulation panel." />
         </StackPanel>
 
         <Grid x:Name="Body" ColumnDefinitions="400,5,*" Margin="12,0,12,12">
             <!-- Left: the equipment model and the selected node's tags -->
-            <Grid RowDefinitions="Auto,Auto,*,5,Auto,Auto,*,Auto,Auto,Auto">
+            <Grid x:Name="Side" RowDefinitions="Auto,Auto,*,5,Auto,Auto,*,Auto,Auto,Auto">
                 <TextBlock Text="EQUIPMENT MODEL" Classes="sectionHeader" Margin="4,0,0,6" />
                 <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,6">
                     <Button Command="{Binding AddNodeCommand}" Classes="small" ToolTip.Tip="Add a top-level node">
@@ -96,7 +102,7 @@
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate DataType="vm:EquipmentTagViewModel">
                                         <ComboBox Classes="grid" ItemsSource="{Binding $parent[UserControl].DataContext.Directions}"
-                                                  SelectedItem="{Binding Direction}" ToolTip.Tip="Inputs get a control on dashboards; outputs are left out" />
+                                                  SelectedItem="{Binding Direction}" ToolTip.Tip="Inputs get a control on dashboards; outputs are shown greyed out when a dashboard includes outputs" />
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
@@ -139,10 +145,20 @@
                 </Panel>
             </Grid>
 
-            <GridSplitter Grid.Column="1" Width="5" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />
+            <GridSplitter x:Name="SideSplitter" Grid.Column="1" Width="5" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />
 
-            <!-- Right: the dashboard, one panel per dropped node -->
-            <Border x:Name="Surface" Grid.Column="2" Background="{DynamicResource ApplicationPanelBackgroundBrush}"
+            <!-- Right: the dashboard, one panel per dropped node. Full screen shows only this, with FullScreenBar above it. -->
+            <DockPanel x:Name="DashMain" Grid.Column="2">
+            <Grid x:Name="FullScreenBar" DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8" IsVisible="False">
+                <TextBlock Text="{Binding SelectedDashboard.Name}" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <Button Grid.Column="1" Click="OnFullScreenClick" Classes="logic" Margin="0" ToolTip.Tip="Leave full screen (Esc)">
+                    <StackPanel Orientation="Horizontal">
+                        <PathIcon Data="{StaticResource IconClose}" Width="10" Height="10" Margin="0,0,6,0" />
+                        <TextBlock Text="Exit full screen" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+            <Border x:Name="Surface" Background="{DynamicResource ApplicationPanelBackgroundBrush}"
                     BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4">
                 <Panel>
                     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
@@ -170,7 +186,7 @@
                                                 </Button>
                                             </Grid>
                                             <TextBlock Classes="caption" TextWrapping="Wrap" Margin="0,8,0,0" IsVisible="{Binding IsEmpty}"
-                                                       Text="No inputs. Assign tags to this node, or the nodes under it, as inputs." />
+                                                       Text="{Binding EmptyText}" />
                                             <ItemsControl ItemsSource="{Binding Sections}">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate DataType="vm:PanelSectionViewModel">
@@ -181,7 +197,7 @@
                                                                     <DataTemplate DataType="vm:PanelControlViewModel">
                                                                         <StackPanel Margin="0,6,0,0">
                                                                             <Grid ColumnDefinitions="*,130" MinHeight="32">
-                                                                                <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding ToolTip}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
+                                                                                <TextBlock Text="{Binding Label}" Classes.output="{Binding IsOutput}" ToolTip.Tip="{Binding ToolTip}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
                                                                                 <ToggleSwitch Grid.Column="1" IsVisible="{Binding ShowsSwitch}" IsChecked="{Binding BoolValue}" IsEnabled="{Binding CanEdit}"
                                                                                               OnContent="On" OffContent="Off" ToolTip.Tip="{Binding Problem}" VerticalAlignment="Center" />
                                                                                 <TextBox Grid.Column="1" IsVisible="{Binding ShowsField}" Text="{Binding Text, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding CanEdit}"
@@ -206,10 +222,11 @@
                     </ScrollViewer>
                     <TextBlock Classes="caption" TextWrapping="Wrap" MaxWidth="420" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
                                IsHitTestVisible="False" IsVisible="{Binding ShowDashboardHint}"
-                               Text="Drag a node from the equipment model here to add a simulation panel. Each input gets a control: a switch for booleans and a field for numbers and text. Outputs are left out." />
+                               Text="Drag a node from the equipment model here to add a simulation panel. Each input gets a control: a switch for booleans and a field for numbers and text. Nodes under it with tags of their own get their own panels. Check Include outputs to show outputs too, greyed out." />
                     <Border x:Name="DropBox" BorderThickness="2" CornerRadius="4" IsVisible="False" IsHitTestVisible="False" BorderBrush="{DynamicResource AccentFillColorDefaultBrush}" />
                 </Panel>
             </Border>
+            </DockPanel>
         </Grid>
     </DockPanel>
 

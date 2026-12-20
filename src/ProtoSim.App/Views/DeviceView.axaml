@@ -244,6 +244,10 @@
                                 </MenuFlyout>
                             </Button.Flyout>
                         </Button>
+                        <Button Content="Add to node…" Click="OnAddTagsToNode" Classes="toolbar"
+                                ToolTip.Tip="Assign the selected tags to an equipment node. Shift+click selects a range, Ctrl+click adds or removes single tags." />
+                        <Button Content="Build equipment" Click="OnBuildEquipment" Classes="toolbar"
+                                ToolTip.Tip="Build the equipment model from the tag names: the parts separated by . or / become nodes, and the last part is the attribute" />
                         <Button x:Name="RecordButton" Classes="toolbar" ToolTip.Tip="Record tag values, and replay recordings">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="Record" />

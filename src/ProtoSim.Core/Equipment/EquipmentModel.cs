@@ -6,7 +6,10 @@ public enum EquipmentTagDirection
     /// <summary>A value the user sets while simulating; dashboards show an editable control for it.</summary>
     Input,
 
-    /// <summary>A value the equipment produces. It can't be written, so dashboards leave it out.</summary>
+    /// <summary>
+    /// A value the equipment produces. It can't be written, so dashboards leave it out, or show it greyed out when the
+    /// dashboard includes outputs.
+    /// </summary>
     Output,
 }
 
@@ -62,7 +65,10 @@ public sealed class Dashboard
     public string Name { get; set; } = "Dashboard";
     public List<DashboardPanel> Panels { get; set; } = [];
 
-    public Dashboard Clone() => new() { Id = Id, Name = Name, Panels = Panels.Select(p => p.Clone()).ToList() };
+    /// <summary>Panels show the outputs under their node too, greyed out since they can't be written.</summary>
+    public bool IncludeOutputs { get; set; }
+
+    public Dashboard Clone() => new() { Id = Id, Name = Name, IncludeOutputs = IncludeOutputs, Panels = Panels.Select(p => p.Clone()).ToList() };
 }
 
 /// <summary>A panel on a dashboard. Its controls are generated from the node's inputs each time it is shown.</summary>
@@ -76,8 +82,14 @@ public sealed class DashboardPanel
     public DashboardPanel Clone() => new() { Id = Id, NodeId = NodeId };
 }
 
-/// <summary>A group of inputs on a panel: the node's own (empty heading) or one node below it.</summary>
+/// <summary>A group of tags on a panel: the node's own (empty heading) or one node below it.</summary>
 public sealed record PanelSection(string Heading, IReadOnlyList<EquipmentTag> Inputs);
+
+/// <summary>A tag offered to <see cref="EquipmentTree.BuildFromTagNames"/>: its reference, its name, and its direction.</summary>
+public sealed record EquipmentTagSource(string Reference, string Name, EquipmentTagDirection Direction);
+
+/// <summary>What <see cref="EquipmentTree.BuildFromTagNames"/> did.</summary>
+public sealed record EquipmentBuildResult(int NodesAdded, int TagsAssigned, int WithoutPath, int AlreadyAssigned);
 
 /// <summary>Helpers shared by the desktop app and the server (the web UI follows the same rules in dashboard.js).</summary>
 public static class EquipmentTree
@@ -96,21 +108,78 @@ public static class EquipmentTree
         Walk(roots).Select(x => x.Node).FirstOrDefault(n => n.Id == id);
 
     /// <summary>
-    /// The inputs a dashboard panel for <paramref name="node"/> shows: the node's own inputs first, then one section
-    /// per node below it that has inputs, headed by its path from <paramref name="node"/> ("Pump 1 / Motor").
-    /// Outputs are left out, since they can't be written.
+    /// The tags a dashboard panel for <paramref name="node"/> shows: the node's own first, then one section per node
+    /// below it that has some, headed by its path from <paramref name="node"/> ("Pump 1 / Motor"). Outputs are left out
+    /// unless <paramref name="includeOutputs"/> is set. Nodes in <paramref name="ownPanels"/> (they have their own panel
+    /// on the dashboard) are left out with everything under them.
     /// </summary>
-    public static IReadOnlyList<PanelSection> PanelSections(EquipmentNode node)
+    public static IReadOnlyList<PanelSection> PanelSections(EquipmentNode node, bool includeOutputs = false, IReadOnlySet<string>? ownPanels = null)
     {
         var sections = new List<PanelSection>();
         void Add(EquipmentNode n, string heading)
         {
-            var inputs = n.Tags.Where(t => t.Direction == EquipmentTagDirection.Input && t.Reference.Length > 0).ToList();
-            if (inputs.Count > 0) sections.Add(new PanelSection(heading, inputs));
-            foreach (var child in n.Children) Add(child, heading.Length == 0 ? child.Name : $"{heading} / {child.Name}");
+            var tags = ShownTags(n, includeOutputs).ToList();
+            if (tags.Count > 0) sections.Add(new PanelSection(heading, tags));
+            foreach (var child in n.Children)
+                if (ownPanels == null || !ownPanels.Contains(child.Id))
+                    Add(child, heading.Length == 0 ? child.Name : $"{heading} / {child.Name}");
         }
         Add(node, string.Empty);
         return sections;
+    }
+
+    /// <summary>The node's own tags a panel shows: its inputs, and its outputs when <paramref name="includeOutputs"/> is set.</summary>
+    public static IEnumerable<EquipmentTag> ShownTags(EquipmentNode node, bool includeOutputs) =>
+        node.Tags.Where(t => t.Reference.Length > 0 && (includeOutputs || t.Direction == EquipmentTagDirection.Input));
+
+    /// <summary>
+    /// The nodes that get a panel when <paramref name="node"/> is dropped on a dashboard: every node at or below it
+    /// that has tags of its own to show, depth first, so each child's tags go on its own panel and the node's panel
+    /// keeps only the rest. A node with nothing to show anywhere still gets its (empty) panel.
+    /// </summary>
+    public static IReadOnlyList<EquipmentNode> PanelNodes(EquipmentNode node, bool includeOutputs = false)
+    {
+        var list = Walk([node]).Select(x => x.Node).Where(n => ShownTags(n, includeOutputs).Any()).ToList();
+        return list.Count > 0 ? list : [node];
+    }
+
+    /// <summary>The parts of a tag name separated by '.' or '/': "Line1.Pump1/Speed" is Line1, Pump1 and Speed.</summary>
+    public static string[] NameParts(string name) =>
+        name.Split(['.', '/'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    /// <summary>
+    /// Builds equipment nodes from tag names (Build equipment on a device's Tags tab). The parts of a name separated by
+    /// '.' or '/' become nested nodes, and the tag is assigned to the deepest one; the last part is the attribute, so
+    /// it becomes the tag's label rather than a node. The device's name is not part of a tag's name, so it never
+    /// becomes a node. Nodes that already exist (same name, any case) are reused. Tags with no '.' or '/' in their
+    /// name, and tags already assigned to a node, are skipped.
+    /// </summary>
+    public static EquipmentBuildResult BuildFromTagNames(List<EquipmentNode> roots, IEnumerable<EquipmentTagSource> tags)
+    {
+        var assigned = Walk(roots).SelectMany(x => x.Node.Tags).Select(t => t.Reference).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        int nodes = 0, added = 0, withoutPath = 0, already = 0;
+        foreach (var tag in tags)
+        {
+            var parts = NameParts(tag.Name);
+            if (parts.Length < 2) { withoutPath++; continue; }
+            if (!assigned.Add(tag.Reference)) { already++; continue; }
+            var list = roots;
+            EquipmentNode? node = null;
+            foreach (var part in parts[..^1])
+            {
+                node = list.FirstOrDefault(n => string.Equals(n.Name, part, StringComparison.OrdinalIgnoreCase));
+                if (node == null)
+                {
+                    node = new EquipmentNode { Name = part };
+                    list.Add(node);
+                    nodes++;
+                }
+                list = node.Children;
+            }
+            node!.Tags.Add(new EquipmentTag { Reference = tag.Reference, Direction = tag.Direction, Label = parts[^1] });
+            added++;
+        }
+        return new EquipmentBuildResult(nodes, added, withoutPath, already);
     }
 
     /// <summary>The name shown for an input: its label, else the last part of the tag's display name.</summary>
