@@ -2,7 +2,7 @@
 // live poll. Keep the web UI and the desktop UI the same: a change to one is made the same way in the other.
 
 import { api, enc } from './api.js';
-import { h, clear, icon, btn, toast, showError, alertBox, confirmBox, pickFile, menuBar, dropButton, floatWindow, n0, closeMenus } from './ui.js';
+import { h, clear, icon, btn, toast, showError, alertBox, confirmBox, pickFile, menuBar, dropButton, floatWindow, raiseFloat, n0, closeMenus } from './ui.js';
 import { app, on, emit, flush, reload, findDevice, findClient, setLive } from './state.js';
 import {
   buildNav, select, addDeviceItems, addClientItems, selectedDevice, duplicateSelected, removeSelected, groupMenuItems,
@@ -267,7 +267,7 @@ function welcome() {
 }
 
 function showLogic() {
-  if (logicWindow) { logicWindow.element.parentElement?.append(logicWindow.element); return; }
+  if (logicWindow) { raiseFloat(logicWindow.element); return; }
   select({ kind: 'logic', key: '' });
 }
 
@@ -301,7 +301,8 @@ function setShowRemote(v) {
   localStorage.setItem('protosim.showRemote', v ? '1' : '0');
   const n = app.nav;
   if (!n) return;
-  n.remote.el.hidden = !v || !!floats.remote;
+  // When undocked the panel lives in its own window, so it stays visible there.
+  n.remote.el.hidden = !v && !floats.remote;
   n.splitter.hidden = !v || !!floats.remote || !!floats.local;
 }
 

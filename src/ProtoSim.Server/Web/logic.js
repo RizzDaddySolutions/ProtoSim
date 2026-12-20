@@ -213,7 +213,7 @@ export function logicPage({ onUndock, isUndocked } = {}) {
     tagsPanel.style.flex = tagsOpen && h0 ? `0 0 ${h0}px` : '';
   }
   function toggleTagsWindow() {
-    if (tagsWindow) { tagsWindow.close(); tagsWindow = null; tagsPanel.append(tagsExpander); layoutTags(); return; }
+    if (tagsWindow) { tagsWindow.close(); tagsWindow = null; tagsExpander.append(tagsBody); tagsPanel.append(tagsExpander); layoutTags(); return; }
     tagsWindow = floatWindow('Project tags', tagsBody, { key: 'projectTags', width: 300, height: 480, onDock: () => { tagsWindow = null; tagsExpander.append(tagsBody); tagsPanel.append(tagsExpander); layoutTags(); } });
     tagsBody.hidden = false;
     layoutTags();
