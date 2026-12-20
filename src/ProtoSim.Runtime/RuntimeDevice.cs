@@ -6,11 +6,11 @@ using ProtoSim.Core.Simulation;
 namespace ProtoSim.Runtime;
 
 /// <summary>A simulated device (server) without a user interface: the headless counterpart of the desktop app's device page.</summary>
-public sealed class RuntimeDevice : IAsyncDisposable
+public sealed class RuntimeDevice(IProtocolPlugin plugin, string name, object settings, SimulationEngine engine, FaultSettings? faults = null) : IAsyncDisposable
 {
-    private readonly SimulationEngine _engine;
+    private readonly SimulationEngine _engine = engine;
     private readonly SemaphoreSlim _lifecycle = new(1, 1);
-    private readonly object _tagsGate = new();
+    private readonly Lock _tagsGate = new();
     private readonly Dictionary<SimTag, string?> _tagErrors = [];
     private List<SimTag> _tags = [];
     private IProtocolServer? _server;
@@ -18,24 +18,14 @@ public sealed class RuntimeDevice : IAsyncDisposable
     private long _lastRequests;
     private DateTime _lastSample = DateTime.UtcNow;
 
-    public RuntimeDevice(IProtocolPlugin plugin, string name, object settings, SimulationEngine engine, FaultSettings? faults = null)
-    {
-        Plugin = plugin;
-        Name = name;
-        Settings = settings;
-        _engine = engine;
-        Faults = faults ?? new FaultSettings();
-        DataModel = plugin.CreateDataModel(settings);
-    }
-
-    public IProtocolPlugin Plugin { get; }
-    public string Name { get; set; }
+    public IProtocolPlugin Plugin { get; } = plugin;
+    public string Name { get; set; } = name;
 
     /// <summary>The plugin's settings object. Replaced (with a new data model) only while the device is stopped.</summary>
-    public object Settings { get; private set; }
+    public object Settings { get; private set; } = settings;
 
-    public IDeviceDataModel DataModel { get; private set; }
-    public FaultSettings Faults { get; private set; }
+    public IDeviceDataModel DataModel { get; private set; } = plugin.CreateDataModel(settings);
+    public FaultSettings Faults { get; private set; } = faults ?? new FaultSettings();
     public bool AutoStart { get; set; }
 
     /// <summary>Group the desktop app lists the device in (kept so it survives a round trip through the server).</summary>
