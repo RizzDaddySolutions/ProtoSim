@@ -76,3 +76,73 @@ public interface IJsonDatabaseHost
     /// <summary>Throws away all data and recreates the database with its sample content.</summary>
     void Recreate();
 }
+
+/// <summary>Run state of a PLC program hosted by a simulated controller.</summary>
+public enum PlcRunState
+{
+    /// <summary>No program has been imported.</summary>
+    NoProgram,
+    /// <summary>The device is stopped, so the program can't run.</summary>
+    Offline,
+    /// <summary>The device runs and answers clients, but the program is in STOP.</summary>
+    Stopped,
+    Running,
+    /// <summary>The program stopped on an error (watchdog, bad index...). Cold start or Run clears it.</summary>
+    Halted,
+}
+
+/// <summary>One code section of a PLC program.</summary>
+public sealed record PlcSectionInfo(string Task, string Name, string Language, bool Runs, string Status);
+
+/// <summary>What a PLC program host reports on its Program tab.</summary>
+public sealed record PlcProgramStatus
+{
+    public PlcRunState State { get; init; }
+    public string ProjectName { get; init; } = string.Empty;
+    public string FileName { get; init; } = string.Empty;
+    public DateTime? ImportedUtc { get; init; }
+    public string? Error { get; init; }
+    public long Cycles { get; init; }
+    public double LastScanMs { get; init; }
+    public double MaxScanMs { get; init; }
+    public int PeriodMs { get; init; }
+    public int VariableCount { get; init; }
+    public IReadOnlyList<PlcSectionInfo> Sections { get; init; } = [];
+    public IReadOnlyList<string> Warnings { get; init; } = [];
+
+    /// <summary>Changes whenever a program is imported, so the UI knows to reload the section list and source.</summary>
+    public long ProgramVersion { get; init; }
+}
+
+/// <summary>Result of importing a PLC program: the tags that expose its variables and anything that couldn't be imported.</summary>
+public sealed record PlcImportResult(IReadOnlyList<Simulation.SimTag> Tags, IReadOnlyList<string> Warnings, string Summary);
+
+/// <summary>
+/// A simulated controller that runs a program imported from a vendor project file (the Program tab).
+/// Import replaces the program; the caller then replaces the device's tags with <see cref="PlcImportResult.Tags"/>.
+/// </summary>
+public interface IPlcProgramHost
+{
+    /// <summary>File types the import accepts, for a file picker: e.g. [".xef", ".zef"].</summary>
+    IReadOnlyList<string> ProgramFileTypes { get; }
+
+    /// <summary>Name of the file types for a file picker, e.g. "Control Expert export".</summary>
+    string ProgramFileDescription { get; }
+
+    PlcProgramStatus GetStatus();
+
+    /// <summary>The source text of a section, or null when there is no such section.</summary>
+    string? GetSectionSource(string name);
+
+    /// <summary>Replaces the program. Throws <see cref="FormatException"/> when the file isn't a program this host can read.</summary>
+    PlcImportResult ImportProgram(string fileName, byte[] content);
+
+    /// <summary>Puts the program in RUN (clears a halt). Only takes effect while the device runs.</summary>
+    void Run();
+
+    /// <summary>Puts the program in STOP. Clients can still read and write memory.</summary>
+    void Stop();
+
+    /// <summary>Resets every variable to its initial value and restarts the program as after power-up.</summary>
+    void ColdStart();
+}

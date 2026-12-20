@@ -70,9 +70,50 @@ public static class ModbusFrameFormatter
                     : $"{name} code {pdu[2]} · {pdu[6]} objects{(pdu[4] == 0xFF ? " (more follow)" : "")}";
 
             default:
+                if (fc == UmasFunctionCode && pdu.Length >= 3)
+                {
+                    if (isRequest) return $"UMAS {UmasName(pdu[2])} ({pdu.Length} bytes)";
+                    return pdu[2] == 0xFE ? $"UMAS OK ({pdu.Length} bytes)" : pdu[2] == 0xFD ? "UMAS refused" : $"UMAS ({pdu.Length} bytes)";
+                }
                 return $"{name} ({pdu.Length} bytes)";
         }
     }
+
+    /// <summary>Schneider's UMAS protocol travels in Modbus function code 90.</summary>
+    public const byte UmasFunctionCode = 0x5A;
+
+    public static string UmasName(byte code) => code switch
+    {
+        0x01 => "Init communication",
+        0x02 => "Read PLC ID",
+        0x03 => "Read project info",
+        0x04 => "Read PLC status",
+        0x06 => "Read card info",
+        0x0A => "Repeat",
+        0x10 => "Take reservation",
+        0x11 => "Release reservation",
+        0x12 => "Keep alive",
+        0x20 => "Read memory block",
+        0x22 => "Read variables",
+        0x23 => "Write variables",
+        0x24 => "Read coils/registers",
+        0x25 => "Write coils/registers",
+        0x26 => "Read data dictionary",
+        0x30 => "Initialize upload",
+        0x31 => "Upload block",
+        0x32 => "End upload",
+        0x33 => "Initialize download",
+        0x34 => "Download block",
+        0x35 => "End download",
+        0x40 => "Start PLC",
+        0x41 => "Stop PLC",
+        0x50 => "Monitor PLC",
+        0x58 => "Check PLC",
+        0x70 => "Read I/O object",
+        0x71 => "Write I/O object",
+        0x73 => "Get module status",
+        _ => $"function 0x{code:X2}",
+    };
 
     private static ushort R(ReadOnlySpan<byte> p, int offset) => BinaryPrimitives.ReadUInt16BigEndian(p[offset..]);
 

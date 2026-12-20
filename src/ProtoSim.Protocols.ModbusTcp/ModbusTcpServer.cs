@@ -25,8 +25,14 @@ public sealed class ModbusTcpServer : IProtocolServer
     private bool[] _units = UnitFilter.All;
     private long _nextConnectionId;
 
-    public ModbusTcpServer(ModbusServerSettings settings, ModbusDataModel model, ServerContext context)
+    private readonly int _maxPduLength;
+
+    /// <param name="maxPduLength">
+    /// Largest request PDU accepted. Standard Modbus allows 253 bytes; Schneider's UMAS uses frames of up to ~1 KB.
+    /// </param>
+    public ModbusTcpServer(ModbusServerSettings settings, ModbusDataModel model, ServerContext context, int maxPduLength = ModbusLimits.MaxPduLength)
     {
+        _maxPduLength = maxPduLength;
         _settings = settings;
         _ctx = context;
         _handler = new ModbusRequestHandler(model, settings);
@@ -184,7 +190,7 @@ public sealed class ModbusTcpServer : IProtocolServer
         Log.Info(remote, "Client connected");
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(serverToken, conn.Cts.Token);
         var token = linked.Token;
-        var frame = new byte[HeaderLength + ModbusLimits.MaxPduLength];
+        var frame = new byte[HeaderLength + _maxPduLength];
 
         try
         {
@@ -214,7 +220,7 @@ public sealed class ModbusTcpServer : IProtocolServer
                 ushort length = BinaryPrimitives.ReadUInt16BigEndian(frame.AsSpan(4));
                 byte unit = frame[6];
 
-                if (protocolId != 0 || length < 2 || length > ModbusLimits.MaxPduLength + 1)
+                if (protocolId != 0 || length < 2 || length > _maxPduLength + 1)
                 {
                     _ctx.Statistics.OnMalformed();
                     Log.Add(new TrafficEntry(DateTime.Now, TrafficDirection.Error, remote,

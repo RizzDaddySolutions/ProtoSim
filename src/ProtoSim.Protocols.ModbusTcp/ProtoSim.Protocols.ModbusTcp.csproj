@@ -12,6 +12,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="ProtoSim.ModbusTcp.Tests" />
+    <InternalsVisibleTo Include="ProtoSim.Protocols.Modicon" />
+    <InternalsVisibleTo Include="ProtoSim.Modicon.Tests" />
   </ItemGroup>
 
 </Project>

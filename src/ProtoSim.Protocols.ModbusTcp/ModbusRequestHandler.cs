@@ -29,7 +29,7 @@ public sealed class ModbusRequestHandler(ModbusDataModel model, ModbusDeviceSett
                 ModbusFunctionCode.MaskWriteRegister => MaskWriteRegister(pdu),
                 ModbusFunctionCode.ReadWriteMultipleRegisters => ReadWriteMultipleRegisters(pdu),
                 ModbusFunctionCode.EncapsulatedInterface => EncapsulatedInterface(pdu),
-                _ => throw new ModbusException(ModbusExceptionCode.IllegalFunction),
+                _ => model.CustomFunction?.Invoke(pdu.ToArray()) ?? throw new ModbusException(ModbusExceptionCode.IllegalFunction),
             };
         }
         catch (ModbusException ex)

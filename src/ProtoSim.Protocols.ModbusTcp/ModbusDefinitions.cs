@@ -71,6 +71,7 @@ public static class ModbusNames
         ModbusFunctionCode.MaskWriteRegister => "Mask Write Register",
         ModbusFunctionCode.ReadWriteMultipleRegisters => "Read/Write Multiple Registers",
         ModbusFunctionCode.EncapsulatedInterface => "Read Device Identification",
+        (ModbusFunctionCode)0x5A => "UMAS",
         _ => $"Function 0x{functionCode:X2}",
     };
 

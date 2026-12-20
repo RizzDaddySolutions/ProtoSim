@@ -44,6 +44,7 @@ public partial class App : Application
         catalog.Register(new ModbusTcpPlugin());
         catalog.Register(new ModbusRtuSerialPlugin());
         catalog.Register(new ModbusRtuOverTcpPlugin());
+        catalog.Register(new ProtoSim.Protocols.Modicon.M580Plugin());
         catalog.Register(new OpcUaPlugin());
         catalog.Register(new MqttPlugin());
         catalog.Register(new Dnp3Plugin());
