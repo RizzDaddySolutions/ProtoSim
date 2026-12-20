@@ -119,6 +119,14 @@ internal sealed class DeviceCapabilitiesDto
     public List<AreaInfoDto> Areas { get; set; } = [];
     public CredentialsInfoDto? Credentials { get; set; }
     public DatabaseInfoDto? Database { get; set; }
+    public ProgramInfoDto? Program { get; set; }
+}
+
+/// <summary>The device runs an imported PLC program (Program tab).</summary>
+internal sealed class ProgramInfoDto
+{
+    public List<string> FileTypes { get; set; } = [];
+    public string FileDescription { get; set; } = string.Empty;
 }
 
 /// <summary>Describes protocols, settings and logic blocks so the browser client can build the same editors as the desktop app.</summary>
@@ -248,6 +256,8 @@ internal static class Schema
         }
         if (device.DataModel is IJsonDatabaseHost database)
             dto.Database = new DatabaseInfoDto { Path = database.DatabasePath, Version = database.Version, Collections = [.. database.GetCollections()] };
+        if (device.DataModel is IPlcProgramHost program)
+            dto.Program = new ProgramInfoDto { FileTypes = [.. program.ProgramFileTypes], FileDescription = program.ProgramFileDescription };
         return dto;
     }
 

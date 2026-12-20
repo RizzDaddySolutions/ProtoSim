@@ -89,7 +89,7 @@ public static class XefImporter
 
         var project = new PlcProjectSource();
         var header = Find(root, "contentHeader").FirstOrDefault();
-        if (Attr(header, "name") is { Length: > 0 } name) project.ProjectName = name;
+        if (Attr(header, "name") is { Length: > 0 } projectName) project.ProjectName = projectName;
         project.Product = Attr(Find(root, "fileHeader").FirstOrDefault(), "product") ?? string.Empty;
 
         foreach (var ddt in Find(root, "DDTSource"))

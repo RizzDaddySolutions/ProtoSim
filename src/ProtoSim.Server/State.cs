@@ -52,6 +52,7 @@ internal static class State
                 {
                     Id = c.Id, RemoteEndPoint = c.RemoteEndPoint, ConnectedAt = c.ConnectedAt, Requests = c.Requests, LastActivity = c.LastActivity,
                 }).ToList();
+                if (d.DataModel is Core.Protocols.IPlcProgramHost program) ds.Program = program.GetStatus().ToDto();
             }
             state.Devices.Add(ds);
         }

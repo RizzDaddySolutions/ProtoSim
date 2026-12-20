@@ -341,6 +341,56 @@ internal static class Api
             return Task.FromResult(Results.NoContent());
         }));
 
+        // ---- Program tab (emulated PLCs) ----
+
+        api.MapGet("/devices/{name}/program", (string name) =>
+        {
+            if (rt.FindDevice(name) is not { } d) return NotFound($"device '{name}'");
+            if (d.DataModel is not Core.Protocols.IPlcProgramHost host) return Problem($"'{d.Name}' doesn't run a PLC program.");
+            return Ok(host.GetStatus().ToDto());
+        });
+
+        api.MapGet("/devices/{name}/program/sections/{section}", (string name, string section) =>
+        {
+            if (rt.FindDevice(name) is not { } d) return NotFound($"device '{name}'");
+            if (d.DataModel is not Core.Protocols.IPlcProgramHost host) return Problem($"'{d.Name}' doesn't run a PLC program.");
+            var source = host.GetSectionSource(section) ?? host.GetSectionSource(Uri.UnescapeDataString(section));
+            return source == null ? NotFound($"section '{section}'") : Results.Text(source, "text/plain; charset=utf-8");
+        });
+
+        // The body is the file itself; ?file= gives its name (the extension tells .XEF from .ZEF).
+        // Replaces the program and every tag of the device, like Import program… in the desktop app.
+        api.MapPost("/devices/{name}/program", async (string name, string? file, HttpRequest request) =>
+        {
+            using var ms = new MemoryStream();
+            await request.Body.CopyToAsync(ms);
+            var bytes = ms.ToArray();
+            return await Change(rt, () =>
+            {
+                if (rt.FindDevice(name) is not { } d) return Task.FromResult(NotFound($"device '{name}'"));
+                if (d.DataModel is not Core.Protocols.IPlcProgramHost host) return Task.FromResult(Problem($"'{d.Name}' doesn't run a PLC program."));
+                var result = host.ImportProgram(string.IsNullOrWhiteSpace(file) ? "program.xef" : file, bytes);
+                d.RemoveAllTags();
+                foreach (var tag in result.Tags) d.AddTag(tag);
+                rt.MarkChanged();
+                return Task.FromResult(Ok(new PlcImportDto { Summary = result.Summary, TagCount = result.Tags.Count, Warnings = [.. result.Warnings] }));
+            });
+        });
+
+        api.MapPost("/devices/{name}/program/{action}", (string name, string action) =>
+        {
+            if (rt.FindDevice(name) is not { } d) return NotFound($"device '{name}'");
+            if (d.DataModel is not Core.Protocols.IPlcProgramHost host) return Problem($"'{d.Name}' doesn't run a PLC program.");
+            switch (action.ToLowerInvariant())
+            {
+                case "run": host.Run(); break;
+                case "stop": host.Stop(); break;
+                case "coldstart": host.ColdStart(); break;
+                default: return NotFound($"program action '{action}'");
+            }
+            return Results.NoContent();
+        });
+
         // ---- Tags ----
 
         api.MapGet("/devices/{name}/tags", (string name) =>
