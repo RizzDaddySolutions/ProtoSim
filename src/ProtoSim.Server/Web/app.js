@@ -310,7 +310,8 @@ function toggleLogicDock() {
   logicWindow.element.classList.add('logic-window');
   removeLogicTab();
   localStorage.setItem('protosim.logicUndocked', '1');
-  if (app.selection?.kind === 'logic') { app.selection = null; showSelection(true); emit('select', null); }
+  // Like the desktop: the first device is shown in its place (or the start page when there is none).
+  if (app.selection?.kind === 'logic') { const first = app.doc?.devices[0]; select(first ? { kind: 'device', key: first.name.toLowerCase() } : null); }
   logic.live();
 }
 

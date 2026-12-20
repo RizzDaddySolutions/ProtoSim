@@ -311,7 +311,7 @@
             <DockPanel Grid.Row="0" Grid.Column="2" Margin="6,12,12,12">
                 <Border DockPanel.Dock="Top" Classes="pageTabStrip" Margin="0,0,0,10" IsVisible="{Binding HasTabs}">
                     <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                        <ItemsControl ItemsSource="{Binding Tabs}">
+                        <ItemsControl x:Name="PageTabList" ItemsSource="{Binding Tabs}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>

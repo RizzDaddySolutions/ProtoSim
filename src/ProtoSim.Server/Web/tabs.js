@@ -14,6 +14,7 @@ let onShowNothing = () => {};
 /** Each page's configuration as last saved, by page key (see pageKey), and the server copy it was taken from. */
 let saved = new Map();
 let savedSource = null;
+let scrolledTo = null;
 
 export function buildTabs(element, { showNothing }) {
   strip = element;
@@ -130,7 +131,10 @@ function update() {
     if (tab.name.textContent !== text) tab.name.textContent = text;
     tab.dot.hidden = !unsaved;
     tab.el.title = unsaved ? `${text} (unsaved changes)` : text;
-    tab.el.classList.toggle('selected', isShown(tab));
+    const selected = isShown(tab);
+    tab.el.classList.toggle('selected', selected);
+    // Keep the selected tab in view when there are more tabs than fit (like the desktop's BringIntoView).
+    if (selected && scrolledTo !== tab.el) { scrolledTo = tab.el; tab.el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
   }
 }
 
@@ -149,7 +153,7 @@ function pageKey(tab) {
 function isUnsaved(tab) {
   if (!app.doc) return false;
   const now = tab.kind === 'device' ? deviceSignature(tab.page)
-    : tab.kind === 'client' ? JSON.stringify(tab.page)
+    : tab.kind === 'client' ? stable(tab.page)
     : tab.kind === 'logic' ? logicSignature(app.doc) : equipmentSignature(app.doc);
   return saved.get(pageKey(tab)) !== now;
 }
@@ -163,16 +167,19 @@ function markSaved(text) {
   saved.set('logic', logicSignature(doc));
   saved.set('equipment', equipmentSignature(doc));
   for (const d of doc.devices || []) saved.set('device:' + d.name.toLowerCase(), deviceSignature(d));
-  for (const c of doc.clients || []) saved.set('client:' + c.id, JSON.stringify(c));
+  for (const c of doc.clients || []) saved.set('client:' + c.id, stable(c));
   update();
 }
 
-const logicSignature = doc => JSON.stringify({ programs: doc.logic || [], instances: doc.logicInstances || [], scanMs: doc.logicScanMs, autoRun: doc.logicAutoRun });
-const equipmentSignature = doc => JSON.stringify({ equipment: doc.equipment || [], dashboards: doc.dashboards || [] });
+/** JSON with object keys sorted: the server returns some objects with their fields in another order than the browser sent them. */
+const stable = value => JSON.stringify(value, (_, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(k => [k, v[k]])) : v));
+
+const logicSignature = doc => stable({ programs: doc.logic || [], instances: doc.logicInstances || [], scanMs: doc.logicScanMs, autoRun: doc.logicAutoRun });
+const equipmentSignature = doc => stable({ equipment: doc.equipment || [], dashboards: doc.dashboards || [] });
 
 /** A device's configuration without tag values and register memory, which change while it runs. */
 function deviceSignature(d) {
   const { data, ...rest } = d;
   rest.tags = (d.tags || []).map(({ value, ...t }) => t);
-  return JSON.stringify(rest);
+  return stable(rest);
 }

@@ -148,7 +148,8 @@ public sealed partial class MainViewModel
             if (key == remembered.Shown) shown = page;
         }
         if (shown != null) ShowTab(FindTab(shown)!);
-        else foreach (var t in Tabs) t.IsSelected = ReferenceEquals(t.Page, _selected);
+        OnPageShown(_selected); // the page shown after loading gets its tab too
+
     }
 
     private object? PageFor(string key) => key switch
