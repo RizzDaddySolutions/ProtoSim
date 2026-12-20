@@ -89,6 +89,7 @@ export function devicePage(device) {
     await api.request('PATCH', `/devices/${enc(device.name)}`, { name });
     const old = device.name;
     lastTab.set(name.toLowerCase(), lastTab.get(old.toLowerCase()));
+    emit('device-renamed', { from: old, to: name });
     device.name = name;
     const prefix = old.toLowerCase() + '/';
     rewriteRefs(v => (v.toLowerCase().startsWith(prefix) ? name + v.slice(old.length) : null));

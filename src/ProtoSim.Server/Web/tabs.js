@@ -2,8 +2,9 @@
 // designer, equipment and dashboards), with a dot on a tab whose page has unsaved changes. Mirrors the desktop's
 // MainViewModel.Tabs.cs and the pageTab styles in AppStyles.axaml: change both together.
 
-import { h, clear, icon } from './ui.js';
-import { app, on, findDevice, findClient } from './state.js';
+import { api, enc } from './api.js';
+import { h, clear, icon, dialog, showError } from './ui.js';
+import { app, on, changed, flush, reload, findDevice, findClient } from './state.js';
 import { select } from './nav.js';
 
 /** Open tabs in the order their pages were first shown: { kind, page (the device or client object, else null), el }. */
@@ -15,6 +16,8 @@ let onShowNothing = () => {};
 let saved = new Map();
 let savedSource = null;
 let scrolledTo = null;
+/** Renamed devices since the last save: current name -> name in the saved project (lower case). */
+let savedNames = new Map();
 
 export function buildTabs(element, { showNothing }) {
   strip = element;
@@ -25,6 +28,11 @@ export function buildTabs(element, { showNothing }) {
     // is the first load and nothing better is known); otherwise what was saved before still is.
     if (!savedSource || !app.live?.unsaved) markSaved(app.syncedDoc);
     restore();
+  });
+  on('device-renamed', ({ from, to }) => {
+    const original = savedNames.get(from.toLowerCase()) ?? from.toLowerCase();
+    savedNames.delete(from.toLowerCase());
+    savedNames.set(to.toLowerCase(), original);
   });
   on('live', state => {
     // The server has written what we sent to its project file: that is now the saved state.
@@ -72,17 +80,80 @@ function show(tab) {
   else select({ kind: tab.kind, key: '' });
 }
 
-/** Closes a tab (the page itself stays in the project). Closing the shown page shows the tab next to it. */
-function close(tab) {
-  const index = tabs.indexOf(tab);
-  if (index < 0) return;
+/**
+ * Closes a tab. A page with unsaved changes asks first: Save saves the project, Discard puts the page back as it was
+ * saved (an endpoint that was never saved is removed), Cancel keeps the tab open. Without changes the page itself stays
+ * in the project. Closing the shown page shows the tab next to it. The desktop (MainViewModel.Tabs.cs) asks the same way.
+ */
+async function close(tab) {
+  const before = tabs.indexOf(tab);
+  if (before < 0) return;
   const wasShown = isShown(tab);
-  tabs.splice(index, 1);
+  const key = pageKey(tab);
+  if (isUnsaved(tab)) {
+    const text = title(tab);
+    const isNew = !savedPage(tab) && (tab.kind === 'device' || tab.kind === 'client');
+    const message = isNew
+      ? `'${text}' isn't in the saved project yet. Save the project before closing the tab? Discard removes it from the project.`
+      : `'${text}' has unsaved changes. Save the project before closing the tab? Discard puts it back as it was last saved.`;
+    const answer = await dialog('Unsaved changes', h('p', null, message),
+      [{ label: 'Save', value: 'save', primary: true }, { label: 'Discard', value: 'discard' }, { label: 'Cancel', value: null }]);
+    if (!answer) return;
+    try {
+      if (answer === 'save') { await flush(); await api.post('/project/save'); projectSaved(); }
+      else await revert(tab);
+    } catch (e) { showError(e); return; }
+  }
+  // A reverted page was loaded again, so look for its tab by key (a removed endpoint's tab has gone with it).
+  let index = tabs.findIndex(t => pageKey(t) === key);
+  if (index >= 0) tabs.splice(index, 1); else index = before;
   if (wasShown) {
     if (tabs.length) show(tabs[Math.min(index, tabs.length - 1)]);
     else onShowNothing();
   }
   render();
+}
+
+// ---- Discarding a page's changes ----
+
+const savedDoc = () => (savedSource ? JSON.parse(savedSource) : { devices: [], clients: [], logic: [], logicInstances: [], equipment: [], dashboards: [] });
+
+/** The saved copy of a page's part of the project, or null when it isn't in the saved project. */
+function savedPage(tab, doc = savedDoc()) {
+  if (tab.kind === 'device') {
+    const name = savedNames.get(tab.page.name.toLowerCase()) ?? tab.page.name.toLowerCase();
+    return (doc.devices || []).find(d => d.name.toLowerCase() === name) || null;
+  }
+  if (tab.kind === 'client') return (doc.clients || []).find(c => c.id === tab.page.id) || null;
+  return doc;
+}
+
+/** Puts a page back as it was last saved and loads the project again. An endpoint that isn't in the saved project is removed. */
+async function revert(tab) {
+  const doc = savedDoc();
+  const saved = savedPage(tab, doc);
+  if (tab.kind === 'device') {
+    const i = app.doc.devices.indexOf(tab.page);
+    if (saved) { if (tab.page.data) saved.data = tab.page.data; app.doc.devices[i] = saved; changed({ structure: true }); await flush(); }
+    else { await flush(); await api.del(`/devices/${enc(tab.page.name)}`); }
+    savedNames.delete(tab.page.name.toLowerCase());
+  } else if (tab.kind === 'client') {
+    const i = app.doc.clients.indexOf(tab.page);
+    if (saved) app.doc.clients[i] = saved; else app.doc.clients.splice(i, 1);
+    changed({ structure: true });
+    await flush();
+  } else if (tab.kind === 'logic') {
+    Object.assign(app.doc, { logic: doc.logic || [], logicInstances: doc.logicInstances || [], logicScanMs: doc.logicScanMs, logicAutoRun: doc.logicAutoRun });
+    changed({ structure: true });
+    await flush();
+  } else if (tab.kind === 'equipment') {
+    Object.assign(app.doc, { equipment: doc.equipment || [], dashboards: doc.dashboards || [] });
+    changed({ structure: true });
+    await flush();
+  }
+  if (app.selection?.kind === 'device' && tab.kind === 'device' && app.selection.key === tab.page.name.toLowerCase()) app.selection = null;
+  if (app.selection?.kind === 'client' && tab.kind === 'client' && app.selection.key === tab.page.id) app.selection = null;
+  await reload();
 }
 
 /** A removed endpoint loses its tab. */
@@ -161,6 +232,7 @@ function isUnsaved(tab) {
 /** Remembers the project text (as sent to or loaded from the server) as what's saved. */
 function markSaved(text) {
   savedSource = text;
+  savedNames = new Map();
   saved = new Map();
   if (!text) return;
   const doc = JSON.parse(text);

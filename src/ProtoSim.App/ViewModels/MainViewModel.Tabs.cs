@@ -4,8 +4,11 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Windows.Input;
 using ProtoSim.App.Mvvm;
+using ProtoSim.App.Platform;
+using ProtoSim.App.Services;
 using ProtoSim.Core;
 using ProtoSim.Core.Project;
+using ProtoSim.Core.Protocols;
 
 namespace ProtoSim.App.ViewModels;
 
@@ -54,6 +57,16 @@ public sealed partial class MainViewModel
 
     private int _tabTicks;
 
+    /// <summary>Each device's name in the saved project, so a renamed device can still be put back as it was saved.</summary>
+    private readonly Dictionary<DeviceViewModel, string> _savedDeviceNames = new(ReferenceEqualityComparer.Instance);
+
+    private void RememberSavedDeviceNames()
+    {
+        _savedDeviceNames.Clear();
+        var saved = (_savedPagesSource?.Devices ?? []).Select(d => d.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var d in Devices) if (saved.Contains(d.Name)) _savedDeviceNames[d] = d.Name;
+    }
+
     private void InitTabs()
     {
         Tabs.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasTabs));
@@ -98,16 +111,131 @@ public sealed partial class MainViewModel
         }
     }
 
-    /// <summary>Closes a tab (the page itself stays in the project). Closing the shown page shows the tab next to it.</summary>
-    private void CloseTab(PageTabViewModel tab)
+    private async void CloseTab(PageTabViewModel tab)
+    {
+        try { await CloseTabAsync(tab); }
+        catch (Exception ex) { Views.MessageDialog.Show(RemoteSession.Describe(ex), "Close tab", MessageBoxButton.OK, MessageBoxImage.Error); }
+    }
+
+    /// <summary>
+    /// Closes a tab. A page with unsaved changes asks first: Save saves the project, Discard puts the page back as it was
+    /// saved (an endpoint that was never saved is removed), Cancel keeps the tab open. Without changes the page itself
+    /// stays in the project. Closing the shown page shows the tab next to it. The web UI (tabs.js) asks the same way.
+    /// </summary>
+    private async Task CloseTabAsync(PageTabViewModel tab)
     {
         int index = Tabs.IndexOf(tab);
         if (index < 0) return;
-        Tabs.RemoveAt(index);
-        if (!ReferenceEquals(_selected, tab.Page)) return;
+        bool shown = ReferenceEquals(_selected, tab.Page);
+        if (IsPageUnsaved(tab.Page))
+        {
+            bool isNew = SavedPage(tab.Page) == null && tab.Page is DeviceViewModel or ClientViewModel;
+            var message = isNew
+                ? $"'{tab.Title}' isn't in the saved project yet. Save the project before closing the tab? Discard removes it from the project."
+                : $"'{tab.Title}' has unsaved changes. Save the project before closing the tab? Discard puts it back as it was last saved.";
+            var answer = Views.MessageDialog.Show(message, "Unsaved changes", MessageBoxButton.SaveDiscardCancel, MessageBoxImage.Warning);
+            if (answer == MessageBoxResult.Yes) { if (!await SaveAsync(false)) return; }
+            else if (answer == MessageBoxResult.No) await RevertPageAsync(tab.Page);
+            else return;
+        }
+        Tabs.Remove(tab); // a reverted endpoint's tab has already gone with the endpoint
+        if (!shown) return;
         if (Tabs.Count > 0) ShowTab(Tabs[Math.Min(index, Tabs.Count - 1)]);
         else ShowNothing();
     }
+
+    // ---- Discarding a page's changes ----
+
+    /// <summary>The saved copy of a page's part of the project, or null when it isn't in the saved project.</summary>
+    private object? SavedPage(object page)
+    {
+        var doc = _savedPagesSource ?? new ProjectDocument();
+        return page switch
+        {
+            DeviceViewModel d => doc.Devices.FirstOrDefault(dd => string.Equals(dd.Name, _savedDeviceNames.TryGetValue(d, out var name) ? name : d.Name, StringComparison.OrdinalIgnoreCase)),
+            ClientViewModel c => doc.Clients.FirstOrDefault(cd => cd.Id == c.Session.Id),
+            LogicViewModel or EquipmentViewModel => doc,
+            _ => null,
+        };
+    }
+
+    /// <summary>Puts a page back as it was last saved. An endpoint that isn't in the saved project is removed.</summary>
+    private async Task RevertPageAsync(object page)
+    {
+        var saved = SavedPage(page);
+        switch (page)
+        {
+            case DeviceViewModel d:
+            {
+                int at = Devices.IndexOf(d);
+                bool wasRunning = _remote == null && d.IsRunning;
+                await d.StopRecordAndReplayAsync();
+                if (_remote == null) await d.StopAsync();
+                var replacement = saved is DeviceDocument dd ? CreateDeviceFrom(Clone(dd), d) : null;
+                d.RemoveAllTags();
+                Devices.Remove(d);
+                if (replacement != null)
+                {
+                    Devices.Move(Devices.IndexOf(replacement), Math.Min(at, Devices.Count - 1));
+                    _savedDeviceNames[replacement] = replacement.Name;
+                    if (wasRunning) await replacement.StartAsync();
+                }
+                break;
+            }
+            case ClientViewModel c:
+            {
+                int at = Clients.IndexOf(c);
+                await c.Session.DisposeAsync();
+                Clients.Remove(c);
+                if (saved is ClientDocument cd && Catalog.Find(cd.PluginId) is { SupportsClient: true } plugin)
+                {
+                    cd = Clone(cd);
+                    var settings = ProjectSerializer.FromElement(cd.Settings, plugin.ClientSettingsType!) ?? plugin.CreateClientSettings();
+                    var session = new ClientSession(plugin, cd.Id, cd.Name, settings) { PollIntervalMs = cd.PollIntervalMs, AutoStart = cd.AutoPoll, Group = cd.Group };
+                    foreach (var tag in cd.Tags) session.AddTag(tag);
+                    Clients.Insert(Math.Min(at, Clients.Count), new ClientViewModel(session));
+                }
+                RefreshClientSources();
+                break;
+            }
+            case LogicViewModel when saved is ProjectDocument doc:
+                Logic.Load(Clone(doc.Logic), Clone(doc.LogicInstances), doc.LogicScanMs, doc.LogicAutoRun);
+                break;
+            case EquipmentViewModel when saved is ProjectDocument doc:
+                Equipment.Load(Clone(doc.Equipment), Clone(doc.Dashboards));
+                break;
+        }
+        TagDirectory.Refresh(Devices, Clients.Select(c => c.Session));
+        UpdateTabs();
+    }
+
+    /// <summary>A device made from its saved document; register memory is carried over from <paramref name="old"/>.</summary>
+    private DeviceViewModel? CreateDeviceFrom(DeviceDocument dd, DeviceViewModel old)
+    {
+        var plugin = Catalog.Find(dd.PluginId);
+        if (plugin == null) return null;
+        var settings = ProjectSerializer.FromElement(dd.Settings, plugin.ServerSettingsType) ?? plugin.CreateServerSettings([]);
+        DeviceWordOrder.Migrate(settings, dd.Settings, dd.Tags);
+        var device = CreateDevice(plugin, dd.Name, settings, dd.Faults);
+        device.AutoStart = dd.AutoStart;
+        device.Group = dd.Group ?? string.Empty;
+        if (dd.Scenario != null) device.ScenarioText = dd.Scenario;
+        foreach (var td in dd.Tags)
+        {
+            var tvm = device.AddTag(td.ToTag());
+            if (_remote == null && td.Value != null) tvm.RestoreValue(td.Value);
+        }
+        foreach (var area in device.DataModel.Areas)
+        {
+            var from = old.DataModel.Areas.FirstOrDefault(a => a.ShortName == area.ShortName);
+            if (from == null) continue;
+            for (int i = 0, n = Math.Min(area.Count, from.Count); i < n; i++) area.Write(i, from.Read(i));
+        }
+        return device;
+    }
+
+    private static T Clone<T>(T value) =>
+        JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(value, ProjectSerializer.Options), ProjectSerializer.Options)!;
 
     private void ShowNothing()
     {
@@ -215,6 +343,7 @@ public sealed partial class MainViewModel
     private void MarkPagesSaved(ProjectDocument doc)
     {
         _savedPagesSource = doc;
+        RememberSavedDeviceNames();
         _savedPages = PageSignatures(doc);
         UpdateTabs();
     }
