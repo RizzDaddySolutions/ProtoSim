@@ -91,8 +91,11 @@ async function close(tab) {
   const wasShown = isShown(tab);
   const key = pageKey(tab);
   if (isUnsaved(tab)) {
+    // What's saved as the dialog opens: the server saves edits by itself within seconds, and Discard must still undo them.
+    const doc = savedDoc();
+    const names = new Map(savedNames);
     const text = title(tab);
-    const isNew = !savedPage(tab) && (tab.kind === 'device' || tab.kind === 'client');
+    const isNew = !savedPage(tab, doc, names) && (tab.kind === 'device' || tab.kind === 'client');
     const message = isNew
       ? `'${text}' isn't in the saved project yet. Save the project before closing the tab? Discard removes it from the project.`
       : `'${text}' has unsaved changes. Save the project before closing the tab? Discard puts it back as it was last saved.`;
@@ -101,7 +104,7 @@ async function close(tab) {
     if (!answer) return;
     try {
       if (answer === 'save') { await flush(); await api.post('/project/save'); projectSaved(); }
-      else await revert(tab);
+      else await revert(tab, doc, names);
     } catch (e) { showError(e); return; }
   }
   // A reverted page was loaded again, so look for its tab by key (a removed endpoint's tab has gone with it).
@@ -119,9 +122,9 @@ async function close(tab) {
 const savedDoc = () => (savedSource ? JSON.parse(savedSource) : { devices: [], clients: [], logic: [], logicInstances: [], equipment: [], dashboards: [] });
 
 /** The saved copy of a page's part of the project, or null when it isn't in the saved project. */
-function savedPage(tab, doc = savedDoc()) {
+function savedPage(tab, doc, names) {
   if (tab.kind === 'device') {
-    const name = savedNames.get(tab.page.name.toLowerCase()) ?? tab.page.name.toLowerCase();
+    const name = names.get(tab.page.name.toLowerCase()) ?? tab.page.name.toLowerCase();
     return (doc.devices || []).find(d => d.name.toLowerCase() === name) || null;
   }
   if (tab.kind === 'client') return (doc.clients || []).find(c => c.id === tab.page.id) || null;
@@ -129,9 +132,8 @@ function savedPage(tab, doc = savedDoc()) {
 }
 
 /** Puts a page back as it was last saved and loads the project again. An endpoint that isn't in the saved project is removed. */
-async function revert(tab) {
-  const doc = savedDoc();
-  const saved = savedPage(tab, doc);
+async function revert(tab, doc, names) {
+  const saved = savedPage(tab, doc, names);
   if (tab.kind === 'device') {
     const i = app.doc.devices.indexOf(tab.page);
     if (saved) { if (tab.page.data) saved.data = tab.page.data; app.doc.devices[i] = saved; changed({ structure: true }); await flush(); }

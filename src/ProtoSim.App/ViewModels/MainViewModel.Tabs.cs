@@ -129,13 +129,16 @@ public sealed partial class MainViewModel
         bool shown = ReferenceEquals(_selected, tab.Page);
         if (IsPageUnsaved(tab.Page))
         {
-            bool isNew = SavedPage(tab.Page) == null && tab.Page is DeviceViewModel or ClientViewModel;
+            // What's saved as the dialog opens: a server saves edits by itself within seconds, and Discard must still undo them.
+            var savedDoc = _savedPagesSource ?? new ProjectDocument();
+            var savedNames = new Dictionary<DeviceViewModel, string>(_savedDeviceNames, ReferenceEqualityComparer.Instance);
+            bool isNew = SavedPage(tab.Page, savedDoc, savedNames) == null && tab.Page is DeviceViewModel or ClientViewModel;
             var message = isNew
                 ? $"'{tab.Title}' isn't in the saved project yet. Save the project before closing the tab? Discard removes it from the project."
                 : $"'{tab.Title}' has unsaved changes. Save the project before closing the tab? Discard puts it back as it was last saved.";
             var answer = Views.MessageDialog.Show(message, "Unsaved changes", MessageBoxButton.SaveDiscardCancel, MessageBoxImage.Warning);
             if (answer == MessageBoxResult.Yes) { if (!await SaveAsync(false)) return; }
-            else if (answer == MessageBoxResult.No) await RevertPageAsync(tab.Page);
+            else if (answer == MessageBoxResult.No) await RevertPageAsync(tab.Page, savedDoc, savedNames);
             else return;
         }
         Tabs.Remove(tab); // a reverted endpoint's tab has already gone with the endpoint
@@ -147,12 +150,11 @@ public sealed partial class MainViewModel
     // ---- Discarding a page's changes ----
 
     /// <summary>The saved copy of a page's part of the project, or null when it isn't in the saved project.</summary>
-    private object? SavedPage(object page)
+    private static object? SavedPage(object page, ProjectDocument doc, Dictionary<DeviceViewModel, string> savedNames)
     {
-        var doc = _savedPagesSource ?? new ProjectDocument();
         return page switch
         {
-            DeviceViewModel d => doc.Devices.FirstOrDefault(dd => string.Equals(dd.Name, _savedDeviceNames.TryGetValue(d, out var name) ? name : d.Name, StringComparison.OrdinalIgnoreCase)),
+            DeviceViewModel d => doc.Devices.FirstOrDefault(dd => string.Equals(dd.Name, savedNames.TryGetValue(d, out var name) ? name : d.Name, StringComparison.OrdinalIgnoreCase)),
             ClientViewModel c => doc.Clients.FirstOrDefault(cd => cd.Id == c.Session.Id),
             LogicViewModel or EquipmentViewModel => doc,
             _ => null,
@@ -160,9 +162,9 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>Puts a page back as it was last saved. An endpoint that isn't in the saved project is removed.</summary>
-    private async Task RevertPageAsync(object page)
+    private async Task RevertPageAsync(object page, ProjectDocument savedDoc, Dictionary<DeviceViewModel, string> savedNames)
     {
-        var saved = SavedPage(page);
+        var saved = SavedPage(page, savedDoc, savedNames);
         switch (page)
         {
             case DeviceViewModel d:
