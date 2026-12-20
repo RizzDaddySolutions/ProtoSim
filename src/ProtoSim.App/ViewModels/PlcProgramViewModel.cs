@@ -15,7 +15,7 @@ namespace ProtoSim.App.ViewModels;
 /// Program tab, for devices that run an imported PLC program (<see cref="IPlcProgramHost"/>, e.g. the Modicon M580).
 /// The web UI's twin is programTab in Web/device.js: keep wording, order and behaviour the same.
 /// </summary>
-public sealed class ProgramViewModel : ObservableObject
+public sealed class PlcProgramViewModel : ObservableObject
 {
     public const string NoProgramText = "No program yet. Import a Control Expert export (.XEF or .ZEF): in Control Expert, choose File > Export project.";
     public const string NoSectionText = "Select a section to see its source.";
@@ -38,7 +38,7 @@ public sealed class ProgramViewModel : ObservableObject
     private PlcSectionInfo? _selectedSection;
     private string _sourceText = NoSectionText;
 
-    public ProgramViewModel(IPlcProgramHost host, DeviceViewModel device)
+    public PlcProgramViewModel(IPlcProgramHost host, DeviceViewModel device)
     {
         _host = host;
         _device = device;

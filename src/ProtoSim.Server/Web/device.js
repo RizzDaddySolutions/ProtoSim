@@ -111,8 +111,11 @@ export function devicePage(device) {
       ...(caps?.credentials ? ['API clients'] : []), ...(caps?.database ? ['Database'] : []), 'Traffic', 'Connections', 'Fault injection'];
     const key = device.name.toLowerCase();
     const initial = names.includes(lastTab.get(key)) ? lastTab.get(key) : 'Server';
+    // Until the capabilities arrive, the device's extra tabs (Program, Data...) aren't listed yet: showing Server
+    // meanwhile mustn't overwrite the remembered tab, or the page would leave e.g. Program after every reload.
+    let restoring = !caps;
     const strip = tabStrip(names, null, n => {
-      lastTab.set(device.name.toLowerCase(), n);
+      if (!restoring) lastTab.set(device.name.toLowerCase(), n);
       tab?.dispose?.();
       clear(body);
       body.className = 'tab-body';
@@ -122,6 +125,7 @@ export function devicePage(device) {
     element.insertBefore(strip.bar, body.parentNode === element ? body : null);
     if (body.parentNode !== element) element.append(body);
     strip.activate(initial);
+    restoring = false;
   }
 
   function renderTab(n) {
@@ -1003,7 +1007,7 @@ function databaseTab(device, body, caps) {
 }
 
 // ---- Program (imported PLC program, e.g. Modicon M580) ----
-// The desktop's twin is ProgramViewModel and the Program tab in DeviceView.axaml: keep wording, order and behaviour the same.
+// The desktop's twin is PlcProgramViewModel and the Program tab in DeviceView.axaml: keep wording, order and behaviour the same.
 
 const NO_PROGRAM_TEXT = 'No program yet. Import a Control Expert export (.XEF or .ZEF): in Control Expert, choose File > Export project.';
 const NO_SECTION_TEXT = 'Select a section to see its source.';
@@ -1035,7 +1039,7 @@ function programTab(device, body, caps) {
     { header: 'Task', width: 70, update: (r, cell) => { cell.textContent = r.task; } },
     { header: 'Section', width: 110, cls: 'mono', update: (r, cell) => { cell.textContent = r.name; } },
     { header: 'Language', width: 80, update: (r, cell) => { cell.textContent = r.language; } },
-    { header: 'Status', width: 120, update: (r, cell) => { cell.textContent = r.status; } },
+    { header: 'Status', width: 200, star: 1, update: (r, cell) => { cell.textContent = r.status; } },
   ], { rows: () => sections, selection: 'single', onSelect: list => showSource(list[0] || null) });
   grid.element.style.flex = 'none';
   grid.element.style.minWidth = '320px';
@@ -1066,7 +1070,7 @@ function programTab(device, body, caps) {
   runBtn.addEventListener('click', () => command('run'));
   stopBtn.addEventListener('click', () => command('stop'));
   coldBtn.addEventListener('click', async () => {
-    if (!await confirmBox('Cold start', 'Reset every variable to its initial value and restart the program?', 'Yes')) return;
+    if (!await confirmBox('Cold start', 'Reset every variable to its initial value and restart the program?', 'Yes', 'No')) return; // MessageDialog.Confirm: Yes / No
     command('coldstart');
   });
   importBtn.addEventListener('click', async () => {
@@ -1074,7 +1078,7 @@ function programTab(device, body, caps) {
     const file = await pickFile(types.join(','));
     if (!file) return;
     const tagCount = device.tags?.length || 0;
-    if (tagCount > 0 && !await confirmBox('Import program', `Replace the program and all ${tagCount} tags of this device with the contents of ${file.name}?`, 'Yes')) return;
+    if (tagCount > 0 && !await confirmBox('Import program', `Replace the program and all ${tagCount} tags of this device with the contents of ${file.name}?`, 'Yes', 'No')) return;
     importBtn.disabled = true;
     try {
       await flush();

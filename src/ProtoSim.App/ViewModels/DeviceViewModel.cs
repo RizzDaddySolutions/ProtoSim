@@ -123,7 +123,7 @@ public sealed class DeviceViewModel : ObservableObject
         }, () => HasClientEndpoint);
         if (DataModel is ICredentialProvider credentials) ApiClients = new ApiClientsViewModel(credentials);
         if (DataModel is IJsonDatabaseHost database) Database = new DatabaseViewModel(database, () => Name);
-        if (DataModel is IPlcProgramHost program) Program = new ProgramViewModel(program, this);
+        if (DataModel is IPlcProgramHost program) Program = new PlcProgramViewModel(program, this);
 
         StartCommand = new AsyncRelayCommand(StartAsync, () => RemoteSession.Current != null ? !IsRunning : _server == null);
         StopCommand = new AsyncRelayCommand(StopAsync, () => RemoteSession.Current != null ? _state is ServerState.Running or ServerState.Starting : _server != null);
@@ -528,7 +528,7 @@ public sealed class DeviceViewModel : ObservableObject
     public bool HasDatabase => Database != null;
 
     /// <summary>Set for devices that run an imported PLC program (e.g. Modicon M580); shows the Program tab.</summary>
-    public ProgramViewModel? Program { get; }
+    public PlcProgramViewModel? Program { get; }
     public bool HasProgram => Program != null;
 
     /// <summary>Opens on the Data tab when there is one, otherwise on Tags.</summary>
