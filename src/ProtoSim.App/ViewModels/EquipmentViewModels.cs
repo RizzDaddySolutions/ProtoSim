@@ -37,7 +37,13 @@ public sealed class EquipmentViewModel : ObservableObject
         AddDashboardCommand = new RelayCommand(AddDashboard);
         RenameDashboardCommand = new RelayCommand(RenameDashboard, () => SelectedDashboard != null);
         RemoveDashboardCommand = new RelayCommand(RemoveDashboard, () => SelectedDashboard != null);
-        RemovePanelCommand = new RelayCommand(p => { if (p is DashboardPanelViewModel panel) RemovePanel(panel); }, p => p is DashboardPanelViewModel);
+        RemovePanelCommand = new RelayCommand(p => { if (p is DashboardPanelViewModel panel) RemovePanels(panel.IsSelected ? SelectedPanels() : [panel]); }, p => p is DashboardPanelViewModel);
+        RemoveItemCommand = new RelayCommand(p => { if (p is PanelControlViewModel c) RemoveItem(c); }, p => p is PanelControlViewModel);
+        ShowRemovedItemsCommand = new RelayCommand(p => { if (p is DashboardPanelViewModel panel) ShowRemovedItems(panel); }, p => p is DashboardPanelViewModel);
+        ExportEquipmentCommand = new RelayCommand(p => ExportEquipment(p as string == "json"), _ => Nodes.Count > 0);
+        ImportEquipmentCommand = new RelayCommand(ImportEquipment);
+        ExportDashboardCommand = new RelayCommand(p => ExportDashboard(p as string == "json"), _ => SelectedDashboard != null);
+        ImportDashboardCommand = new RelayCommand(ImportDashboard);
         AttachLogicCommand = new RelayCommand(p => AttachLogic(p as ProgramViewModel), _ => SelectedNode != null);
         EditLogicValuesCommand = new RelayCommand(p => (p as InstanceViewModel ?? SelectedLogic)?.EditValues(), p => p is InstanceViewModel || SelectedLogic != null);
         OpenLogicCommand = new RelayCommand(p => OpenLogic(p as InstanceViewModel ?? SelectedLogic), p => p is InstanceViewModel || SelectedLogic != null);
@@ -66,6 +72,12 @@ public sealed class EquipmentViewModel : ObservableObject
     public ICommand RenameDashboardCommand { get; }
     public ICommand RemoveDashboardCommand { get; }
     public ICommand RemovePanelCommand { get; }
+    public ICommand RemoveItemCommand { get; }
+    public ICommand ShowRemovedItemsCommand { get; }
+    public ICommand ExportEquipmentCommand { get; }
+    public ICommand ImportEquipmentCommand { get; }
+    public ICommand ExportDashboardCommand { get; }
+    public ICommand ImportDashboardCommand { get; }
     public ICommand AttachLogicCommand { get; }
     public ICommand EditLogicValuesCommand { get; }
     public ICommand OpenLogicCommand { get; }
@@ -240,10 +252,11 @@ public sealed class EquipmentViewModel : ObservableObject
         }
     }
 
-    private static string UniqueName(string baseName, IEnumerable<string> used)
+    private static string UniqueName(string baseName, IEnumerable<string> used, bool keep = false)
     {
         var set = used.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        for (int i = 1; ; i++) if (!set.Contains($"{baseName} {i}")) return $"{baseName} {i}";
+        if (keep && !set.Contains(baseName)) return baseName;
+        for (int i = keep ? 2 : 1; ; i++) if (!set.Contains($"{baseName} {i}")) return $"{baseName} {i}";
     }
 
     private void AddNode(EquipmentNodeViewModel? parent)
@@ -478,11 +491,173 @@ public sealed class EquipmentViewModel : ObservableObject
         Refresh(true);
     }
 
-    private void RemovePanel(DashboardPanelViewModel panel)
+    // ---- Selecting, removing and rearranging panels ----
+
+    public IReadOnlyList<DashboardPanelViewModel> SelectedPanels() => SelectedDashboard?.Panels.Where(p => p.IsSelected).ToList() ?? [];
+
+    /// <summary>Selects exactly <paramref name="panels"/> on the shown dashboard.</summary>
+    public void SelectPanels(IEnumerable<DashboardPanelViewModel> panels)
     {
-        if (SelectedDashboard is not { } d) return;
-        d.Panels.Remove(panel);
+        var set = panels.ToHashSet();
+        foreach (var p in SelectedDashboard?.Panels ?? []) p.IsSelected = set.Contains(p);
+        foreach (var p in SelectedDashboard?.Panels ?? []) p.RaiseRemoveText();
+    }
+
+    /// <summary>Removes panels from the shown dashboard (Delete, or the panel's Remove); asks first when there is more than one.</summary>
+    public void RemovePanels(IReadOnlyList<DashboardPanelViewModel> panels)
+    {
+        if (SelectedDashboard is not { } d || panels.Count == 0) return;
+        if (panels.Count > 1 && !Views.MessageDialog.Confirm($"Remove {panels.Count} panels from '{d.Name}'?")) return;
+        foreach (var p in panels) d.Panels.Remove(p);
+        SelectPanels(SelectedPanels());
         OnChanged();
+        Refresh(true);
+    }
+
+    /// <summary>Moves <paramref name="panels"/> before the panel at <paramref name="index"/> (the count: to the end), keeping their order.</summary>
+    public void MovePanels(IReadOnlyList<DashboardPanelViewModel> panels, int index)
+    {
+        if (SelectedDashboard is not { } d || panels.Count == 0) return;
+        var before = d.Panels.ToList();
+        EquipmentTree.MoveTo(d.Panels, panels, index);
+        if (before.SequenceEqual(d.Panels)) return;
+        OnChanged();
+        Refresh(true);
+    }
+
+    // ---- Items on a panel ----
+
+    /// <summary>Remove from panel: the item is left out of this panel until Show removed items.</summary>
+    private void RemoveItem(PanelControlViewModel item)
+    {
+        if (item.Panel.Hidden.Contains(item.Reference, StringComparer.OrdinalIgnoreCase)) return;
+        item.Panel.Hidden.Add(item.Reference);
+        OnChanged();
+        Refresh(true);
+    }
+
+    private void ShowRemovedItems(DashboardPanelViewModel panel)
+    {
+        if (panel.Hidden.Count == 0) return;
+        panel.Hidden.Clear();
+        OnChanged();
+        Refresh(true);
+    }
+
+    /// <summary>Moves an item before (or after) another item of the same panel.</summary>
+    public void MoveItem(PanelControlViewModel item, PanelControlViewModel target, bool after)
+    {
+        if (item == target || item.Panel != target.Panel) return;
+        var panel = item.Panel;
+        var model = new DashboardPanel { Order = [.. panel.Order] };
+        EquipmentTree.MoveItem(model, panel.Sections.SelectMany(s => s.Controls).Select(c => c.Reference).ToList(), item.Reference, target.Reference, after);
+        if (model.Order.SequenceEqual(panel.Order)) return;
+        panel.Order.Clear();
+        panel.Order.AddRange(model.Order);
+        OnChanged();
+        Refresh(true);
+    }
+
+    // ---- Moving nodes ----
+
+    /// <summary>
+    /// Moves <paramref name="node"/> under <paramref name="parent"/> (null: to the top level), from dragging it onto
+    /// another node in the equipment tree. A node can't go under itself or a node below it, nor next to a node with its name.
+    /// </summary>
+    public void MoveNode(EquipmentNodeViewModel node, EquipmentNodeViewModel? parent)
+    {
+        if (node.Parent == parent) return;
+        for (var p = parent; p != null; p = p.Parent) if (p == node) return;
+        var siblings = parent?.Children ?? Nodes;
+        if (siblings.Any(n => string.Equals(n.Name, node.Name, StringComparison.OrdinalIgnoreCase)))
+        {
+            Views.MessageDialog.Show($"There is already a node named '{node.Name}' under {parent?.Name ?? "the top level"}.", "Move node");
+            return;
+        }
+        (node.Parent?.Children ?? Nodes).Remove(node);
+        node.Parent = parent;
+        siblings.Add(node);
+        if (parent != null) parent.IsExpanded = true;
+        SelectedNode = node;
+        OnChanged();
+        Refresh(true);
+    }
+
+    // ---- Export and import ----
+
+    private static string ImportMessage(EquipmentImportResult r, string what)
+    {
+        var text = $"Imported {Count(r.NodesAdded, "node")} and {Count(r.TagsAssigned, "tag")} into {what}.";
+        if (r.Skipped > 0) text += $" Skipped {Count(r.Skipped, "tag")} already assigned to its node.";
+        return text;
+    }
+
+    private static string? SavePath(string title, string name, bool json)
+    {
+        var dlg = json
+            ? new SaveFileDialog { Title = $"{title} as JSON", Filter = "JSON (*.json)|*.json", FileName = $"{name}.json" }
+            : new SaveFileDialog { Title = $"{title} as CSV", Filter = "CSV (*.csv)|*.csv", FileName = $"{name}.csv" };
+        return dlg.ShowDialog() == true ? dlg.FileName : null;
+    }
+
+    private static string? OpenPath(string title)
+    {
+        var dlg = new OpenFileDialog { Title = title, Filter = "CSV or JSON (*.csv, *.json)|*.csv;*.json|CSV (*.csv)|*.csv|JSON (*.json)|*.json|All files (*.*)|*.*" };
+        return dlg.ShowDialog() == true ? dlg.FileName : null;
+    }
+
+    private void ExportEquipment(bool json)
+    {
+        if (SavePath("Export the equipment model", "equipment", json) is not { } path) return;
+        try { File.WriteAllText(path, EquipmentFiles.WriteEquipment(ToModels(), json)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Views.MessageDialog.Show(ex.Message, "Export equipment", MessageBoxButton.OK, MessageBoxImage.Error); }
+    }
+
+    /// <summary>Import…: adds an equipment file's nodes and tags to the model; nodes at the same path are reused.</summary>
+    private void ImportEquipment()
+    {
+        if (OpenPath("Import equipment") is not { } path) return;
+        try
+        {
+            var models = ToModels();
+            var result = EquipmentFiles.ReadEquipment(models, File.ReadAllText(path));
+            Load(models, DashboardModels());
+            OnChanged();
+            Views.MessageDialog.Show(ImportMessage(result, "the equipment model"), "Import equipment");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
+        {
+            Views.MessageDialog.Show(ex.Message, "Import equipment", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void ExportDashboard(bool json)
+    {
+        if (SelectedDashboard is not { } d || SavePath("Export the dashboard", d.Name, json) is not { } path) return;
+        try { File.WriteAllText(path, EquipmentFiles.WriteDashboard(ToModels(), d.ToModel(), json)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Views.MessageDialog.Show(ex.Message, "Export dashboard", MessageBoxButton.OK, MessageBoxImage.Error); }
+    }
+
+    /// <summary>Import…: adds a dashboard from a file; its panels find their nodes by path.</summary>
+    private void ImportDashboard()
+    {
+        if (OpenPath("Import a dashboard") is not { } path) return;
+        try
+        {
+            var (model, skipped) = EquipmentFiles.ReadDashboard(ToModels(), File.ReadAllText(path));
+            model.Name = UniqueName(model.Name, Dashboards.Select(x => x.Name), keep: true);
+            var d = new DashboardViewModel(model, this);
+            Dashboards.Add(d);
+            SelectedDashboard = d;
+            OnChanged();
+            var text = $"Imported dashboard '{d.Name}' with {Count(d.Panels.Count, "panel")}.";
+            if (skipped > 0) text += $" Skipped {Count(skipped, "panel")} whose node isn't in the equipment model.";
+            Views.MessageDialog.Show(text, "Import dashboard");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
+        {
+            Views.MessageDialog.Show(ex.Message, "Import dashboard", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 }
 
@@ -506,7 +681,8 @@ public sealed class EquipmentNodeViewModel : ObservableObject
     }
 
     public string Id { get; }
-    public EquipmentNodeViewModel? Parent { get; }
+    /// <summary>The node above; changes when the node is dragged onto another parent.</summary>
+    public EquipmentNodeViewModel? Parent { get; set; }
     public string Description { get; }
     public string Name { get => _name; set => SetProperty(ref _name, value); }
     public bool IsExpanded { get => _isExpanded; set => SetProperty(ref _isExpanded, value); }
@@ -650,15 +826,37 @@ public sealed class DashboardPanelViewModel : ObservableObject
     private IReadOnlyList<PanelSectionViewModel> _sections = [];
     private string _emptyText = string.Empty;
 
+    private bool _isSelected;
+
     public DashboardPanelViewModel(DashboardPanel model, EquipmentViewModel owner)
     {
         _owner = owner;
         Id = model.Id;
         NodeId = model.NodeId;
+        Order.AddRange(model.Order);
+        Hidden.AddRange(model.Hidden);
     }
 
     public string Id { get; }
     public string NodeId { get; }
+
+    /// <summary>Tag references in the order the items were dragged into.</summary>
+    public List<string> Order { get; } = [];
+
+    /// <summary>Tag references removed from the panel.</summary>
+    public List<string> Hidden { get; } = [];
+
+    /// <summary>Selected with a click, Shift/Ctrl+click or a box dragged across panels; Delete removes the selected panels.</summary>
+    public bool IsSelected { get => _isSelected; set => SetProperty(ref _isSelected, value); }
+
+    /// <summary>The context menu's Remove: every selected panel when this one is selected.</summary>
+    public string RemoveText => IsSelected && _owner.SelectedPanels().Count is var n and > 1 ? $"Remove {n} panels" : "Remove panel";
+
+    internal void RaiseRemoveText() => OnPropertyChanged(nameof(RemoveText));
+
+    public string ShowRemovedText => $"Show removed items ({Hidden.Count})";
+    public bool HasRemovedItems => Hidden.Count > 0;
+    public ICommand ShowRemovedItemsCommand => _owner.ShowRemovedItemsCommand;
     public string Title { get => _title; private set => SetProperty(ref _title, value); }
     public string Path { get => _path; private set { if (SetProperty(ref _path, value)) OnPropertyChanged(nameof(HasPath)); } }
     public bool HasPath => Path.Length > 0;
@@ -679,10 +877,12 @@ public sealed class DashboardPanelViewModel : ObservableObject
         Title = node?.Name ?? "Missing node";
         Path = node?.ParentPath ?? string.Empty;
         EmptyText = dashboard.IncludeOutputs ? "No tags. Assign tags to this node, or the nodes under it." : "No inputs. Assign tags to this node, or the nodes under it, as inputs.";
+        OnPropertyChanged(nameof(ShowRemovedText));
+        OnPropertyChanged(nameof(HasRemovedItems));
         if (node == null) { Sections = []; return; }
         var ownPanels = dashboard.Panels.Where(p => p != this).Select(p => p.NodeId).ToHashSet(StringComparer.Ordinal);
-        Sections = EquipmentTree.PanelSections(node.ToModel(), dashboard.IncludeOutputs, ownPanels)
-            .Select(s => new PanelSectionViewModel(s.Heading, s.Inputs.Select(t => new PanelControlViewModel(t, _owner.Directory)).ToList()))
+        Sections = EquipmentTree.PanelSections(node.ToModel(), dashboard.IncludeOutputs, ownPanels, ToModel())
+            .Select(s => new PanelSectionViewModel(s.Heading, s.Inputs.Select(t => new PanelControlViewModel(t, _owner.Directory, this, _owner.RemoveItemCommand)).ToList()))
             .ToList();
     }
 
@@ -691,7 +891,7 @@ public sealed class DashboardPanelViewModel : ObservableObject
         foreach (var s in Sections) foreach (var c in s.Controls) c.Refresh();
     }
 
-    public DashboardPanel ToModel() => new() { Id = Id, NodeId = NodeId };
+    public DashboardPanel ToModel() => new() { Id = Id, NodeId = NodeId, Order = [.. Order], Hidden = [.. Hidden] };
 }
 
 public sealed class PanelSectionViewModel(string heading, IReadOnlyList<PanelControlViewModel> controls)
@@ -715,9 +915,11 @@ public sealed class PanelControlViewModel : ObservableObject
     private string? _writeError;
     private bool _isMissing;
 
-    public PanelControlViewModel(EquipmentTag tag, ProjectTagDirectory directory)
+    public PanelControlViewModel(EquipmentTag tag, ProjectTagDirectory directory, DashboardPanelViewModel panel, ICommand removeCommand)
     {
         _directory = directory;
+        Panel = panel;
+        RemoveCommand = removeCommand;
         Reference = tag.Reference;
         var probe = directory.Probe(tag.Reference);
         Display = probe?.Display ?? directory.DisplayReference(tag.Reference);
@@ -727,6 +929,11 @@ public sealed class PanelControlViewModel : ObservableObject
         ToolTip = probe == null ? $"No tag '{Display}'" : $"{Display} · {probe.DataType}{(IsOutput ? " · Output (read-only)" : "")}";
         Refresh();
     }
+
+    public DashboardPanelViewModel Panel { get; }
+
+    /// <summary>Remove from panel (the item's context menu).</summary>
+    public ICommand RemoveCommand { get; }
 
     public string Reference { get; }
     public string Display { get; }

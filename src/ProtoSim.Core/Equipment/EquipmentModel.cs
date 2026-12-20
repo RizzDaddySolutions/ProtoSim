@@ -79,7 +79,13 @@ public sealed class DashboardPanel
     /// <summary><see cref="EquipmentNode.Id"/> of the node the panel shows.</summary>
     public string NodeId { get; set; } = string.Empty;
 
-    public DashboardPanel Clone() => new() { Id = Id, NodeId = NodeId };
+    /// <summary>Tag references in the order the panel shows them (items dragged to rearrange them); others follow.</summary>
+    public List<string> Order { get; set; } = [];
+
+    /// <summary>Tag references removed from the panel (Remove from panel); Show removed items brings them back.</summary>
+    public List<string> Hidden { get; set; } = [];
+
+    public DashboardPanel Clone() => new() { Id = Id, NodeId = NodeId, Order = [.. Order], Hidden = [.. Hidden] };
 }
 
 /// <summary>A group of tags on a panel: the node's own (empty heading) or one node below it.</summary>
@@ -113,12 +119,19 @@ public static class EquipmentTree
     /// unless <paramref name="includeOutputs"/> is set. Nodes in <paramref name="ownPanels"/> (they have their own panel
     /// on the dashboard) are left out with everything under them.
     /// </summary>
-    public static IReadOnlyList<PanelSection> PanelSections(EquipmentNode node, bool includeOutputs = false, IReadOnlySet<string>? ownPanels = null)
+    public static IReadOnlyList<PanelSection> PanelSections(EquipmentNode node, bool includeOutputs = false, IReadOnlySet<string>? ownPanels = null,
+        DashboardPanel? panel = null)
     {
+        // The panel's own changes: items removed from it are left out, and items dragged into an order keep it.
+        var hidden = new HashSet<string>(panel?.Hidden ?? [], StringComparer.OrdinalIgnoreCase);
+        var order = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var r in panel?.Order ?? []) order.TryAdd(r, order.Count);
         var sections = new List<PanelSection>();
         void Add(EquipmentNode n, string heading)
         {
-            var tags = ShownTags(n, includeOutputs).ToList();
+            var tags = ShownTags(n, includeOutputs).Where(t => !hidden.Contains(t.Reference))
+                .Select((t, i) => (t, i)).OrderBy(x => order.TryGetValue(x.t.Reference, out int k) ? k : int.MaxValue).ThenBy(x => x.i)
+                .Select(x => x.t).ToList();
             if (tags.Count > 0) sections.Add(new PanelSection(heading, tags));
             foreach (var child in n.Children)
                 if (ownPanels == null || !ownPanels.Contains(child.Id))
@@ -126,6 +139,34 @@ public static class EquipmentTree
         }
         Add(node, string.Empty);
         return sections;
+    }
+
+    /// <summary>
+    /// Moves the item <paramref name="reference"/> before (or, with <paramref name="after"/>, after) <paramref name="target"/>
+    /// in <paramref name="shown"/> (the panel's items as shown) and stores the result as the panel's order.
+    /// </summary>
+    public static void MoveItem(DashboardPanel panel, IReadOnlyList<string> shown, string reference, string target, bool after)
+    {
+        var list = shown.ToList();
+        if (!list.Remove(reference)) return;
+        int at = list.IndexOf(target);
+        if (at < 0) return;
+        list.Insert(after ? at + 1 : at, reference);
+        panel.Order = list;
+    }
+
+    /// <summary>
+    /// Moves <paramref name="moving"/> (in their current order) before the item at <paramref name="index"/> of
+    /// <paramref name="list"/> as it is before the move (<paramref name="index"/> = Count: to the end). Panels dragged
+    /// to rearrange them.
+    /// </summary>
+    public static void MoveTo<T>(IList<T> list, IReadOnlyCollection<T> moving, int index)
+    {
+        var items = list.Where(moving.Contains).ToList();
+        if (items.Count == 0) return;
+        int before = list.Take(Math.Clamp(index, 0, list.Count)).Count(x => !moving.Contains(x));
+        foreach (var x in items) list.Remove(x);
+        for (int i = 0; i < items.Count; i++) list.Insert(before + i, items[i]);
     }
 
     /// <summary>The node's own tags a panel shows: its inputs, and its outputs when <paramref name="includeOutputs"/> is set.</summary>

@@ -122,4 +122,58 @@ public class EquipmentTests
         Assert.Equal(EquipmentTagDirection.Output, pump.Tags[1].Direction);
         Assert.Equal("PLC/Line2.Mode", Assert.Single(roots[1].Tags).Reference);
     }
+
+    [Fact]
+    public void Panels_leave_out_removed_items_and_keep_their_order()
+    {
+        var node = new EquipmentNode { Name = "Pump", Tags = [Input("PLC/A"), Input("PLC/B"), Input("PLC/C"), Input("PLC/D")] };
+        var panel = new DashboardPanel { NodeId = node.Id, Hidden = ["plc/b"] };
+
+        EquipmentTree.MoveItem(panel, ["PLC/A", "PLC/C", "PLC/D"], "PLC/D", "PLC/A", after: false);
+
+        var section = Assert.Single(EquipmentTree.PanelSections(node, panel: panel));
+        Assert.Equal(["PLC/D", "PLC/A", "PLC/C"], section.Inputs.Select(t => t.Reference));
+    }
+
+    [Fact]
+    public void Panels_move_together_keeping_their_order()
+    {
+        List<string> list = ["a", "b", "c", "d", "e"];
+        EquipmentTree.MoveTo(list, ["b", "d"], 5);
+        Assert.Equal(["a", "c", "e", "b", "d"], list);
+        EquipmentTree.MoveTo(list, ["b", "d"], 0);
+        Assert.Equal(["b", "d", "a", "c", "e"], list);
+        EquipmentTree.MoveTo(list, ["a"], 4);
+        Assert.Equal(["b", "d", "c", "a", "e"], list);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_equipment_model_and_a_dashboard_round_trip_through_files(bool json)
+    {
+        var motor = new EquipmentNode { Name = "Motor, main", Tags = [Input("PLC/Speed", "Speed \"rpm\"")] };
+        var pump = new EquipmentNode { Name = "Pump", Tags = [Output("PLC/Running")], Children = [motor, new() { Name = "Empty" }] };
+        var dashboard = new Dashboard { Name = "Main", IncludeOutputs = true, Panels = [new() { NodeId = motor.Id, Order = ["PLC/Speed"], Hidden = ["PLC/X"] }] };
+
+        var equipmentText = EquipmentFiles.WriteEquipment([pump], json);
+        var dashboardText = EquipmentFiles.WriteDashboard([pump], dashboard, json);
+
+        List<EquipmentNode> roots = [];
+        Assert.Equal(new EquipmentImportResult(3, 2, 0), EquipmentFiles.ReadEquipment(roots, equipmentText));
+        Assert.Equal(new EquipmentImportResult(0, 0, 2), EquipmentFiles.ReadEquipment(roots, equipmentText));
+        var copy = Assert.Single(roots);
+        Assert.Equal(["Motor, main", "Empty"], copy.Children.Select(c => c.Name));
+        Assert.Equal(EquipmentTagDirection.Output, copy.Tags[0].Direction);
+        Assert.Equal("Speed \"rpm\"", copy.Children[0].Tags[0].Label);
+
+        var (read, skipped) = EquipmentFiles.ReadDashboard(roots, dashboardText);
+        Assert.Equal(0, skipped);
+        Assert.Equal("Main", read.Name);
+        Assert.True(read.IncludeOutputs);
+        var panel = Assert.Single(read.Panels);
+        Assert.Equal(copy.Children[0].Id, panel.NodeId);
+        Assert.Equal(["PLC/Speed"], panel.Order);
+        Assert.Equal(["PLC/X"], panel.Hidden);
+    }
 }
