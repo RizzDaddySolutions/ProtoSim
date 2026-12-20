@@ -41,6 +41,12 @@ public sealed class ProjectDocument : IJsonOnDeserialized
     /// <summary>Start the logic engine when the project opens.</summary>
     public bool LogicAutoRun { get; set; }
 
+    /// <summary>The equipment model: nested nodes with project tags assigned to them.</summary>
+    public List<Equipment.EquipmentNode> Equipment { get; set; } = [];
+
+    /// <summary>Dashboards of simulation panels generated from <see cref="Equipment"/> nodes.</summary>
+    public List<Equipment.Dashboard> Dashboards { get; set; } = [];
+
     /// <summary>Files from before program instances: every program gets one instance, and the engine its fastest scan rate.</summary>
     void IJsonOnDeserialized.OnDeserialized()
     {

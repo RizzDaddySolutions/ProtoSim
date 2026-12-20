@@ -128,6 +128,7 @@
   <a href="#simulation-kinds">Simulation kinds</a>
   <a href="#csv">Import &amp; export tags</a>
   <a href="#logic">Logic designer</a>
+  <a href="#equipment">Equipment and dashboards</a>
   <a href="#record-replay">Record &amp; replay</a>
   <a href="#scenarios">Scenario scripts</a>
   <a href="#traffic">Traffic</a>
@@ -304,6 +305,13 @@
   <p><strong>Run</strong> starts every enabled instance of every enabled program at the engine's fixed <em>Scan</em> interval (100 ms by default, set in the toolbar). Every scan runs every instance once with the same time step, and scans that run long are counted as overruns in the status. Blocks are evaluated in data-flow order. Loops are allowed: a block fed by its own output sees the previous scan's value, so a pump that drains a tank whose level controls the pump just works. While running, every port shows its value, wires carrying true turn green, values appear in the block headers, and blocks with a problem (unknown tag, bad parameter) are outlined in red with the reason in a tooltip. Edits apply straight away, and timers, counters and latches keep their state. Tags written by <em>Tag out</em> blocks stop simulating while the logic runs and resume when it stops. Bool signals are 1 and 0, and numbers flow as decimals and are converted to each tag's data type when written.</p>
   <p>Double-click the displayed value on a <em>Tag in</em> or <em>Tag out</em> block to enter a new value for the selected live instance's tag. Only writable tags can be changed; invalid values, read-only sources and rejected writes show an error. Logic or simulation may overwrite a manual edit on its next update.</p>
   <p>Programs are saved with the project, and <em>Run when the project opens</em> starts them automatically. Remote tags are displayed as <code>Endpoint/Tag</code>, without internal IDs, while their saved identities survive renames. Local tag references use device and tag names, so renaming a local device or tag means updating the blocks that use it.</p>
+</section>
+
+<section id="equipment">
+  <h2>Equipment and dashboards</h2>
+  <p>Choose <strong>Equipment &gt; Equipment and dashboards</strong> (Ctrl+E) to group project tags into an <em>equipment model</em> and build simulation panels from it. On the left, <strong>+ Node</strong> adds a top-level node (a site, a line, a machine) and <strong>+ Child</strong> adds one under the selected node; the pencil renames it and the bin deletes it with everything under it.</p>
+  <p>Select a node and choose <strong>Assign tags…</strong> to tick any local or remote tags for it. In the <em>Assigned tags</em> grid, <strong>Direction</strong> says whether a tag is an <em>Input</em> (a value you set while simulating) or an <em>Output</em> (a value the equipment produces). New tags start as inputs, except read-only remote tags, which start as outputs. <strong>Label</strong> is the name shown on dashboards instead of the tag's name.</p>
+  <p>Drag a node from the tree onto the dashboard (or select it and press the arrow button) to add its <strong>simulation panel</strong>. The panel has a control for every input of the node and of the nodes under it, grouped under each node's path: a switch for Bool tags and a field for numbers and text. Type a value and press Enter (or leave the field) to write it. Outputs are left out, since they can't be written. Panels follow the model: assign a tag, change a direction or rename a node and the panels update. A tag that can't be written (its source is a read-only remote tag) shows a disabled control with the reason. Add more dashboards with <strong>+ Dashboard</strong>. The model and the dashboards are saved with the project.</p>
 </section>
 
 <section id="record-replay">

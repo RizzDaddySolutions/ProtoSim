@@ -55,6 +55,39 @@ public sealed class RuntimeTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Equipment_model_and_dashboards_are_kept_applied_and_saved()
+    {
+        var node = new Core.Equipment.EquipmentNode
+        {
+            Name = "Pump 1",
+            Tags = [new() { Reference = "Pump station/Run" }, new() { Reference = "Pump station/Speed", Direction = Core.Equipment.EquipmentTagDirection.Output }],
+            Children = [new() { Name = "Motor", Tags = [new() { Reference = "Pump station/Current", Label = "Amps" }] }],
+        };
+        var doc = new ProjectDocument
+        {
+            Equipment = [node],
+            Dashboards = [new() { Name = "Main", Panels = [new() { NodeId = node.Id }] }],
+        };
+        await using (var rt = NewRuntime())
+        {
+            await rt.ApplyAsync(doc);
+            var applied = await rt.ToDocumentAsync();
+            Assert.Equal(JsonSerializer.Serialize(doc.Equipment, ProjectSerializer.Options), JsonSerializer.Serialize(applied.Equipment, ProjectSerializer.Options));
+            Assert.Equal(node.Id, Assert.Single(Assert.Single(applied.Dashboards).Panels).NodeId);
+            await rt.SaveAsync();
+        }
+        await using (var rt = NewRuntime())
+        {
+            await rt.OpenAsync();
+            var reopened = await rt.ToDocumentAsync();
+            var n = Assert.Single(reopened.Equipment);
+            Assert.Equal("Motor", Assert.Single(n.Children).Name);
+            Assert.Equal(Core.Equipment.EquipmentTagDirection.Output, n.Tags[1].Direction);
+            Assert.Equal("Main", Assert.Single(reopened.Dashboards).Name);
+        }
+    }
+
+    [Fact]
     public async Task Auto_start_devices_start_when_the_project_opens()
     {
         var doc = new ProjectDocument

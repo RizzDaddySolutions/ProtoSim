@@ -1,4 +1,5 @@
 using ProtoSim.Core.Data;
+using ProtoSim.Core.Equipment;
 using ProtoSim.Core.Logic;
 using ProtoSim.Core.Network;
 using ProtoSim.Core.Project;
@@ -193,6 +194,7 @@ public sealed class SimulatorRuntime : IAsyncDisposable
         SynchronizeClientBindings();
 
         SetLogic(doc);
+        SetEquipment(doc);
         if (_logic.IsRunning) LoadLogicEngine();
         UpdateWarnings(missing);
         MarkChanged();
@@ -297,6 +299,7 @@ public sealed class SimulatorRuntime : IAsyncDisposable
         SynchronizeClientBindings();
 
         SetLogic(doc);
+        SetEquipment(doc);
         UpdateWarnings(missing);
 
         foreach (var d in _devices.Where(d => d.AutoStart)) await d.StartAsync();
@@ -321,6 +324,8 @@ public sealed class SimulatorRuntime : IAsyncDisposable
         {
             _programs = [];
             _instances = [];
+            _equipment = [];
+            _dashboards = [];
         }
         Tags.Refresh(_devices);
     }
@@ -363,6 +368,11 @@ public sealed class SimulatorRuntime : IAsyncDisposable
         doc.LogicInstances = LogicInstances.Select(i => i.Clone()).ToList();
         doc.LogicScanMs = LogicScanMs;
         doc.LogicAutoRun = LogicAutoRun;
+        lock (_gateLogic)
+        {
+            doc.Equipment = _equipment.Select(n => n.Clone()).ToList();
+            doc.Dashboards = _dashboards.Select(d => d.Clone()).ToList();
+        }
         return doc;
     }
 
@@ -447,6 +457,19 @@ public sealed class SimulatorRuntime : IAsyncDisposable
         Tags.Refresh(_devices, _clients);
         LoadLogicEngine();
         _logic.Start();
+    }
+
+    /// <summary>The equipment model and dashboards. The runtime only keeps them for the editors and the project file.</summary>
+    private List<EquipmentNode> _equipment = [];
+    private List<Dashboard> _dashboards = [];
+
+    private void SetEquipment(ProjectDocument doc)
+    {
+        lock (_gateLogic)
+        {
+            _equipment = doc.Equipment.Select(n => n.Clone()).ToList();
+            _dashboards = doc.Dashboards.Select(d => d.Clone()).ToList();
+        }
     }
 
     private void SetLogic(ProjectDocument doc)

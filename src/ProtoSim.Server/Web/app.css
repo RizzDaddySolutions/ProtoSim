@@ -411,3 +411,56 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none 
 .navpanel.floating { flex: 1 1 0; }
 .navpanel.floating .navhead .btn.dock { display: none; }
 .btn.big { padding: 8px 16px; }
+
+/* ---- Equipment and dashboards (DashboardView.axaml) ---- */
+.dash { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.dash-body { flex: 1; min-height: 0; display: flex; margin: 0 12px 12px; }
+.dash-side { flex: none; width: 400px; min-width: 220px; display: flex; flex-direction: column; min-height: 0; }
+.eq-head { margin: 0 0 6px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
+.dash-hsplit + .eq-head { margin-top: 6px; }
+.eq-tools { display: flex; margin-bottom: 6px; flex: none; }
+.btn.small { min-height: 28px; height: 28px; min-width: 30px; padding: 0 8px; margin-right: 4px; }
+.btn.small.icon-only { padding: 0 8px; }
+.eq-box { flex: 1 1 0; min-height: 60px; position: relative; display: flex; flex-direction: column; }
+.eq-tree { flex: 1; min-height: 0; overflow: auto; background: var(--panel); border: 1px solid var(--control-stroke); padding: 2px 0; }
+.eq-hint { position: absolute; left: 12px; top: 12px; right: 12px; pointer-events: none; white-space: normal; }
+.eq-node { display: flex; align-items: center; min-height: 30px; padding-right: 8px; cursor: pointer; user-select: none; }
+.eq-node:hover { background: var(--hover); }
+/* TreeView's selected item is a stronger accent than the ListBox selection. */
+.eq-node.selected { background: rgba(0,120,215,.78); }
+.eq-node.selected:hover { background: rgba(0,120,215,.85); }
+.eq-node .chev { width: 24px; flex: none; display: flex; justify-content: center; align-items: center; align-self: stretch; }
+.eq-node .chev svg { width: 11px; height: 11px; }
+.eq-node .name { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.eq-node .caption { margin: 0 4px 0 8px; white-space: nowrap; }
+.dash-hsplit { flex: none; height: 5px; cursor: row-resize; }
+.dash-surface { flex: 1; min-width: 0; position: relative; overflow-y: auto; background: var(--panel); border: 1px solid var(--control-stroke); border-radius: 4px; }
+.dash-surface.drop { box-shadow: inset 0 0 0 2px var(--accent-fill); }
+.dash-panels { display: flex; flex-wrap: wrap; align-items: flex-start; align-content: flex-start; padding: 12px 0 0 12px; }
+.dash-hint { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: 420px; text-align: center; white-space: normal; pointer-events: none; }
+.dash-panel { width: 300px; margin: 0 12px 12px 0; padding: 10px 10px 12px 14px; background: var(--card); border: 1px solid var(--card-stroke); border-radius: 8px; }
+.dash-panel .panel-head { display: flex; align-items: flex-start; }
+.dash-panel .panel-head .texts { flex: 1; min-width: 0; align-self: center; }
+.dash-panel .panel-title { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dash-panel .panel-close { background: transparent; padding: 6px; min-height: 0; }
+.dash-panel .panel-close svg { width: 10px; height: 10px; }
+.dash-panel .panel-empty { margin-top: 8px; white-space: normal; }
+.dash-panel .panel-section { font-size: 12px; font-weight: 600; color: var(--muted); margin: 10px 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dash-panel .panel-input { margin-top: 6px; }
+.dash-panel .panel-row { display: grid; grid-template-columns: minmax(0, 1fr) 130px; align-items: center; min-height: 32px; }
+.dash-panel .panel-label { margin-right: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dash-panel .panel-field { width: 130px; min-height: 30px; }
+.dash-panel .panel-missing, .dash-panel .panel-problem { font-size: 12px; color: var(--error); white-space: normal; }
+.dash-panel .panel-problem { margin-top: 2px; }
+.pick-many { background: var(--panel); overflow-y: auto; padding: 2px 0; gap: 0; }
+.pick-many .mi.check { display: flex; gap: 8px; min-height: 34px; padding: 0 8px; border-radius: 0; }
+
+/* ToggleSwitch (Fluent): a 40 x 20 track with the On/Off text after it. */
+.switch { display: inline-flex; align-items: center; gap: 10px; user-select: none; }
+.sw { appearance: none; width: 40px; height: 20px; margin: 0; border-radius: 10px; border: 1px solid var(--check-border); background: var(--input); position: relative; flex: none; transition: background .1s; }
+.sw::after { content: ""; position: absolute; left: 4px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--text); transition: left .1s; }
+.sw:hover:not(:disabled) { border-color: var(--input-border-hover); }
+.sw:checked { background: var(--system-accent); border-color: var(--system-accent); }
+.sw:checked::after { left: 24px; background: #fff; }
+.sw:disabled { opacity: .45; }
+.sw:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }

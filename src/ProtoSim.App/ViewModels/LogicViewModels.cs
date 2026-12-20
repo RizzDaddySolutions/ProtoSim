@@ -83,6 +83,60 @@ public sealed class ProjectTagDirectory : ITagDirectory
         else throw new InvalidOperationException("The tag is unavailable.");
     }
 
+    /// <summary>What a dashboard control shows for a tag: its value, and whether the user can change it.</summary>
+    public sealed record TagProbe(string Display, TagDataType DataType, string Value, bool CanEdit, string? Problem);
+
+    /// <summary>
+    /// The tag's live value and whether it can be set by hand, by the same rules as the tag grids: a local tag can be
+    /// unless it takes its value from a read-only remote tag; a remote endpoint's tag when the remote side accepts writes.
+    /// Null when there is no such tag.
+    /// </summary>
+    public TagProbe? Probe(string reference)
+    {
+        var tag = Find(reference);
+        if (tag == null) return null;
+        var display = DisplayReference(reference);
+        if (_remoteTags.TryGetValue(tag, out var remote))
+            return new(display, remote.Tag.DataType, remote.Tag.ValueText, remote.Tag.CanWrite,
+                remote.Tag.Error ?? (remote.Tag.CanWrite ? null : "The remote tag is read-only."));
+        if (!_localTags.TryGetValue(tag, out var local)) return null;
+        string value;
+        try { value = tag.Binding is { } b ? ValueConverter.Format(b.Read()) : string.Empty; }
+        catch (Exception) { value = string.Empty; }
+        bool canEdit = tag.CanEditValue && tag.Binding != null;
+        return new(display, tag.DataType, value, canEdit,
+            tag.SourceError ?? (tag.Binding == null ? local.Tag.Error ?? "The tag address is invalid." : canEdit ? null : "The remote source tag is read-only."));
+    }
+
+    /// <summary>Sets a tag's value as typing it into the tag grid does (on the server too while connected to one).</summary>
+    public async Task SetValueAsync(string reference, string value)
+    {
+        var tag = Find(reference) ?? throw new InvalidOperationException("The tag is unavailable.");
+        var converted = ValueConverter.Coerce(value, tag.DataType);
+        if (_remoteTags.TryGetValue(tag, out var remote))
+        {
+            if (!remote.Tag.CanWrite) throw new InvalidOperationException(remote.Tag.Error ?? "The remote tag is read-only.");
+            if (RemoteSession.Current is { } server)
+            {
+                await server.FlushAsync();
+                await server.Client.WriteClientTagAsync(remote.Client.Id, remote.Tag.Id, ValueConverter.Format(converted));
+            }
+            else
+            {
+                remote.Tag.RequestWrite(converted);
+                await remote.Client.ReadAsync();
+                if (remote.Tag.HasError) throw new InvalidOperationException(remote.Tag.Error);
+            }
+        }
+        else if (_localTags.TryGetValue(tag, out var local))
+        {
+            if (!tag.CanEditValue) throw new InvalidOperationException(tag.SourceError ?? "The remote source tag is read-only.");
+            local.Tag.ValueText = ValueConverter.Format(converted);
+            if (local.Tag.Error is { } error) throw new InvalidOperationException(error);
+        }
+        else throw new InvalidOperationException("The tag is unavailable.");
+    }
+
     /// <summary>Tag references for pickers, by device or client then tag name.</summary>
     public IReadOnlyList<string> References { get; private set; } = [];
     public int Revision { get; private set; }
