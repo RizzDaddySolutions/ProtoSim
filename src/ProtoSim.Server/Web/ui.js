@@ -359,10 +359,19 @@ export function floatWindow(title, content, { key, width = 420, height = 520, on
     const sx = e.clientX, sy = e.clientY, w = r.w, hh = r.h;
     drag(e, ev => { r.w = Math.max(240, w + ev.clientX - sx); r.h = Math.max(160, hh + ev.clientY - sy); place(); }, save);
   });
-  el.addEventListener('pointerdown', () => { el.parentElement?.append(el); });
+  // Raise with z-index, not by moving the node: moving it between pointerdown and pointerup
+  // cancels the click, which made the dock buttons and double-click do nothing.
+  el.addEventListener('pointerdown', () => raiseFloat(el));
   const dock = () => { el.remove(); onDock?.(); };
   dockBtn.addEventListener('click', dock);
   titleBar.addEventListener('dblclick', e => { if (!e.target.closest('button')) dock(); });
   document.getElementById('floatLayer').append(el);
+  raiseFloat(el);
   return { element: el, body, close: () => el.remove() };
+}
+
+let floatZ = 1;
+/** Brings an undocked window to the front without moving it in the DOM. */
+export function raiseFloat(el) {
+  if (Number(el.style.zIndex) !== floatZ) el.style.zIndex = String(++floatZ);
 }

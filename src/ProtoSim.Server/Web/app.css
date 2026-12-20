@@ -163,7 +163,8 @@ label.check { display: inline-flex; align-items: center; gap: 8px; min-height: 3
 .page { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
 /* Undocked panels float over the window, like the desktop's own windows. */
-.float-win { position: fixed; z-index: 1500; display: flex; flex-direction: column; background: var(--window); border: 1px solid var(--overlay-stroke); border-radius: 8px; box-shadow: var(--shadow); min-width: 240px; min-height: 160px; overflow: hidden; }
+#floatLayer { position: fixed; inset: 0; z-index: 1500; pointer-events: none; }
+.float-win { position: fixed; z-index: 1; pointer-events: auto; display: flex; flex-direction: column; background: var(--window); border: 1px solid var(--overlay-stroke); border-radius: 8px; box-shadow: var(--shadow); min-width: 240px; min-height: 160px; overflow: hidden; }
 .float-win .float-title { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; cursor: grab; user-select: none; background: var(--panel); border-bottom: 1px solid var(--divider); }
 .float-win .float-title .t { flex: 1; font-size: 12px; font-weight: 600; }
 .float-win .float-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 10px; }
