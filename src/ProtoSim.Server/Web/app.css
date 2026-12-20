@@ -442,6 +442,18 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none 
 .eq-node .name { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .eq-node .caption { margin: 0 4px 0 8px; white-space: nowrap; }
 .dash-hsplit { flex: none; height: 5px; cursor: row-resize; }
+/* The logic attached to the selected node (a ListBox on the desktop, 132px high). */
+.eq-box.eq-logic { flex: 0 0 132px; }
+.eq-logic-list { flex: 1; min-height: 0; overflow: auto; background: var(--panel); border: 1px solid var(--control-stroke); }
+.eq-logic-row { display: flex; align-items: center; min-height: 40px; padding: 4px 8px; cursor: default; user-select: none; }
+.eq-logic-row:hover { background: var(--hover); }
+.eq-logic-row.selected { background: var(--select); }
+.eq-logic-row.selected:hover { background: var(--select-hover); }
+.eq-logic-row .iv-status { flex: none; margin-right: 10px; }
+.eq-logic-row .texts { flex: 1; min-width: 0; }
+.eq-logic-row .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.eq-logic-row .prog { font-weight: 400; color: var(--muted); white-space: pre; }
+.eq-logic-row .caption { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dash-surface { flex: 1; min-width: 0; position: relative; overflow-y: auto; background: var(--panel); border: 1px solid var(--control-stroke); border-radius: 4px; }
 .dash-surface.drop { box-shadow: inset 0 0 0 2px var(--accent-fill); }
 .dash-panels { display: flex; flex-wrap: wrap; align-items: flex-start; align-content: flex-start; padding: 12px 0 0 12px; }

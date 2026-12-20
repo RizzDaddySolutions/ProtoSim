@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
@@ -105,6 +106,35 @@ public partial class DashboardView : UserControl
                 return PanelList.IndexFromContainer(panels[i]);
         }
         return -1;
+    }
+
+    // ---- Logic attached to a node ----
+
+    /// <summary>The Attach logic menu: every program (a template), then New program….</summary>
+    private void OnAttachLogicClick(object? sender, RoutedEventArgs e)
+    {
+        if (Model is not { } vm || sender is not Control button) return;
+        var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
+        // The menu closes before the name prompt or the values window opens over it.
+        MenuItem Item(string header, ProgramViewModel? program)
+        {
+            var item = new MenuItem { Header = header };
+            item.Click += (_, _) =>
+            {
+                menu.Hide();
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => vm.AttachLogicCommand.Execute(program), Avalonia.Threading.DispatcherPriority.Background);
+            };
+            return item;
+        }
+        foreach (var program in vm.Programs) menu.Items.Add(Item(program.Name, program));
+        if (vm.Programs.Count > 0) menu.Items.Add(new Separator());
+        menu.Items.Add(Item("New program…", null));
+        menu.ShowAt(button);
+    }
+
+    private void OnLogicDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is InstanceViewModel i) Model?.EditLogicValuesCommand.Execute(i);
     }
 
     // ---- Number and text fields: Enter or leaving the field writes the value ----

@@ -260,7 +260,7 @@ function showSelection(force = false) {
   const c = sel?.kind === 'client' ? findClient(sel.key) : null;
   if (d) page = devicePage(d);
   else if (c) page = clientPage(c);
-  else if (sel?.kind === 'equipment') page = dashboardPage();
+  else if (sel?.kind === 'equipment') page = dashboardPage({ onOpenProgram: openInDesigner });
   clear(main).append(page ? page.element : welcome());
 }
 
@@ -275,6 +275,13 @@ function welcome() {
 }
 
 function showEquipment() { select({ kind: 'equipment', key: '' }); }
+
+/** Shows a program in the logic designer (from logic attached to an equipment node). */
+function openInDesigner(program, instance) {
+  logic ||= logicPage({ onUndock: toggleLogicDock, isUndocked: () => !!logicWindow });
+  logic.openProgram(program.id, instance?.id);
+  showLogic();
+}
 
 function showLogic() {
   if (logicWindow) { raiseFloat(logicWindow.element); return; }

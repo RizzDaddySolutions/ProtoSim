@@ -469,6 +469,7 @@ public sealed class SimulatorRuntime : IAsyncDisposable
         {
             _equipment = doc.Equipment.Select(n => n.Clone()).ToList();
             _dashboards = doc.Dashboards.Select(d => d.Clone()).ToList();
+            EquipmentTree.RemoveMissingLogic(_equipment, doc.LogicInstances.Select(i => i.Id));
         }
     }
 

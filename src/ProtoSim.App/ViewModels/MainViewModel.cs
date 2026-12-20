@@ -52,7 +52,8 @@ public sealed partial class MainViewModel : ObservableObject
             .Select(p => new PluginActionViewModel(p.DisplayName, p.Description, new RelayCommand(() => AddDevice(p)))).ToList();
         Logic = new LogicViewModel(TagDirectory);
         Logic.SaveProjectAsync = () => SaveAsync(false);
-        Equipment = new EquipmentViewModel(TagDirectory);
+        Equipment = new EquipmentViewModel(TagDirectory, Logic);
+        Equipment.ShowProgram = OpenProgramInDesigner;
         Logging = new LoggingService();
         GlobalLog = new LogViewModel(Logging.ViewerLog, Logging);
         Devices.CollectionChanged += OnLogSourcesChanged;
@@ -477,6 +478,18 @@ public sealed partial class MainViewModel : ObservableObject
         SelectedClient = null;
         OnPropertyChanged(nameof(SelectedDevice));
         Selected = Equipment;
+    }
+
+    /// <summary>Opens <paramref name="program"/> in the logic designer (from logic attached to an equipment node).</summary>
+    private void OpenProgramInDesigner(ProgramViewModel program)
+    {
+        if (!ReferenceEquals(Logic.SelectedProgram, program))
+        {
+            if (Logic.SelectedProgram != null && Logic.Programs.Contains(Logic.SelectedProgram) && !Logic.ConfirmProgramChange()) return;
+            if (!Logic.Programs.Contains(program)) return;
+            Logic.SelectedProgram = program;
+        }
+        ShowLogic();
     }
 
     private void ShowLogic()

@@ -15,14 +15,18 @@ namespace ProtoSim.App.ViewModels;
 public sealed class EquipmentViewModel : ObservableObject
 {
     private readonly ProjectTagDirectory _directory;
+    private readonly LogicViewModel _logic;
     private EquipmentNodeViewModel? _selectedNode;
+    private InstanceViewModel? _selectedLogic;
+    private IReadOnlyList<InstanceViewModel> _selectedNodeLogic = [];
     private DashboardViewModel? _selectedDashboard;
     private EquipmentTagViewModel? _selectedTag;
     private int _structure;
 
-    public EquipmentViewModel(ProjectTagDirectory directory)
+    public EquipmentViewModel(ProjectTagDirectory directory, LogicViewModel logic)
     {
         _directory = directory;
+        _logic = logic;
         AddNodeCommand = new RelayCommand(() => AddNode(null));
         AddChildNodeCommand = new RelayCommand(() => AddNode(SelectedNode), () => SelectedNode != null);
         RenameNodeCommand = new RelayCommand(RenameNode, () => SelectedNode != null);
@@ -34,7 +38,17 @@ public sealed class EquipmentViewModel : ObservableObject
         RenameDashboardCommand = new RelayCommand(RenameDashboard, () => SelectedDashboard != null);
         RemoveDashboardCommand = new RelayCommand(RemoveDashboard, () => SelectedDashboard != null);
         RemovePanelCommand = new RelayCommand(p => { if (p is DashboardPanelViewModel panel) RemovePanel(panel); }, p => p is DashboardPanelViewModel);
+        AttachLogicCommand = new RelayCommand(p => AttachLogic(p as ProgramViewModel), _ => SelectedNode != null);
+        EditLogicValuesCommand = new RelayCommand(p => (p as InstanceViewModel ?? SelectedLogic)?.EditValues(), p => p is InstanceViewModel || SelectedLogic != null);
+        OpenLogicCommand = new RelayCommand(p => OpenLogic(p as InstanceViewModel ?? SelectedLogic), p => p is InstanceViewModel || SelectedLogic != null);
+        DetachLogicCommand = new RelayCommand(DetachLogic, () => SelectedNode != null && SelectedLogic != null);
     }
+
+    /// <summary>Shows a program in the logic designer; set by the main window.</summary>
+    public Action<ProgramViewModel>? ShowProgram { get; set; }
+
+    /// <summary>The programs logic can be attached from (the Attach logic menu).</summary>
+    public IReadOnlyList<ProgramViewModel> Programs => _logic.Programs;
 
     public ProjectTagDirectory Directory => _directory;
     public ObservableCollection<EquipmentNodeViewModel> Nodes { get; } = [];
@@ -52,6 +66,10 @@ public sealed class EquipmentViewModel : ObservableObject
     public ICommand RenameDashboardCommand { get; }
     public ICommand RemoveDashboardCommand { get; }
     public ICommand RemovePanelCommand { get; }
+    public ICommand AttachLogicCommand { get; }
+    public ICommand EditLogicValuesCommand { get; }
+    public ICommand OpenLogicCommand { get; }
+    public ICommand DetachLogicCommand { get; }
 
     public EquipmentNodeViewModel? SelectedNode
     {
@@ -63,8 +81,40 @@ public sealed class EquipmentViewModel : ObservableObject
             OnPropertyChanged(nameof(SelectedNodeTags));
             OnPropertyChanged(nameof(TagsHeader));
             OnPropertyChanged(nameof(TagsHint));
+            OnPropertyChanged(nameof(LogicHeader));
+            RefreshLogic();
             CommandManager.InvalidateRequerySuggested();
         }
+    }
+
+    public InstanceViewModel? SelectedLogic
+    {
+        get => _selectedLogic;
+        set { if (SetProperty(ref _selectedLogic, value)) CommandManager.InvalidateRequerySuggested(); }
+    }
+
+    /// <summary>The logic attached to the selected node: instances of logic programs.</summary>
+    public IReadOnlyList<InstanceViewModel> SelectedNodeLogic
+    {
+        get => _selectedNodeLogic;
+        private set
+        {
+            if (!SetProperty(ref _selectedNodeLogic, value)) return;
+            if (SelectedLogic != null && !value.Contains(SelectedLogic)) SelectedLogic = null;
+            OnPropertyChanged(nameof(LogicHint));
+        }
+    }
+
+    public string LogicHeader => SelectedNode == null ? "LOGIC" : $"LOGIC · {SelectedNode.Name.ToUpperInvariant()}";
+
+    public string LogicHint => SelectedNode == null ? string.Empty
+        : SelectedNodeLogic.Count == 0 ? "No logic attached. Attach a logic program to simulate this equipment, then fill in its parameters." : string.Empty;
+
+    /// <summary>Looks the selected node's logic up again (after an attach, or an instance deleted in the logic designer).</summary>
+    private void RefreshLogic()
+    {
+        var list = SelectedNode?.Logic.Select(_logic.FindInstance).OfType<InstanceViewModel>().ToList() ?? [];
+        if (!list.SequenceEqual(SelectedNodeLogic)) SelectedNodeLogic = list;
     }
 
     public EquipmentTagViewModel? SelectedTag
@@ -104,7 +154,9 @@ public sealed class EquipmentViewModel : ObservableObject
         OnPropertyChanged(nameof(HasNoNodes));
         OnPropertyChanged(nameof(TagsHeader));
         OnPropertyChanged(nameof(TagsHint));
+        OnPropertyChanged(nameof(LogicHeader));
         OnPropertyChanged(nameof(ShowDashboardHint));
+        RefreshLogic();
     }
 
     // ---- Load and save ----
@@ -132,7 +184,12 @@ public sealed class EquipmentViewModel : ObservableObject
         OnPropertyChanged(nameof(HasNoNodes));
     }
 
-    public List<EquipmentNode> ToModels() => Nodes.Select(n => n.ToModel()).ToList();
+    public List<EquipmentNode> ToModels()
+    {
+        var models = Nodes.Select(n => n.ToModel()).ToList();
+        EquipmentTree.RemoveMissingLogic(models, _logic.Programs.SelectMany(p => p.Instances).Select(i => i.Id));
+        return models;
+    }
     public List<Dashboard> DashboardModels() => Dashboards.Select(d => d.ToModel()).ToList();
 
     public EquipmentNodeViewModel? FindNode(string id) => AllNodes().FirstOrDefault(n => n.Id == id);
@@ -152,7 +209,9 @@ public sealed class EquipmentViewModel : ObservableObject
     /// <summary>Updates the shown dashboard (four times a second while the page is visible).</summary>
     public void Refresh(bool visible)
     {
-        if (!visible || SelectedDashboard is not { } dashboard) return;
+        if (!visible) return;
+        RefreshLogic();
+        if (SelectedDashboard is not { } dashboard) return;
         bool rebuild = _shownStructure != _structure || _shownTagRevision != _directory.Revision;
         _shownStructure = _structure;
         _shownTagRevision = _directory.Revision;
@@ -210,12 +269,15 @@ public sealed class EquipmentViewModel : ObservableObject
     private void RemoveNode()
     {
         if (SelectedNode is not { } node) return;
-        if ((node.Children.Count > 0 || node.Tags.Count > 0) &&
-            !Views.MessageDialog.Confirm($"Delete node '{node.Name}' and everything under it? Dashboard panels for these nodes are removed too.")) return;
+        var all = new[] { node }.Concat(node.Descendants()).ToList();
+        var logic = all.SelectMany(n => n.Logic).Select(_logic.FindInstance).OfType<InstanceViewModel>().ToList();
+        if ((node.Children.Count > 0 || node.Tags.Count > 0 || logic.Count > 0) &&
+            !Views.MessageDialog.Confirm($"Delete node '{node.Name}' and everything under it? Dashboard panels and logic attached to these nodes are removed too.")) return;
         var siblings = node.Parent?.Children ?? Nodes;
         int index = siblings.IndexOf(node);
         siblings.Remove(node);
-        var gone = new[] { node }.Concat(node.Descendants()).Select(n => n.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var i in logic) i.Program.RemoveInstance(i);
+        var gone = all.Select(n => n.Id).ToHashSet(StringComparer.Ordinal);
         foreach (var d in Dashboards)
             foreach (var p in d.Panels.Where(p => gone.Contains(p.NodeId)).ToList()) d.Panels.Remove(p);
         SelectedNode = siblings.Count > 0 ? siblings[Math.Min(index, siblings.Count - 1)] : node.Parent;
@@ -247,6 +309,43 @@ public sealed class EquipmentViewModel : ObservableObject
         if (SelectedNode is not { } node || SelectedTag is not { } tag) return;
         node.Tags.Remove(tag);
         SelectedTag = null;
+        OnChanged();
+    }
+
+    // ---- Logic ----
+
+    /// <summary>
+    /// Attaches an instance of <paramref name="program"/> (null: a new program) to the selected node, named after the
+    /// node. A program with parameters opens the values window so they can be filled in; a new one opens in the designer.
+    /// </summary>
+    private void AttachLogic(ProgramViewModel? program)
+    {
+        if (SelectedNode is not { } node) return;
+        bool created = program == null;
+        program ??= _logic.NewProgram();
+        if (program == null) return;
+        var instance = program.AddInstance(node.Name);
+        node.Logic.Add(instance.Id);
+        OnChanged();
+        SelectedLogic = instance;
+        if (created) OpenLogic(instance);
+        else if (program.HasParameters) instance.EditValues();
+    }
+
+    private void OpenLogic(InstanceViewModel? instance)
+    {
+        if (instance == null) return;
+        instance.Program.LiveInstance = instance;
+        ShowProgram?.Invoke(instance.Program);
+    }
+
+    private void DetachLogic()
+    {
+        if (SelectedNode is not { } node || SelectedLogic is not { } instance) return;
+        if (!Views.MessageDialog.Confirm($"Remove '{instance.Name}' ({instance.Program.Name}) from {node.Name}? The instance and its values are deleted; the program stays.")) return;
+        node.Logic.Remove(instance.Id);
+        instance.Program.RemoveInstance(instance);
+        SelectedLogic = null;
         OnChanged();
     }
 
@@ -338,6 +437,7 @@ public sealed class EquipmentNodeViewModel : ObservableObject
         Description = model.Description;
         foreach (var c in model.Children) Children.Add(new EquipmentNodeViewModel(c, this, owner));
         foreach (var t in model.Tags) Tags.Add(new EquipmentTagViewModel(t, owner));
+        Logic.AddRange(model.Logic);
         Tags.CollectionChanged += (_, _) => OnPropertyChanged(nameof(Summary));
     }
 
@@ -348,6 +448,9 @@ public sealed class EquipmentNodeViewModel : ObservableObject
     public bool IsExpanded { get => _isExpanded; set => SetProperty(ref _isExpanded, value); }
     public ObservableCollection<EquipmentNodeViewModel> Children { get; } = [];
     public ObservableCollection<EquipmentTagViewModel> Tags { get; } = [];
+
+    /// <summary>Ids of the logic instances attached to the node.</summary>
+    public List<string> Logic { get; } = [];
 
     /// <summary>"2 in · 1 out" next to the node's name in the tree.</summary>
     public string Summary
@@ -382,6 +485,7 @@ public sealed class EquipmentNodeViewModel : ObservableObject
         Description = Description,
         Children = Children.Select(c => c.ToModel()).ToList(),
         Tags = Tags.Select(t => t.ToModel()).ToList(),
+        Logic = [.. Logic],
     };
 }
 

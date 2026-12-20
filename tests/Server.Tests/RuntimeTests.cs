@@ -63,8 +63,13 @@ public sealed class RuntimeTests : IAsyncLifetime
             Tags = [new() { Reference = "Pump station/Run" }, new() { Reference = "Pump station/Speed", Direction = Core.Equipment.EquipmentTagDirection.Output }],
             Children = [new() { Name = "Motor", Tags = [new() { Reference = "Pump station/Current", Label = "Amps" }] }],
         };
+        var program = new Core.Logic.LogicProgram { Name = "Pump control", Parameters = [new() { Name = "Run" }] };
+        var instance = new Core.Logic.LogicInstance { Name = "Pump 1", ProgramId = program.Id, Arguments = { ["Run"] = "Pump station/Run" } };
+        node.Logic = [instance.Id];
         var doc = new ProjectDocument
         {
+            Logic = [program],
+            LogicInstances = [instance],
             Equipment = [node],
             Dashboards = [new() { Name = "Main", Panels = [new() { NodeId = node.Id }] }],
         };
@@ -84,6 +89,12 @@ public sealed class RuntimeTests : IAsyncLifetime
             Assert.Equal("Motor", Assert.Single(n.Children).Name);
             Assert.Equal(Core.Equipment.EquipmentTagDirection.Output, n.Tags[1].Direction);
             Assert.Equal("Main", Assert.Single(reopened.Dashboards).Name);
+            Assert.Equal(instance.Id, Assert.Single(n.Logic));
+
+            // Logic deleted in the designer is dropped from the node.
+            reopened.LogicInstances.Clear();
+            await rt.ApplyAsync(reopened);
+            Assert.Empty(Assert.Single((await rt.ToDocumentAsync()).Equipment).Logic);
         }
     }
 

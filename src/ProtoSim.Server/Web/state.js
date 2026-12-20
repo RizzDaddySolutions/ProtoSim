@@ -86,7 +86,7 @@ export function normalize(doc) {
   for (const i of doc.logicInstances) i.arguments ||= {};
   doc.equipment ||= [];
   doc.dashboards ||= [];
-  const nodes = list => { for (const n of list) { n.children ||= []; n.tags ||= []; n.description ??= ''; for (const t of n.tags) { t.direction ||= 'Input'; t.label ??= ''; } nodes(n.children); } };
+  const nodes = list => { for (const n of list) { n.children ||= []; n.tags ||= []; n.logic ||= []; n.description ??= ''; for (const t of n.tags) { t.direction ||= 'Input'; t.label ??= ''; } nodes(n.children); } };
   nodes(doc.equipment);
   for (const d of doc.dashboards) d.panels ||= [];
   return doc;
