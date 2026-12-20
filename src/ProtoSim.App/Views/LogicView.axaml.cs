@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using ProtoSim.App.Platform;
 using ProtoSim.App.Services;
@@ -412,11 +413,41 @@ public partial class LogicView : UserControl
         e.Handled = true;
     }
 
-    private ProgramViewModel EnsureProgram()
+    /// <summary>The selected program; with none, asks for a name and adds one. Null when that is cancelled.</summary>
+    private ProgramViewModel? EnsureProgram()
     {
         var vm = Vm!;
         if (vm.SelectedProgram == null) vm.AddProgramCommand.Execute(null);
-        return vm.SelectedProgram!;
+        return vm.SelectedProgram;
+    }
+
+    /// <summary>The middle of the visible part of the canvas, in canvas coordinates.</summary>
+    private Point VisibleCenter() => new(
+        (Scroller.Offset.X + Scroller.Viewport.Width / 2) / _zoom,
+        (Scroller.Offset.Y + Scroller.Viewport.Height / 2) / _zoom);
+
+    /// <summary>Adds a block in the middle of the visible canvas (double-click in a panel, or the Comment button).</summary>
+    private BlockViewModel? AddAtCenter(BlockDef def, string? tagReference = null)
+    {
+        if (Vm == null || EnsureProgram() is not { } program) return null;
+        var c = VisibleCenter();
+        var width = def.IsComment ? BlockViewModel.CommentWidth : BlockViewModel.Width;
+        var block = program.AddBlock(def, new Point(c.X - width / 2, c.Y - 40), tagReference);
+        UpdateEmptyHint();
+        Surface.Focus();
+        return block;
+    }
+
+    /// <summary>Adds a comment and opens the selection editor with the cursor in its text, ready to type.</summary>
+    private void OnAddComment(object? sender, RoutedEventArgs e)
+    {
+        if (AddAtCenter(BlockLibrary.Find(BlockLibrary.CommentType)!) is not { } block) return;
+        SetSelectionEditor(true);
+        Dispatcher.UIThread.Post(() =>
+        {
+            var box = SelectionEditor.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(t => t.AcceptsReturn && t.IsEffectivelyVisible && t.DataContext is ParamViewModel { IsMultiline: true });
+            box?.Focus();
+        }, DispatcherPriority.Loaded);
     }
 
     /// <summary>Ctrl on Windows and Linux, Command on macOS.</summary>
@@ -427,6 +458,14 @@ public partial class LogicView : UserControl
     private void OnPalettePressed(object? sender, PointerPressedEventArgs e)
     {
         if (sender is not Control { DataContext: PaletteItemViewModel item } source || !e.GetCurrentPoint(source).Properties.IsLeftButtonPressed) return;
+        if (e.ClickCount >= 2)
+        {
+            // Double-click adds the block in the middle of the canvas, as in the web UI.
+            EndPaletteDrag();
+            AddAtCenter(item.Def, item.TagReference);
+            e.Handled = true;
+            return;
+        }
         _paletteCapture = TopLevel.GetTopLevel(source) == _projectTagsWindow ? _projectTagsWindow : this;
         _paletteDown = e.GetPosition(_paletteCapture);
         _dragItem = item;
@@ -498,7 +537,7 @@ public partial class LogicView : UserControl
     private void DropOnCanvas(PaletteItemViewModel item, Point at, KeyModifiers modifiers)
     {
         if (Vm == null) return;
-        var program = EnsureProgram();
+        if (EnsureProgram() is not { } program) return;
         var def = item.Def;
         if (item.TagReference != null && HasCommandKey(modifiers)) def = BlockLibrary.Find("TAG_OUT")!;
         program.AddBlock(def, new Point(at.X - 30, at.Y - 12), item.TagReference);
