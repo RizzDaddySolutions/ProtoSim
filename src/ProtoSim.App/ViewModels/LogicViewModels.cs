@@ -84,7 +84,8 @@ public sealed class ProjectTagDirectory : ITagDirectory
     }
 
     /// <summary>What a dashboard control shows for a tag: its value, and whether the user can change it.</summary>
-    public sealed record TagProbe(string Display, TagDataType DataType, string Value, bool CanEdit, string? Problem);
+    /// <param name="Writeable">The tag's Writeable setting (external clients may write it); a remote tag's when it accepts writes.</param>
+    public sealed record TagProbe(string Display, TagDataType DataType, string Value, bool CanEdit, string? Problem, bool Writeable = true);
 
     /// <summary>
     /// The tag's live value and whether it can be set by hand, by the same rules as the tag grids: a local tag can be
@@ -98,14 +99,15 @@ public sealed class ProjectTagDirectory : ITagDirectory
         var display = DisplayReference(reference);
         if (_remoteTags.TryGetValue(tag, out var remote))
             return new(display, remote.Tag.DataType, remote.Tag.ValueText, remote.Tag.CanWrite,
-                remote.Tag.Error ?? (remote.Tag.CanWrite ? null : "The remote tag is read-only."));
+                remote.Tag.Error ?? (remote.Tag.CanWrite ? null : "The remote tag is read-only."), remote.Tag.CanWrite);
         if (!_localTags.TryGetValue(tag, out var local)) return null;
         string value;
         try { value = tag.Binding is { } b ? ValueConverter.Format(b.Read()) : string.Empty; }
         catch (Exception) { value = string.Empty; }
         bool canEdit = tag.CanEditValue && tag.Binding != null;
         return new(display, tag.DataType, value, canEdit,
-            tag.SourceError ?? (tag.Binding == null ? local.Tag.Error ?? "The tag address is invalid." : canEdit ? null : "The remote source tag is read-only."));
+            tag.SourceError ?? (tag.Binding == null ? local.Tag.Error ?? "The tag address is invalid." : canEdit ? null : "The remote source tag is read-only."),
+            tag.Writable);
     }
 
     /// <summary>Sets a tag's value as typing it into the tag grid does (on the server too while connected to one).</summary>

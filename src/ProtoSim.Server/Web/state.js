@@ -185,6 +185,8 @@ export function resolveRef(ref) {
     return {
       display: `${client.name}/${tag.name}`, dataType: tag.dataType, value: live?.value ?? null, error: live?.error ?? null,
       writable: !!live?.writable && !live?.error,
+      // The tag's Writeable setting, as the desktop's TagProbe.Writeable: for a remote tag, whether it accepts writes.
+      writeable: !!live?.writable,
       write: value => api.put(`/clients/${enc(client.id)}/tags/${enc(tag.id)}/value`, { value }),
     };
   }
@@ -199,6 +201,8 @@ export function resolveRef(ref) {
   return {
     display: `${device.name}/${tag.name}`, dataType: tag.dataType, value: live?.value ?? null, error: live?.error || live?.sourceError || null,
     writable: !bound || !!live?.sourceWritable,
+    // The tag's Writeable setting (external clients may write it), as the desktop's TagProbe.Writeable.
+    writeable: !!tag.writable,
     write: value => api.put(`/devices/${enc(device.name)}/tags/${enc(tag.name)}/value`, { value }),
   };
 }
