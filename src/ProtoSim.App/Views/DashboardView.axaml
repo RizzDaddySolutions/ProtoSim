@@ -21,8 +21,8 @@
         <Style Selector="Border.dropMark"><Setter Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" /><Setter Property="CornerRadius" Value="2" /></Style>
         <Style Selector="TextBlock.panelTitle"><Setter Property="FontSize" Value="15" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
         <Style Selector="TextBlock.panelSection"><Setter Property="FontSize" Value="12" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" /><Setter Property="Margin" Value="0,10,0,2" /></Style>
-        <!-- An output (Include outputs): greyed out, since it can't be written. -->
-        <Style Selector="TextBlock.output"><Setter Property="Opacity" Value="0.55" /></Style>
+        <!-- A read-only point (Include R/O points): greyed out, since it can't be written. -->
+        <Style Selector="TextBlock.readonly"><Setter Property="Opacity" Value="0.55" /></Style>
         <Style Selector="TextBlock.problem"><Setter Property="FontSize" Value="12" /><Setter Property="Foreground" Value="#D83B3B" /><Setter Property="TextWrapping" Value="Wrap" /></Style>
         <Style Selector="Border.bindStatus"><Setter Property="Width" Value="12" /><Setter Property="Height" Value="12" /><Setter Property="CornerRadius" Value="6" /><Setter Property="Background" Value="#2EA043" /></Style>
         <Style Selector="Border.bindStatus.bad"><Setter Property="Background" Value="#D83B3B" /></Style>
@@ -64,9 +64,9 @@
                     </MenuFlyout>
                 </Button.Flyout>
             </Button>
-            <CheckBox Content="Include outputs" IsChecked="{Binding SelectedDashboard.IncludeOutputs}" Margin="6,0,6,0" VerticalAlignment="Center"
+            <CheckBox Content="Include R/O points" IsChecked="{Binding SelectedDashboard.IncludeReadOnly}" Margin="6,0,6,0" VerticalAlignment="Center"
                       IsEnabled="{Binding SelectedDashboard, Converter={x:Static ObjectConverters.IsNotNull}}"
-                      ToolTip.Tip="Show output tags on the panels too, greyed out since they can't be written" />
+                      ToolTip.Tip="Show read-only points (outputs and tags that can't be written) on the panels too, greyed out" />
             <Button Click="OnFullScreenClick" Classes="logic" Content="Full screen" ToolTip.Tip="Show the dashboard on the whole screen (Esc leaves full screen)" />
             <TextBlock Classes="caption" VerticalAlignment="Center" Margin="12,0,0,0"
                        Text="Drag a node from the equipment model onto the dashboard to add its simulation panel." />
@@ -134,7 +134,7 @@
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate DataType="vm:EquipmentTagViewModel">
                                         <ComboBox Classes="grid" ItemsSource="{Binding $parent[UserControl].DataContext.Directions}"
-                                                  SelectedItem="{Binding Direction}" ToolTip.Tip="Inputs get a control on dashboards; outputs are shown greyed out when a dashboard includes outputs" />
+                                                  SelectedItem="{Binding Direction}" ToolTip.Tip="Inputs get a control on dashboards; outputs and read-only tags are shown greyed out when a dashboard includes R/O points" />
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
@@ -235,7 +235,7 @@
                                                                                 </ContextMenu>
                                                                             </StackPanel.ContextMenu>
                                                                             <Grid ColumnDefinitions="*,130" MinHeight="32">
-                                                                                <TextBlock Text="{Binding Label}" Classes.output="{Binding IsOutput}" ToolTip.Tip="{Binding ToolTip}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
+                                                                                <TextBlock Text="{Binding Label}" Classes.readonly="{Binding IsReadOnly}" ToolTip.Tip="{Binding ToolTip}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
                                                                                 <ToggleSwitch Grid.Column="1" Cursor="Arrow" IsVisible="{Binding ShowsSwitch}" IsChecked="{Binding BoolValue}" IsEnabled="{Binding CanEdit}"
                                                                                               OnContent="On" OffContent="Off" ToolTip.Tip="{Binding Problem}" VerticalAlignment="Center" />
                                                                                 <TextBox Grid.Column="1" IsVisible="{Binding ShowsField}" Text="{Binding Text, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding CanEdit}"
@@ -260,7 +260,7 @@
                     </ScrollViewer>
                     <TextBlock Classes="caption" TextWrapping="Wrap" MaxWidth="420" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
                                IsHitTestVisible="False" IsVisible="{Binding ShowDashboardHint}"
-                               Text="Drag a node from the equipment model here to add a simulation panel. Each input gets a control: a switch for booleans and a field for numbers and text. Nodes under it with tags of their own get their own panels. Check Include outputs to show outputs too, greyed out." />
+                               Text="Drag a node from the equipment model here to add a simulation panel. Each writable point gets a control: a switch for booleans and a field for numbers and text. Nodes under it with tags of their own get their own panels. Check Include R/O points to show read-only points too, greyed out." />
                     <Border x:Name="DropBox" BorderThickness="2" CornerRadius="4" IsVisible="False" IsHitTestVisible="False" BorderBrush="{DynamicResource AccentFillColorDefaultBrush}" />
                     <!-- A box dragged across the dashboard selects the panels it touches. -->
                     <Canvas x:Name="BoxLayer" IsHitTestVisible="False" ClipToBounds="True">

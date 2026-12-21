@@ -75,12 +75,25 @@ public class EquipmentTests
     }
 
     [Fact]
-    public void Outputs_are_shown_when_the_dashboard_includes_them()
+    public void Read_only_points_are_shown_only_when_the_dashboard_includes_them()
     {
-        var node = new EquipmentNode { Name = "Pump", Tags = [Input("PLC/Run"), Output("PLC/Running")] };
+        var node = new EquipmentNode { Name = "Pump", Tags = [Input("PLC/Run"), Input("PLC/Locked"), Output("PLC/Running")] };
+        bool Writable(EquipmentTag t) => EquipmentTree.IsInput(t) && t.Reference != "PLC/Locked";
 
-        var section = Assert.Single(EquipmentTree.PanelSections(node, includeOutputs: true));
-        Assert.Equal(["PLC/Run", "PLC/Running"], section.Inputs.Select(t => t.Reference));
+        var section = Assert.Single(EquipmentTree.PanelSections(node, writable: Writable));
+        Assert.Equal(["PLC/Run"], section.Inputs.Select(t => t.Reference));
+        section = Assert.Single(EquipmentTree.PanelSections(node, includeReadOnly: true, writable: Writable));
+        Assert.Equal(["PLC/Run", "PLC/Locked", "PLC/Running"], section.Inputs.Select(t => t.Reference));
+    }
+
+    [Fact]
+    public void Dashboards_saved_with_include_outputs_load_as_include_read_only_points()
+    {
+        var d = System.Text.Json.JsonSerializer.Deserialize<Dashboard>("""{"name":"D","includeOutputs":true}""", ProtoSim.Core.Project.ProjectSerializer.Options)!;
+        Assert.True(d.IncludeReadOnly);
+        Assert.DoesNotContain("includeOutputs", System.Text.Json.JsonSerializer.Serialize(d, ProtoSim.Core.Project.ProjectSerializer.Options));
+        var (read, _) = EquipmentFiles.ReadDashboard([], "Dashboard,IncludeOutputs,Node,Order,Hidden\r\nOld,True,,,\r\n");
+        Assert.True(read.IncludeReadOnly);
     }
 
     [Fact]
@@ -154,7 +167,7 @@ public class EquipmentTests
     {
         var motor = new EquipmentNode { Name = "Motor, main", Tags = [Input("PLC/Speed", "Speed \"rpm\"")] };
         var pump = new EquipmentNode { Name = "Pump", Tags = [Output("PLC/Running")], Children = [motor, new() { Name = "Empty" }] };
-        var dashboard = new Dashboard { Name = "Main", IncludeOutputs = true, Panels = [new() { NodeId = motor.Id, Order = ["PLC/Speed"], Hidden = ["PLC/X"] }] };
+        var dashboard = new Dashboard { Name = "Main", IncludeReadOnly = true, Panels = [new() { NodeId = motor.Id, Order = ["PLC/Speed"], Hidden = ["PLC/X"] }] };
 
         var equipmentText = EquipmentFiles.WriteEquipment([pump], json);
         var dashboardText = EquipmentFiles.WriteDashboard([pump], dashboard, json);
@@ -170,7 +183,7 @@ public class EquipmentTests
         var (read, skipped) = EquipmentFiles.ReadDashboard(roots, dashboardText);
         Assert.Equal(0, skipped);
         Assert.Equal("Main", read.Name);
-        Assert.True(read.IncludeOutputs);
+        Assert.True(read.IncludeReadOnly);
         var panel = Assert.Single(read.Panels);
         Assert.Equal(copy.Children[0].Id, panel.NodeId);
         Assert.Equal(["PLC/Speed"], panel.Order);

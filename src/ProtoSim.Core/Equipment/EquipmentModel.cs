@@ -8,7 +8,7 @@ public enum EquipmentTagDirection
 
     /// <summary>
     /// A value the equipment produces. It can't be written, so dashboards leave it out, or show it greyed out when the
-    /// dashboard includes outputs.
+    /// dashboard includes R/O points.
     /// </summary>
     Output,
 }
@@ -65,10 +65,18 @@ public sealed class Dashboard
     public string Name { get; set; } = "Dashboard";
     public List<DashboardPanel> Panels { get; set; } = [];
 
-    /// <summary>Panels show the outputs under their node too, greyed out since they can't be written.</summary>
-    public bool IncludeOutputs { get; set; }
+    /// <summary>
+    /// Include R/O points: panels show the points under their node that can't be written too (outputs, and tags that
+    /// are read-only), greyed out. Without it a panel shows only the points that can be written.
+    /// </summary>
+    public bool IncludeReadOnly { get; set; }
 
-    public Dashboard Clone() => new() { Id = Id, Name = Name, IncludeOutputs = IncludeOutputs, Panels = Panels.Select(p => p.Clone()).ToList() };
+    /// <summary>Reads files saved when the check box was Include outputs; never written.</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("includeOutputs")]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool LegacyIncludeOutputs { get => false; set { if (value) IncludeReadOnly = true; } }
+
+    public Dashboard Clone() => new() { Id = Id, Name = Name, IncludeReadOnly = IncludeReadOnly, Panels = Panels.Select(p => p.Clone()).ToList() };
 }
 
 /// <summary>A panel on a dashboard. Its controls are generated from the node's inputs each time it is shown.</summary>
@@ -115,12 +123,13 @@ public static class EquipmentTree
 
     /// <summary>
     /// The tags a dashboard panel for <paramref name="node"/> shows: the node's own first, then one section per node
-    /// below it that has some, headed by its path from <paramref name="node"/> ("Pump 1 / Motor"). Outputs are left out
-    /// unless <paramref name="includeOutputs"/> is set. Nodes in <paramref name="ownPanels"/> (they have their own panel
-    /// on the dashboard) are left out with everything under them.
+    /// below it that has some, headed by its path from <paramref name="node"/> ("Pump 1 / Motor"). Points that can't be
+    /// written (<paramref name="writable"/>; by default an output can't, an input can) are left out unless
+    /// <paramref name="includeReadOnly"/> is set. Nodes in <paramref name="ownPanels"/> (they have their own panel on the
+    /// dashboard) are left out with everything under them.
     /// </summary>
-    public static IReadOnlyList<PanelSection> PanelSections(EquipmentNode node, bool includeOutputs = false, IReadOnlySet<string>? ownPanels = null,
-        DashboardPanel? panel = null)
+    public static IReadOnlyList<PanelSection> PanelSections(EquipmentNode node, bool includeReadOnly = false, IReadOnlySet<string>? ownPanels = null,
+        DashboardPanel? panel = null, Func<EquipmentTag, bool>? writable = null)
     {
         // The panel's own changes: items removed from it are left out, and items dragged into an order keep it.
         var hidden = new HashSet<string>(panel?.Hidden ?? [], StringComparer.OrdinalIgnoreCase);
@@ -129,7 +138,7 @@ public static class EquipmentTree
         var sections = new List<PanelSection>();
         void Add(EquipmentNode n, string heading)
         {
-            var tags = ShownTags(n, includeOutputs).Where(t => !hidden.Contains(t.Reference))
+            var tags = ShownTags(n, includeReadOnly, writable).Where(t => !hidden.Contains(t.Reference))
                 .Select((t, i) => (t, i)).OrderBy(x => order.TryGetValue(x.t.Reference, out int k) ? k : int.MaxValue).ThenBy(x => x.i)
                 .Select(x => x.t).ToList();
             if (tags.Count > 0) sections.Add(new PanelSection(heading, tags));
@@ -169,18 +178,24 @@ public static class EquipmentTree
         for (int i = 0; i < items.Count; i++) list.Insert(before + i, items[i]);
     }
 
-    /// <summary>The node's own tags a panel shows: its inputs, and its outputs when <paramref name="includeOutputs"/> is set.</summary>
-    public static IEnumerable<EquipmentTag> ShownTags(EquipmentNode node, bool includeOutputs) =>
-        node.Tags.Where(t => t.Reference.Length > 0 && (includeOutputs || t.Direction == EquipmentTagDirection.Input));
+    /// <summary>Whether a point can be written when nothing better is known: an input can, an output can't.</summary>
+    public static bool IsInput(EquipmentTag tag) => tag.Direction == EquipmentTagDirection.Input;
+
+    /// <summary>
+    /// The node's own tags a panel shows: the points that can be written (<paramref name="writable"/>, by default the
+    /// inputs), and every point when <paramref name="includeReadOnly"/> is set.
+    /// </summary>
+    public static IEnumerable<EquipmentTag> ShownTags(EquipmentNode node, bool includeReadOnly, Func<EquipmentTag, bool>? writable = null) =>
+        node.Tags.Where(t => t.Reference.Length > 0 && (includeReadOnly || (writable ?? IsInput)(t)));
 
     /// <summary>
     /// The nodes that get a panel when <paramref name="node"/> is dropped on a dashboard: every node at or below it
     /// that has tags of its own to show, depth first, so each child's tags go on its own panel and the node's panel
     /// keeps only the rest. A node with nothing to show anywhere still gets its (empty) panel.
     /// </summary>
-    public static IReadOnlyList<EquipmentNode> PanelNodes(EquipmentNode node, bool includeOutputs = false)
+    public static IReadOnlyList<EquipmentNode> PanelNodes(EquipmentNode node, bool includeReadOnly = false, Func<EquipmentTag, bool>? writable = null)
     {
-        var list = Walk([node]).Select(x => x.Node).Where(n => ShownTags(n, includeOutputs).Any()).ToList();
+        var list = Walk([node]).Select(x => x.Node).Where(n => ShownTags(n, includeReadOnly, writable).Any()).ToList();
         return list.Count > 0 ? list : [node];
     }
 
