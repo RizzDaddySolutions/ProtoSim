@@ -25,7 +25,7 @@ public static class EquipmentFiles
     };
 
     private static readonly string[] EquipmentColumns = ["Path", "Tag", "Direction", "Label"];
-    private static readonly string[] DashboardColumns = ["Dashboard", "IncludeOutputs", "Node", "Order", "Hidden"];
+    private static readonly string[] DashboardColumns = ["Dashboard", "IncludeReadOnly", "Node", "Order", "Hidden"];
 
     // ---- File shapes ----
 
@@ -52,7 +52,12 @@ public static class EquipmentFiles
     public sealed class DashboardFile
     {
         public string Name { get; set; } = "Dashboard";
-        public bool IncludeOutputs { get; set; }
+        public bool IncludeReadOnly { get; set; }
+
+        /// <summary>Files exported when the check box was Include outputs; never written.</summary>
+        [JsonPropertyName("includeOutputs")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool LegacyIncludeOutputs { get => false; set { if (value) IncludeReadOnly = true; } }
         public List<PanelFile> Panels { get; set; } = [];
     }
 
@@ -180,12 +185,12 @@ public static class EquipmentFiles
         var list = roots.ToList();
         var panels = dashboard.Panels.Select(p => (Panel: p, Node: EquipmentTree.Find(list, p.NodeId))).Where(x => x.Node != null)
             .Select(x => new PanelFile { Node = PathOf(list, x.Node!), Order = [.. x.Panel.Order], Hidden = [.. x.Panel.Hidden] }).ToList();
-        if (json) return JsonSerializer.Serialize(new DashboardFile { Name = dashboard.Name, IncludeOutputs = dashboard.IncludeOutputs, Panels = panels }, Json);
+        if (json) return JsonSerializer.Serialize(new DashboardFile { Name = dashboard.Name, IncludeReadOnly = dashboard.IncludeReadOnly, Panels = panels }, Json);
         var sb = new StringBuilder(string.Join(',', DashboardColumns)).Append("\r\n");
         foreach (var p in panels)
-            sb.Append(Quote(dashboard.Name)).Append(',').Append(dashboard.IncludeOutputs ? "True" : "False").Append(',').Append(Quote(p.Node)).Append(',')
+            sb.Append(Quote(dashboard.Name)).Append(',').Append(dashboard.IncludeReadOnly ? "True" : "False").Append(',').Append(Quote(p.Node)).Append(',')
               .Append(Quote(string.Join(';', p.Order))).Append(',').Append(Quote(string.Join(';', p.Hidden))).Append("\r\n");
-        if (panels.Count == 0) sb.Append(Quote(dashboard.Name)).Append(',').Append(dashboard.IncludeOutputs ? "True" : "False").Append(",,,\r\n");
+        if (panels.Count == 0) sb.Append(Quote(dashboard.Name)).Append(',').Append(dashboard.IncludeReadOnly ? "True" : "False").Append(",,,\r\n");
         return sb.ToString();
     }
 
@@ -203,7 +208,7 @@ public static class EquipmentFiles
             file = new DashboardFile
             {
                 Name = rows.Select(r => r["Dashboard"].Trim()).FirstOrDefault(n => n.Length > 0) ?? "Dashboard",
-                IncludeOutputs = rows.Any(r => r["IncludeOutputs"].Trim().Equals("true", StringComparison.OrdinalIgnoreCase)),
+                IncludeReadOnly = rows.Any(r => r["IncludeReadOnly"].Trim().Equals("true", StringComparison.OrdinalIgnoreCase)),
                 Panels = rows.Where(r => r["Node"].Trim().Length > 0).Select(r => new PanelFile
                 {
                     Node = r["Node"],
@@ -212,7 +217,7 @@ public static class EquipmentFiles
                 }).ToList(),
             };
         }
-        var dashboard = new Dashboard { Name = string.IsNullOrWhiteSpace(file.Name) ? "Dashboard" : file.Name.Trim(), IncludeOutputs = file.IncludeOutputs };
+        var dashboard = new Dashboard { Name = string.IsNullOrWhiteSpace(file.Name) ? "Dashboard" : file.Name.Trim(), IncludeReadOnly = file.IncludeReadOnly };
         int skipped = 0;
         foreach (var p in file.Panels ?? [])
         {
@@ -243,6 +248,8 @@ public static class EquipmentFiles
             foreach (var c in columns)
             {
                 int i = header.FindIndex(h => string.Equals(h, c, StringComparison.OrdinalIgnoreCase));
+                // Dashboard files exported when the check box was Include outputs.
+                if (i < 0 && c == "IncludeReadOnly") i = header.FindIndex(h => string.Equals(h, "IncludeOutputs", StringComparison.OrdinalIgnoreCase));
                 row[c] = i >= 0 && i < fields.Count ? fields[i] : string.Empty;
             }
             rows.Add(row);

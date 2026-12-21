@@ -1,10 +1,10 @@
 // The Equipment and dashboards page, laid out like the desktop's Views/DashboardView.axaml: the dashboard toolbar, the
 // equipment model and the selected node's assigned tags on the left, and the dashboard on the right. Dragging a node
-// onto the dashboard adds a simulation panel with a control for each input under it (a switch for Bool tags, a field
-// for numbers and text), and a panel of its own for each node under it with tags of its own. Outputs are left out, or
-// greyed out when the dashboard's Include outputs is checked, since they can't be written. The panel rules match
-// ProtoSim.Core's EquipmentTree (PanelSections, PanelNodes and BuildFromTagNames). Logic programs (templates) can be attached to a node as instances, with their
-// parameters filled in for it.
+// onto the dashboard adds a simulation panel with a control for each writable point under it (a switch for Bool tags, a field
+// for numbers and text), and a panel of its own for each node under it with tags of its own. Points that can't be
+// written (outputs, and tags that are read-only) are left out, or greyed out when the dashboard's Include R/O points is
+// checked. The panel rules match ProtoSim.Core's EquipmentTree (PanelSections, PanelNodes and BuildFromTagNames).
+// Logic programs (templates) can be attached to a node as instances, with their parameters filled in for it.
 
 import { h, clear, icon, btn, combo, checkbox, textbox, showError, confirmBox, promptBox, alertBox, dialog, newId, drag, openMenu, dropButton, pickFile, saveText } from './ui.js';
 import { app, on, off, changed, projectTags, displayRef, resolveRef } from './state.js';
@@ -34,14 +34,23 @@ function parentPath(node) {
   return names.join(' / ');
 }
 
-/** The node's own tags a panel shows: its inputs, and its outputs when the dashboard includes outputs. */
-const shownTags = (n, includeOutputs) => n.tags.filter(t => t.reference && (includeOutputs || t.direction === 'Input'));
+/** Whether a point can be written when nothing better is known: an input can, an output can't. */
+const isInput = t => t.direction === 'Input';
+
+/**
+ * Whether a panel can write the point: an input whose tag can be written. A missing tag counts as writable so its
+ * panel item stays and shows the problem.
+ */
+const isWritable = t => { if (!isInput(t)) return false; const r = resolveRef(t.reference); return !r || r.writable; };
+
+/** The node's own tags a panel shows: the points that can be written, and every point when includeReadOnly is set. */
+const shownTags = (n, includeReadOnly, writable = isInput) => n.tags.filter(t => t.reference && (includeReadOnly || writable(t)));
 
 /**
  * The node's own tags, then one section per node below it that has some, headed by its path ("Pump 1 / Motor").
  * Nodes in ownPanels (they have their own panel on the dashboard) are left out with everything under them.
  */
-function panelSections(node, includeOutputs = false, ownPanels = new Set(), panel = null) {
+function panelSections(node, includeReadOnly = false, ownPanels = new Set(), panel = null, writable = isInput) {
   // The panel's own changes: items removed from it are left out, and items dragged into an order keep it.
   const hidden = new Set((panel?.hidden || []).map(r => r.toLowerCase()));
   const order = new Map();
@@ -49,7 +58,7 @@ function panelSections(node, includeOutputs = false, ownPanels = new Set(), pane
   const rank = t => order.get(t.reference.toLowerCase()) ?? Infinity;
   const sections = [];
   const add = (n, heading) => {
-    const inputs = shownTags(n, includeOutputs).filter(t => !hidden.has(t.reference.toLowerCase()))
+    const inputs = shownTags(n, includeReadOnly, writable).filter(t => !hidden.has(t.reference.toLowerCase()))
       .map((t, i) => ({ t, i })).sort((a, b) => (rank(a.t) - rank(b.t)) || (a.i - b.i)).map(x => x.t);
     if (inputs.length) sections.push({ heading, inputs });
     for (const c of n.children) if (!ownPanels.has(c.id)) add(c, heading ? `${heading} / ${c.name}` : c.name);
@@ -83,8 +92,8 @@ function moveTo(list, moving, index) {
  * to show, depth first, so the node's panel keeps only the tags no child panel shows. A node with nothing to show
  * anywhere still gets its (empty) panel.
  */
-function panelNodes(node, includeOutputs = false) {
-  const list = [...walk([node])].map(x => x.node).filter(n => shownTags(n, includeOutputs).length);
+function panelNodes(node, includeReadOnly = false, writable = isInput) {
+  const list = [...walk([node])].map(x => x.node).filter(n => shownTags(n, includeReadOnly, writable).length);
   return list.length ? list : [node];
 }
 
@@ -260,7 +269,7 @@ export async function buildEquipment(tags) {
 // ---- Equipment and dashboard files (the same CSV and JSON as ProtoSim.Core's EquipmentFiles) ----
 
 const EQUIPMENT_COLUMNS = ['Path', 'Tag', 'Direction', 'Label'];
-const DASHBOARD_COLUMNS = ['Dashboard', 'IncludeOutputs', 'Node', 'Order', 'Hidden'];
+const DASHBOARD_COLUMNS = ['Dashboard', 'IncludeReadOnly', 'Node', 'Order', 'Hidden'];
 const csvQuote = s => (/[,"\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s);
 const isJson = text => /^\s*[[{]/.test(text);
 const splitPath = path => path.split('/').map(x => x.trim()).filter(Boolean);
@@ -360,9 +369,9 @@ function readEquipment(roots, text) {
 function writeDashboard(roots, d, json) {
   const panels = d.panels.map(p => ({ p, n: findNode(p.nodeId) })).filter(x => x.n)
     .map(x => ({ node: nodePath(roots, x.n), order: [...(x.p.order || [])], hidden: [...(x.p.hidden || [])] }));
-  if (json) return JSON.stringify({ name: d.name, includeOutputs: !!d.includeOutputs, panels }, null, 2);
+  if (json) return JSON.stringify({ name: d.name, includeReadOnly: !!d.includeReadOnly, panels }, null, 2);
   const lines = [DASHBOARD_COLUMNS.join(',')];
-  const head = `${csvQuote(d.name)},${d.includeOutputs ? 'True' : 'False'}`;
+  const head = `${csvQuote(d.name)},${d.includeReadOnly ? 'True' : 'False'}`;
   for (const p of panels) lines.push([head, csvQuote(p.node), csvQuote(p.order.join(';')), csvQuote(p.hidden.join(';'))].join(','));
   if (!panels.length) lines.push(`${head},,,`);
   return lines.join('\r\n') + '\r\n';
@@ -374,14 +383,15 @@ function readDashboard(roots, text) {
   const list = v => String(v || '').split(';').map(x => x.trim()).filter(Boolean);
   if (isJson(text)) file = JSON.parse(text) || {};
   else {
-    const rows = csvRows(text, DASHBOARD_COLUMNS, 'Node');
+    // Files exported when the check box was Include outputs have that column instead.
+    const rows = csvRows(text.replace(/^(\uFEFF?[^\r\n]*?)\bIncludeOutputs\b/i, '$1IncludeReadOnly'), DASHBOARD_COLUMNS, 'Node');
     file = {
       name: rows.map(r => r.Dashboard.trim()).find(Boolean) || 'Dashboard',
-      includeOutputs: rows.some(r => /^true$/i.test(r.IncludeOutputs.trim())),
+      includeReadOnly: rows.some(r => /^true$/i.test(r.IncludeReadOnly.trim())),
       panels: rows.filter(r => r.Node.trim()).map(r => ({ node: r.Node, order: list(r.Order), hidden: list(r.Hidden) })),
     };
   }
-  const d = { id: newId(12), name: String(file.name || '').trim() || 'Dashboard', includeOutputs: !!file.includeOutputs, panels: [] };
+  const d = { id: newId(12), name: String(file.name || '').trim() || 'Dashboard', includeReadOnly: !!(file.includeReadOnly ?? file.includeOutputs), panels: [] };
   let skipped = 0;
   for (const p of file.panels || []) {
     const n = findPath(roots, String(p.node || ''));
@@ -417,12 +427,12 @@ export function dashboardPage({ onOpenProgram } = {}) {
     btn('', { icon: 'import', title: 'Import a dashboard from a CSV or JSON file', onclick: () => importDashboard().catch(showError) }),
     dropButton(btn('', { icon: 'export', chevron: true, title: 'Export this dashboard to a CSV or JSON file' }), [
       { label: 'As CSV…', action: () => exportDashboard(false) }, { label: 'As JSON…', action: () => exportDashboard(true) }]),
-    h('label', { class: 'check dash-outputs', title: 'Show output tags on the panels too, greyed out since they can\'t be written' },
-      checkbox(false, v => { const d = dashboard(); if (!d) return; d.includeOutputs = v; changed(); renderPanels(); }), 'Include outputs'),
+    h('label', { class: 'check dash-readonly', title: 'Show read-only points (outputs and tags that can\'t be written) on the panels too, greyed out' },
+      checkbox(false, v => { const d = dashboard(); if (!d) return; d.includeReadOnly = v; changed(); renderPanels(); }), 'Include R/O points'),
     btn('Full screen', { title: 'Show the dashboard on the whole screen (Esc leaves full screen)', onclick: () => toggleFullScreen() }),
     h('span', { class: 'caption', style: { marginLeft: '12px' } }, 'Drag a node from the equipment model onto the dashboard to add its simulation panel.'));
   const [renameBtn, , deleteBtn, , exportDashBtn] = toolbar.querySelectorAll('.btn');
-  const outputsBox = toolbar.querySelector('.dash-outputs input');
+  const readOnlyBox = toolbar.querySelector('.dash-readonly input');
 
   // ---- Left: equipment model and assigned tags ----
   const nodeButtons = {
@@ -442,14 +452,14 @@ export function dashboardPage({ onOpenProgram } = {}) {
   const unassignBtn = btn('', { icon: 'delete', cls: 'small', title: 'Unassign the selected tag', onclick: () => unassignTag() });
   const grid = dataGrid([
     { header: 'Tag', width: 120, star: 1, render: (t, c) => { c.textContent = displayRef(t.reference); c.title = displayRef(t.reference); } },
-    { header: 'Direction', width: 110, cls: 'combo', render: (t, c) => c.append(combo(DIRECTIONS, t.direction, v => { t.direction = v; edited(); }, { class: 'cb grid', title: 'Inputs get a control on dashboards; outputs are shown greyed out when a dashboard includes outputs' })) },
+    { header: 'Direction', width: 110, cls: 'combo', render: (t, c) => c.append(combo(DIRECTIONS, t.direction, v => { t.direction = v; edited(); }, { class: 'cb grid', title: 'Inputs get a control on dashboards; outputs and read-only tags are shown greyed out when a dashboard includes R/O points' })) },
     { header: 'Label', width: 84, render: (t, c) => { c.textContent = t.label || ''; }, edit: { get: t => t.label || '', set: (t, v) => { t.label = v.trim(); edited(); } } },
     { header: 'Type', width: 80, render: (t, c) => { c.textContent = resolveRef(t.reference)?.dataType || 'Missing'; } },
   ], {
     rows: () => node()?.tags || [],
     selection: 'single',
     onSelect: rows => { view.tag = rows[0] || null; buttons(); },
-    empty: () => (!node() ? 'Select a node to see its tags.' : 'No tags assigned. Inputs become editable controls on dashboards; outputs are shown greyed out when a dashboard includes outputs.'),
+    empty: () => (!node() ? 'Select a node to see its tags.' : 'No tags assigned. Inputs become editable controls on dashboards; outputs and read-only tags are shown greyed out when a dashboard includes R/O points.'),
   });
   // The logic attached to the selected node: instances of logic programs, with their parameters filled in for it.
   const logicHeader = h('div', { class: 'sectionHeader eq-head', style: { marginTop: '12px' } });
@@ -481,7 +491,7 @@ export function dashboardPage({ onOpenProgram } = {}) {
   // ---- Right: the dashboard ----
   const panels = h('div', { class: 'dash-panels' });
   const dashHint = h('div', { class: 'caption dash-hint' },
-    'Drag a node from the equipment model here to add a simulation panel. Each input gets a control: a switch for booleans and a field for numbers and text. Nodes under it with tags of their own get their own panels. Check Include outputs to show outputs too, greyed out.');
+    'Drag a node from the equipment model here to add a simulation panel. Each writable point gets a control: a switch for booleans and a field for numbers and text. Nodes under it with tags of their own get their own panels. Check Include R/O points to show read-only points too, greyed out.');
   const surface = h('div', { class: 'dash-surface' }, panels, dashHint);
   // Full screen shows the dashboard's name and Exit full screen above the panels (the desktop's FullScreenBar).
   const fullTitle = h('div', { class: 'dash-full-title' });
@@ -523,9 +533,9 @@ export function dashboardPage({ onOpenProgram } = {}) {
     unassignBtn.disabled = !n || !view.tag;
     attachBtn.disabled = !n;
     valuesBtn.disabled = openBtn.disabled = detachBtn.disabled = !view.logic;
-    renameBtn.disabled = deleteBtn.disabled = outputsBox.disabled = exportDashBtn.disabled = !d;
+    renameBtn.disabled = deleteBtn.disabled = readOnlyBox.disabled = exportDashBtn.disabled = !d;
     nodeButtons.export.disabled = !app.doc.equipment.length;
-    outputsBox.checked = !!d?.includeOutputs;
+    readOnlyBox.checked = !!d?.includeReadOnly;
     fullTitle.textContent = d?.name || '';
   }
 
@@ -633,6 +643,10 @@ export function dashboardPage({ onOpenProgram } = {}) {
     renderPanels();
   }
 
+  // Without Include R/O points a tag that becomes writable, or stops being, comes onto its panel or leaves it.
+  let shownWritable = '';
+  const writableKey = d => (d.includeReadOnly ? '' : [...walk(app.doc.equipment)].flatMap(x => x.node.tags).map(t => isWritable(t) ? '1' : '0').join(''));
+
   function renderPanels() {
     clear(panels);
     controls = [];
@@ -640,7 +654,8 @@ export function dashboardPage({ onOpenProgram } = {}) {
     dashHint.hidden = !!d?.panels.length;
     if (!d) return;
     for (const id of [...selected]) if (!d.panels.some(p => p.id === id)) selected.delete(id);
-    const outputs = !!d.includeOutputs;
+    const readOnly = !!d.includeReadOnly;
+    shownWritable = writableKey(d);
     for (const p of d.panels) {
       const n = findNode(p.nodeId);
       const path = n ? parentPath(n) : '';
@@ -651,9 +666,9 @@ export function dashboardPage({ onOpenProgram } = {}) {
       el.dataset.id = p.id;
       // Nodes below with a panel of their own on this dashboard are left out: that panel shows their tags.
       const ownPanels = new Set(d.panels.filter(x => x !== p).map(x => x.nodeId));
-      const sections = n ? panelSections(n, outputs, ownPanels, p) : [];
+      const sections = n ? panelSections(n, readOnly, ownPanels, p, isWritable) : [];
       const shown = sections.flatMap(s => s.inputs.map(t => t.reference));
-      if (!sections.length) el.append(h('div', { class: 'caption panel-empty' }, outputs ? 'No tags. Assign tags to this node, or the nodes under it.' : 'No inputs. Assign tags to this node, or the nodes under it, as inputs.'));
+      if (!sections.length) el.append(h('div', { class: 'caption panel-empty' }, readOnly ? 'No tags. Assign tags to this node, or the nodes under it.' : 'No writable points. Assign tags to this node, or the nodes under it, as inputs.'));
       for (const s of sections) {
         if (s.heading) el.append(h('div', { class: 'panel-section' }, s.heading));
         for (const t of s.inputs) el.append(control(t, p, shown));
@@ -820,10 +835,12 @@ export function dashboardPage({ onOpenProgram } = {}) {
     const display = r?.display || displayRef(tag.reference);
     const row = h('div', { class: 'panel-row' });
     const problem = h('div', { class: 'panel-problem' });
-    // An output (Include outputs) is greyed out: it shows the value but can't be written.
+    // A read-only point (Include R/O points: an output, or a tag that can't be written) is greyed out: it shows the
+    // value but isn't written.
     const output = tag.direction === 'Output';
-    const label = h('span', { class: 'panel-label' + (output ? ' output' : ''), title: r ? `${display} · ${r.dataType}${output ? ' · Output (read-only)' : ''}` : `No tag '${display}'` }, inputLabel(tag, display));
-    const c = { reference: tag.reference, display, output, problem, writeError: null, input: null, sw: null, text: null };
+    const readOnly = output || (!!r && !r.writable);
+    const label = h('span', { class: 'panel-label' + (readOnly ? ' readonly' : ''), title: r ? `${display} · ${r.dataType}${readOnly ? ' · Read-only' : ''}` : `No tag '${display}'` }, inputLabel(tag, display));
+    const c = { reference: tag.reference, display, output, readOnly, problem, writeError: null, input: null, sw: null, text: null };
     const write = async value => {
       if (output) return;
       const now = resolveRef(tag.reference);
@@ -867,7 +884,8 @@ export function dashboardPage({ onOpenProgram } = {}) {
   function update(c, force = false) {
     const r = resolveRef(c.reference);
     const editable = !c.output && !!r && r.writable;
-    const why = c.writeError || (!r ? `No tag '${c.display}'` : c.output || editable ? null : r.error || 'The tag is read-only.');
+    // A read-only point is greyed out, which already says it can't be written.
+    const why = c.writeError || (!r ? `No tag '${c.display}'` : c.readOnly || editable ? null : r.error || 'The tag is read-only.');
     c.problem.textContent = why || '';
     c.problem.hidden = !why;
     const target = c.sw || c.input;
@@ -886,7 +904,13 @@ export function dashboardPage({ onOpenProgram } = {}) {
     }
   }
 
-  function live() { for (const c of controls) update(c); grid.update(); liveLogic(); }
+  function live() {
+    const d = dashboard();
+    if (d && writableKey(d) !== shownWritable) renderPanels();
+    for (const c of controls) update(c);
+    grid.update();
+    liveLogic();
+  }
 
   function rebuild() {
     if (view.nodeId && !node()) view.nodeId = null;
@@ -1183,7 +1207,7 @@ export function dashboardPage({ onOpenProgram } = {}) {
       store.set('selected', d.id);
       fillDashboards();
     }
-    const ids = panelNodes(n, !!d.includeOutputs).map(x => x.id).filter(id => !d.panels.some(p => p.nodeId === id));
+    const ids = panelNodes(n, !!d.includeReadOnly, isWritable).map(x => x.id).filter(id => !d.panels.some(p => p.nodeId === id));
     if (!ids.length) return;
     if (index < 0 || index > d.panels.length) index = d.panels.length;
     d.panels.splice(index, 0, ...ids.map(id => ({ id: newId(12), nodeId: id })));

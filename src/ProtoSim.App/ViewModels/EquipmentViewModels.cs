@@ -139,7 +139,7 @@ public sealed class EquipmentViewModel : ObservableObject
     public string TagsHeader => SelectedNode == null ? "ASSIGNED TAGS" : $"ASSIGNED TAGS · {SelectedNode.Name.ToUpperInvariant()}";
 
     public string TagsHint => SelectedNode == null ? "Select a node to see its tags."
-        : SelectedNode.Tags.Count == 0 ? "No tags assigned. Inputs become editable controls on dashboards; outputs are shown greyed out when a dashboard includes outputs." : string.Empty;
+        : SelectedNode.Tags.Count == 0 ? "No tags assigned. Inputs become editable controls on dashboards; outputs and read-only tags are shown greyed out when a dashboard includes R/O points." : string.Empty;
 
     public bool HasNoNodes => Nodes.Count == 0;
 
@@ -217,6 +217,7 @@ public sealed class EquipmentViewModel : ObservableObject
 
     private int _shownStructure = -1;
     private int _shownTagRevision = -1;
+    private string _shownWritable = string.Empty;
 
     /// <summary>Updates the shown dashboard (four times a second while the page is visible).</summary>
     public void Refresh(bool visible)
@@ -224,9 +225,13 @@ public sealed class EquipmentViewModel : ObservableObject
         if (!visible) return;
         RefreshLogic();
         if (SelectedDashboard is not { } dashboard) return;
-        bool rebuild = _shownStructure != _structure || _shownTagRevision != _directory.Revision;
+        // Without Include R/O points a tag that becomes writable, or stops being, comes onto its panel or leaves it.
+        var writable = dashboard.IncludeReadOnly ? string.Empty
+            : string.Concat(AllNodes().SelectMany(n => n.Tags).Select(t => IsWritable(t.ToModel()) ? '1' : '0'));
+        bool rebuild = _shownStructure != _structure || _shownTagRevision != _directory.Revision || _shownWritable != writable;
         _shownStructure = _structure;
         _shownTagRevision = _directory.Revision;
+        _shownWritable = writable;
         foreach (var t in AllNodes().SelectMany(n => n.Tags)) if (rebuild) t.RefreshInfo();
         foreach (var panel in dashboard.Panels)
         {
@@ -482,7 +487,7 @@ public sealed class EquipmentViewModel : ObservableObject
             SelectedDashboard = created;
         }
         var dashboard = SelectedDashboard!;
-        var ids = EquipmentTree.PanelNodes(node.ToModel(), dashboard.IncludeOutputs).Select(n => n.Id)
+        var ids = EquipmentTree.PanelNodes(node.ToModel(), dashboard.IncludeReadOnly, IsWritable).Select(n => n.Id)
             .Where(id => dashboard.Panels.All(p => p.NodeId != id)).ToList();
         if (ids.Count == 0) return;
         if (index < 0 || index > dashboard.Panels.Count) index = dashboard.Panels.Count;
@@ -490,6 +495,12 @@ public sealed class EquipmentViewModel : ObservableObject
         OnChanged();
         Refresh(true);
     }
+
+    /// <summary>
+    /// Whether a panel can write the point: an input whose tag can be written. A missing tag counts as writable so its
+    /// panel item stays and shows the problem.
+    /// </summary>
+    public bool IsWritable(EquipmentTag tag) => EquipmentTree.IsInput(tag) && Directory.Probe(tag.Reference) is not { CanEdit: false };
 
     // ---- Selecting, removing and rearranging panels ----
 
@@ -786,14 +797,14 @@ public sealed class DashboardViewModel : ObservableObject
 {
     private readonly EquipmentViewModel _owner;
     private string _name;
-    private bool _includeOutputs;
+    private bool _includeReadOnly;
 
     public DashboardViewModel(Dashboard model, EquipmentViewModel owner)
     {
         _owner = owner;
         Id = model.Id;
         _name = model.Name;
-        _includeOutputs = model.IncludeOutputs;
+        _includeReadOnly = model.IncludeReadOnly;
         foreach (var p in model.Panels) Panels.Add(new DashboardPanelViewModel(p, owner));
         Panels.CollectionChanged += (_, _) => owner.RaiseDashboardHint();
     }
@@ -802,19 +813,19 @@ public sealed class DashboardViewModel : ObservableObject
     public string Name { get => _name; set => SetProperty(ref _name, value); }
     public ObservableCollection<DashboardPanelViewModel> Panels { get; } = [];
 
-    /// <summary>The Include outputs check box: panels show outputs too, greyed out since they can't be written.</summary>
-    public bool IncludeOutputs
+    /// <summary>The Include R/O points check box: panels show the points that can't be written too, greyed out.</summary>
+    public bool IncludeReadOnly
     {
-        get => _includeOutputs;
+        get => _includeReadOnly;
         set
         {
-            if (!SetProperty(ref _includeOutputs, value)) return;
+            if (!SetProperty(ref _includeReadOnly, value)) return;
             _owner.OnChanged();
             _owner.Refresh(true);
         }
     }
 
-    public Dashboard ToModel() => new() { Id = Id, Name = Name, IncludeOutputs = IncludeOutputs, Panels = Panels.Select(p => p.ToModel()).ToList() };
+    public Dashboard ToModel() => new() { Id = Id, Name = Name, IncludeReadOnly = IncludeReadOnly, Panels = Panels.Select(p => p.ToModel()).ToList() };
 }
 
 /// <summary>A simulation panel: a control for each tag under its node, generated by <see cref="EquipmentTree.PanelSections"/>.</summary>
@@ -864,7 +875,7 @@ public sealed class DashboardPanelViewModel : ObservableObject
     public bool IsEmpty => Sections.Count == 0;
     public ICommand RemoveCommand => _owner.RemovePanelCommand;
 
-    /// <summary>The panel's empty text: it depends on the dashboard's Include outputs.</summary>
+    /// <summary>The panel's empty text: it depends on the dashboard's Include R/O points.</summary>
     public string EmptyText { get => _emptyText; private set => SetProperty(ref _emptyText, value); }
 
     /// <summary>
@@ -876,12 +887,12 @@ public sealed class DashboardPanelViewModel : ObservableObject
         var node = _owner.FindNode(NodeId);
         Title = node?.Name ?? "Missing node";
         Path = node?.ParentPath ?? string.Empty;
-        EmptyText = dashboard.IncludeOutputs ? "No tags. Assign tags to this node, or the nodes under it." : "No inputs. Assign tags to this node, or the nodes under it, as inputs.";
+        EmptyText = dashboard.IncludeReadOnly ? "No tags. Assign tags to this node, or the nodes under it." : "No writable points. Assign tags to this node, or the nodes under it, as inputs.";
         OnPropertyChanged(nameof(ShowRemovedText));
         OnPropertyChanged(nameof(HasRemovedItems));
         if (node == null) { Sections = []; return; }
         var ownPanels = dashboard.Panels.Where(p => p != this).Select(p => p.NodeId).ToHashSet(StringComparer.Ordinal);
-        Sections = EquipmentTree.PanelSections(node.ToModel(), dashboard.IncludeOutputs, ownPanels, ToModel())
+        Sections = EquipmentTree.PanelSections(node.ToModel(), dashboard.IncludeReadOnly, ownPanels, ToModel(), _owner.IsWritable)
             .Select(s => new PanelSectionViewModel(s.Heading, s.Inputs.Select(t => new PanelControlViewModel(t, _owner.Directory, this, _owner.RemoveItemCommand)).ToList()))
             .ToList();
     }
@@ -902,8 +913,8 @@ public sealed class PanelSectionViewModel(string heading, IReadOnlyList<PanelCon
 }
 
 /// <summary>
-/// One tag on a panel: a switch for a Bool tag, a text field for numbers and text. An output (shown when the dashboard
-/// includes outputs) is greyed out: it shows the value but can't be written.
+/// One tag on a panel: a switch for a Bool tag, a text field for numbers and text. A read-only point (an output, or a tag
+/// that can't be written, shown when the dashboard includes R/O points) is greyed out: it shows the value but isn't written.
 /// </summary>
 public sealed class PanelControlViewModel : ObservableObject
 {
@@ -926,7 +937,8 @@ public sealed class PanelControlViewModel : ObservableObject
         Label = EquipmentTree.InputLabel(tag, Display);
         IsBoolean = probe?.DataType == TagDataType.Bool;
         IsOutput = tag.Direction == EquipmentTagDirection.Output;
-        ToolTip = probe == null ? $"No tag '{Display}'" : $"{Display} · {probe.DataType}{(IsOutput ? " · Output (read-only)" : "")}";
+        IsReadOnly = IsOutput || probe is { CanEdit: false };
+        ToolTip = probe == null ? $"No tag '{Display}'" : $"{Display} · {probe.DataType}{(IsReadOnly ? " · Read-only" : "")}";
         Refresh();
     }
 
@@ -941,8 +953,11 @@ public sealed class PanelControlViewModel : ObservableObject
     public string ToolTip { get; }
     public bool IsBoolean { get; }
 
-    /// <summary>An output: greyed out, never written.</summary>
+    /// <summary>An output: never written.</summary>
     public bool IsOutput { get; }
+
+    /// <summary>An output, or a tag that couldn't be written when the panel was built: greyed out.</summary>
+    public bool IsReadOnly { get; }
     public bool IsMissing { get => _isMissing; private set { if (SetProperty(ref _isMissing, value)) { OnPropertyChanged(nameof(ShowsSwitch)); OnPropertyChanged(nameof(ShowsField)); } } }
     public bool ShowsSwitch => IsBoolean && !IsMissing;
     public bool ShowsField => !IsBoolean && !IsMissing;
@@ -1000,7 +1015,8 @@ public sealed class PanelControlViewModel : ObservableObject
         var probe = _directory.Probe(Reference);
         IsMissing = probe == null;
         CanEdit = !IsOutput && probe is { CanEdit: true };
-        Problem = _writeError ?? (probe == null ? $"No tag '{Display}'" : IsOutput ? null : probe.CanEdit ? null : probe.Problem ?? "The tag is read-only.");
+        // A read-only point is greyed out, which already says it can't be written.
+        Problem = _writeError ?? (probe == null ? $"No tag '{Display}'" : IsReadOnly || probe.CanEdit ? null : probe.Problem ?? "The tag is read-only.");
         if (probe == null || (IsEditing && !force)) return;
         if (probe.Value != _text)
         {
