@@ -267,7 +267,7 @@ public sealed class EquipmentViewModel : ObservableObject
     private void AddNode(EquipmentNodeViewModel? parent)
     {
         var siblings = parent?.Children ?? Nodes;
-        if (AskNodeName("New node", UniqueName("Node", siblings.Select(n => n.Name)), siblings, null) is not { } name) return;
+        if (AskNodeName("New Node", UniqueName("Node", siblings.Select(n => n.Name)), siblings, null) is not { } name) return;
         var node = new EquipmentNodeViewModel(new EquipmentNode { Name = name }, parent, this);
         siblings.Add(node);
         if (parent != null) parent.IsExpanded = true;
@@ -279,7 +279,7 @@ public sealed class EquipmentViewModel : ObservableObject
     {
         if (SelectedNode is not { } node) return;
         var siblings = node.Parent?.Children ?? Nodes;
-        if (AskNodeName("Rename node", node.Name, siblings, node) is not { } name) return;
+        if (AskNodeName("Rename Node", node.Name, siblings, node) is not { } name) return;
         node.Name = name;
         OnChanged();
     }
@@ -309,7 +309,7 @@ public sealed class EquipmentViewModel : ObservableObject
         if (SelectedNode is not { } node) return;
         var assigned = node.Tags.Select(t => _directory.DisplayReference(t.Reference)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var choices = _directory.References.Where(r => !assigned.Contains(r)).ToList();
-        var chosen = Views.TagPickerWindow.PickMany($"Assign tags to {node.Name}", choices);
+        var chosen = Views.TagPickerWindow.PickMany($"Assign Tags to {node.Name}", choices);
         if (chosen.Count == 0) return;
         foreach (var label in chosen)
         {
@@ -335,7 +335,7 @@ public sealed class EquipmentViewModel : ObservableObject
         var nodes = AllNodes().ToList();
         if (nodes.Count == 0)
         {
-            Views.MessageDialog.Show("There are no equipment nodes yet. Add one on the Equipment page, or use Build equipment to build them from the tag names.", "Add to node");
+            Views.MessageDialog.Show("There are no equipment nodes yet. Add one on the Equipment page, or use Build equipment to build them from the tag names.", "Add to Node");
             return;
         }
         string PathOf(EquipmentNodeViewModel n) => n.Parent == null ? n.Name : $"{n.ParentPath} / {n.Name}";
@@ -347,7 +347,7 @@ public sealed class EquipmentViewModel : ObservableObject
         var added = references.Where(assigned.Add).ToList();
         if (added.Count == 0)
         {
-            Views.MessageDialog.Show($"The selected tags are already assigned to {node.Name}.", "Add to node");
+            Views.MessageDialog.Show($"The selected tags are already assigned to {node.Name}.", "Add to Node");
             return;
         }
         foreach (var reference in added)
@@ -369,7 +369,7 @@ public sealed class EquipmentViewModel : ObservableObject
             Load(models, DashboardModels());
             OnChanged();
         }
-        Views.MessageDialog.Show(BuildMessage(result), "Build equipment");
+        Views.MessageDialog.Show(BuildMessage(result), "Build Equipment");
     }
 
     /// <summary>The text Build equipment shows; the web UI's buildEquipment words it the same way.</summary>
@@ -447,7 +447,7 @@ public sealed class EquipmentViewModel : ObservableObject
 
     private void AddDashboard()
     {
-        if (AskDashboardName("New dashboard", UniqueName("Dashboard", Dashboards.Select(d => d.Name)), null) is not { } name) return;
+        if (AskDashboardName("New Dashboard", UniqueName("Dashboard", Dashboards.Select(d => d.Name)), null) is not { } name) return;
         var d = new DashboardViewModel(new Dashboard { Name = name }, this);
         Dashboards.Add(d);
         SelectedDashboard = d;
@@ -457,7 +457,7 @@ public sealed class EquipmentViewModel : ObservableObject
     private void RenameDashboard()
     {
         if (SelectedDashboard is not { } d) return;
-        if (AskDashboardName("Rename dashboard", d.Name, d) is not { } name) return;
+        if (AskDashboardName("Rename Dashboard", d.Name, d) is not { } name) return;
         d.Name = name;
         OnChanged();
     }
@@ -584,7 +584,7 @@ public sealed class EquipmentViewModel : ObservableObject
         var siblings = parent?.Children ?? Nodes;
         if (siblings.Any(n => string.Equals(n.Name, node.Name, StringComparison.OrdinalIgnoreCase)))
         {
-            Views.MessageDialog.Show($"There is already a node named '{node.Name}' under {parent?.Name ?? "the top level"}.", "Move node");
+            Views.MessageDialog.Show($"There is already a node named '{node.Name}' under {parent?.Name ?? "the top level"}.", "Move Node");
             return;
         }
         (node.Parent?.Children ?? Nodes).Remove(node);
@@ -623,24 +623,24 @@ public sealed class EquipmentViewModel : ObservableObject
     {
         if (SavePath("Export the equipment model", "equipment", json) is not { } path) return;
         try { File.WriteAllText(path, EquipmentFiles.WriteEquipment(ToModels(), json)); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Views.MessageDialog.Show(ex.Message, "Export equipment", MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Views.MessageDialog.Show(ex.Message, "Export Equipment", MessageBoxButton.OK, MessageBoxImage.Error); }
     }
 
     /// <summary>Import…: adds an equipment file's nodes and tags to the model; nodes at the same path are reused.</summary>
     private void ImportEquipment()
     {
-        if (OpenPath("Import equipment") is not { } path) return;
+        if (OpenPath("Import Equipment") is not { } path) return;
         try
         {
             var models = ToModels();
             var result = EquipmentFiles.ReadEquipment(models, File.ReadAllText(path));
             Load(models, DashboardModels());
             OnChanged();
-            Views.MessageDialog.Show(ImportMessage(result, "the equipment model"), "Import equipment");
+            Views.MessageDialog.Show(ImportMessage(result, "the equipment model"), "Import Equipment");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
         {
-            Views.MessageDialog.Show(ex.Message, "Import equipment", MessageBoxButton.OK, MessageBoxImage.Error);
+            Views.MessageDialog.Show(ex.Message, "Import Equipment", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -648,7 +648,7 @@ public sealed class EquipmentViewModel : ObservableObject
     {
         if (SelectedDashboard is not { } d || SavePath("Export the dashboard", d.Name, json) is not { } path) return;
         try { File.WriteAllText(path, EquipmentFiles.WriteDashboard(ToModels(), d.ToModel(), json)); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Views.MessageDialog.Show(ex.Message, "Export dashboard", MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Views.MessageDialog.Show(ex.Message, "Export Dashboard", MessageBoxButton.OK, MessageBoxImage.Error); }
     }
 
     /// <summary>Import…: adds a dashboard from a file; its panels find their nodes by path.</summary>
@@ -665,11 +665,11 @@ public sealed class EquipmentViewModel : ObservableObject
             OnChanged();
             var text = $"Imported dashboard '{d.Name}' with {Count(d.Panels.Count, "panel")}.";
             if (skipped > 0) text += $" Skipped {Count(skipped, "panel")} whose node isn't in the equipment model.";
-            Views.MessageDialog.Show(text, "Import dashboard");
+            Views.MessageDialog.Show(text, "Import Dashboard");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
         {
-            Views.MessageDialog.Show(ex.Message, "Import dashboard", MessageBoxButton.OK, MessageBoxImage.Error);
+            Views.MessageDialog.Show(ex.Message, "Import Dashboard", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 }
@@ -887,7 +887,7 @@ public sealed class DashboardPanelViewModel : ObservableObject
     public void Rebuild(DashboardViewModel dashboard)
     {
         var node = _owner.FindNode(NodeId);
-        Title = node?.Name ?? "Missing node";
+        Title = node?.Name ?? "Missing Node";
         Path = node?.ParentPath ?? string.Empty;
         EmptyText = dashboard.IncludeReadOnly ? "No tags. Assign tags to this node, or the nodes under it." : "No writable points. Assign tags to this node, or the nodes under it, as inputs.";
         OnPropertyChanged(nameof(ShowRemovedText));

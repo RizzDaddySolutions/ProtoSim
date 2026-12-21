@@ -6,22 +6,22 @@ namespace ProtoSim.Protocols.Iec61499;
 /// <summary>Settings of a simulated IEC 61499 device (management interface).</summary>
 public sealed class Iec61499Settings : ITcpServerSettings
 {
-    [Display(Name = "Bind address", GroupName = "Network", Order = 1, Description = "IP address to listen on. 0.0.0.0 = all IPv4 interfaces, :: = all interfaces (dual stack), 127.0.0.1 = local only.")]
+    [Display(Name = "Bind Address", GroupName = "Network", Order = 1, Description = "IP address to listen on. 0.0.0.0 = all IPv4 interfaces, :: = all interfaces (dual stack), 127.0.0.1 = local only.")]
     public string BindAddress { get; set; } = "0.0.0.0";
 
-    [Display(Name = "TCP port", GroupName = "Network", Order = 2, Description = "Management port of the device. 4diac FORTE and FBDK use 61499.")]
+    [Display(Name = "TCP Port", GroupName = "Network", Order = 2, Description = "Management port of the device. 4diac FORTE and FBDK use 61499.")]
     [Range(0, 65535)]
     public int Port { get; set; } = Iec61499Wire.DefaultPort;
 
-    [Display(Name = "Max connections", GroupName = "Network", Order = 3, Description = "Further connection attempts are refused.")]
+    [Display(Name = "Max Connections", GroupName = "Network", Order = 3, Description = "Further connection attempts are refused.")]
     [Range(1, 1000)]
     public int MaxConnections { get; set; } = 16;
 
-    [Display(Name = "Idle timeout (s)", GroupName = "Network", Order = 4, Description = "Close connections that send nothing for this long. 0 = never.")]
+    [Display(Name = "Idle Timeout (s)", GroupName = "Network", Order = 4, Description = "Close connections that send nothing for this long. 0 = never.")]
     [Range(0, 86_400)]
     public int IdleTimeoutSeconds { get; set; }
 
-    [Display(Name = "FB type name", GroupName = "Device", Order = 10, Description = "Type reported for every FB instance in QUERY responses.")]
+    [Display(Name = "FB Type Name", GroupName = "Device", Order = 10, Description = "Type reported for every FB instance in QUERY responses.")]
     public string FbTypeName { get; set; } = "SIM_FB";
 
     [Display(Name = "Accept START/STOP/RESET", GroupName = "Device", Order = 11,
@@ -35,7 +35,7 @@ public sealed class Iec61499ClientSettings
     [Display(Name = "Host", GroupName = "Target", Order = 1, Description = "IP address or host name of the IEC 61499 runtime (PLC, soft dPAC, 4diac FORTE...).")]
     public string Host { get; set; } = "127.0.0.1";
 
-    [Display(Name = "TCP port", GroupName = "Target", Order = 2, Description = "Management port of the runtime; 61499 is the usual default.")]
+    [Display(Name = "TCP Port", GroupName = "Target", Order = 2, Description = "Management port of the runtime; 61499 is the usual default.")]
     [Range(1, 65535)]
     public int Port { get; set; } = Iec61499Wire.DefaultPort;
 

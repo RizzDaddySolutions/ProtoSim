@@ -1,0 +1,1565 @@
+{
+  "version": 1,
+  "devices": [
+    {
+      "pluginId": "modbus-tcp",
+      "name": "Line 1 PLC",
+      "autoStart": true,
+      "group": "Production",
+      "settings": {
+        "bindAddress": "0.0.0.0",
+        "port": 502,
+        "maxConnections": 16,
+        "idleTimeoutSeconds": 0,
+        "unitIds": "*",
+        "unmatchedUnitBehavior": "GatewayTargetFailedToRespond",
+        "treatUnitZeroAsBroadcast": false,
+        "allowWrites": true,
+        "wordOrder": "ABCD",
+        "coilCount": 65536,
+        "discreteInputCount": 65536,
+        "inputRegisterCount": 65536,
+        "holdingRegisterCount": 65536,
+        "vendorName": "ProtoSim",
+        "productCode": "ISIM-MB",
+        "revision": "1.0",
+        "vendorUrl": "https://example.com",
+        "productName": "Modbus TCP Simulator",
+        "modelName": "Virtual PLC",
+        "userApplicationName": "Simulation"
+      },
+      "faults": {
+        "responseDelayMs": 0,
+        "delayJitterMs": 0,
+        "dropResponsePercent": 0,
+        "errorResponsePercent": 0,
+        "errorCode": 4,
+        "disconnectPercent": 0
+      },
+      "tags": [
+        {
+          "name": "Tank level",
+          "address": "HR:0",
+          "dataType": "Float32",
+          "wordOrder": "ABCD",
+          "description": "Level in % (float, 2 registers)",
+          "simulation": {
+            "enabled": true,
+            "kind": "Sine",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 30,
+            "step": 1,
+            "intervalMs": 250
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": false,
+          "value": null
+        },
+        {
+          "name": "Temperature",
+          "address": "HR:2",
+          "dataType": "Int16",
+          "wordOrder": "ABCD",
+          "description": "Tenths of °C",
+          "simulation": {
+            "enabled": true,
+            "kind": "RandomWalk",
+            "min": 180,
+            "max": 260,
+            "periodSeconds": 10,
+            "step": 3,
+            "intervalMs": 1000
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": false,
+          "value": null
+        },
+        {
+          "name": "Production count",
+          "address": "HR:10",
+          "dataType": "UInt32",
+          "wordOrder": "ABCD",
+          "description": "",
+          "simulation": {
+            "enabled": true,
+            "kind": "Counter",
+            "min": 0,
+            "max": 1000000,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 1000
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": false,
+          "value": null
+        },
+        {
+          "name": "Setpoint",
+          "address": "HR:20",
+          "dataType": "UInt16",
+          "wordOrder": "ABCD",
+          "description": "Writable by clients",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": "0"
+        },
+        {
+          "name": "Flow rate",
+          "address": "IR:0",
+          "dataType": "UInt16",
+          "wordOrder": "ABCD",
+          "description": "",
+          "simulation": {
+            "enabled": true,
+            "kind": "Random",
+            "min": 400,
+            "max": 600,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": false,
+          "value": null
+        },
+        {
+          "name": "Pump running",
+          "address": "DI:0",
+          "dataType": "Bool",
+          "wordOrder": "ABCD",
+          "description": "",
+          "simulation": {
+            "enabled": true,
+            "kind": "Square",
+            "min": 0,
+            "max": 1,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 250
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": false,
+          "value": null
+        },
+        {
+          "name": "Start command",
+          "address": "CO:0",
+          "dataType": "Bool",
+          "wordOrder": "ABCD",
+          "description": "Writable by clients",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": "false"
+        }
+      ],
+      "scenario": "# Fill the tank, then trip the pump\n0s set Start command = true\n+0s ramp Setpoint from 20 to 80 over 30s\n+30s fault delay 200 jitter 50\n+10s fault clear\n+5s log Cycle complete\nrepeat\n"
+    },
+    {
+      "pluginId": "opc-ua",
+      "name": "Line 2 Controller",
+      "autoStart": true,
+      "group": null,
+      "settings": {
+        "hostName": "localhost",
+        "port": 4840,
+        "endpointPath": "",
+        "applicationName": "ProtoSim OPC UA Server",
+        "namespaceUri": "http://www.protosim.com/DA/",
+        "rootFolder": "",
+        "tagPrefix": "",
+        "allowSecurityNone": true,
+        "allowSign": true,
+        "allowSignAndEncrypt": true,
+        "autoAcceptUntrustedCertificates": true,
+        "allowAnonymous": true,
+        "userName": "",
+        "password": "",
+        "allowWrites": true,
+        "maxSessions": 50,
+        "minSamplingIntervalMs": 100
+      },
+      "faults": {
+        "responseDelayMs": 0,
+        "delayJitterMs": 0,
+        "dropResponsePercent": 0,
+        "errorResponsePercent": 0,
+        "errorCode": 4,
+        "disconnectPercent": 0
+      },
+      "tags": [
+        {
+          "name": "Tank level",
+          "address": "Plant/Tank1/Level",
+          "dataType": "Float64",
+          "wordOrder": "ABCD",
+          "description": "%",
+          "simulation": {
+            "enabled": true,
+            "kind": "Sine",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 30,
+            "step": 1,
+            "intervalMs": 250
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": false,
+          "value": null
+        },
+        {
+          "name": "Tank temperature",
+          "address": "Plant/Tank1/Temperature",
+          "dataType": "Float32",
+          "wordOrder": "ABCD",
+          "description": "°C",
+          "simulation": {
+            "enabled": true,
+            "kind": "RandomWalk",
+            "min": 18,
+            "max": 26,
+            "periodSeconds": 10,
+            "step": 0.2,
+            "intervalMs": 1000
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": false,
+          "value": null
+        },
+        {
+          "name": "Pump running",
+          "address": "Plant/Pump1/Running",
+          "dataType": "Bool",
+          "wordOrder": "ABCD",
+          "description": "",
+          "simulation": {
+            "enabled": true,
+            "kind": "Square",
+            "min": 0,
+            "max": 1,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 250
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": false,
+          "value": null
+        },
+        {
+          "name": "Pump speed",
+          "address": "Plant/Pump1/Speed",
+          "dataType": "Int32",
+          "wordOrder": "ABCD",
+          "description": "rpm",
+          "simulation": {
+            "enabled": true,
+            "kind": "Triangle",
+            "min": 900,
+            "max": 1800,
+            "periodSeconds": 20,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": false,
+          "value": null
+        },
+        {
+          "name": "Units produced",
+          "address": "Plant/Line1/Count",
+          "dataType": "UInt32",
+          "wordOrder": "ABCD",
+          "description": "",
+          "simulation": {
+            "enabled": true,
+            "kind": "Counter",
+            "min": 0,
+            "max": 1000000,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 1000
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": false,
+          "value": null
+        },
+        {
+          "name": "Level setpoint",
+          "address": "Plant/Setpoints/Level",
+          "dataType": "Float64",
+          "wordOrder": "ABCD",
+          "description": "Writable by clients",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": "0"
+        },
+        {
+          "name": "Operator message",
+          "address": "Plant/Setpoints/Message",
+          "dataType": "String",
+          "wordOrder": "ABCD",
+          "description": "Writable by clients",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": ""
+        }
+      ],
+      "scenario": null
+    },
+    {
+      "pluginId": "bacnet-ip",
+      "name": "Building HVAC",
+      "autoStart": true,
+      "group": "Facilities",
+      "settings": {
+        "localAddress": "",
+        "port": 47808,
+        "announceOnStart": true,
+        "unicastIAm": true,
+        "deviceInstance": 1001,
+        "deviceName": "ProtoSim BACnet Device",
+        "vendorName": "ProtoSim",
+        "vendorIdentifier": 0,
+        "modelName": "Virtual BACnet Controller",
+        "firmwareRevision": "1.0",
+        "applicationSoftwareVersion": "1.0",
+        "location": "",
+        "description": "Simulated by ProtoSim",
+        "password": "",
+        "covIncrement": 0.1,
+        "multiStateCount": 8,
+        "analogUnits": 95
+      },
+      "faults": {
+        "responseDelayMs": 0,
+        "delayJitterMs": 0,
+        "dropResponsePercent": 0,
+        "errorResponsePercent": 0,
+        "errorCode": 4,
+        "disconnectPercent": 0
+      },
+      "tags": [
+        {
+          "name": "Zone temperature",
+          "address": "AI:1/Zone Temperature",
+          "dataType": "Float32",
+          "wordOrder": "ABCD",
+          "description": "",
+          "simulation": {
+            "enabled": true,
+            "kind": "RandomWalk",
+            "min": 19,
+            "max": 24,
+            "periodSeconds": 10,
+            "step": 0.1,
+            "intervalMs": 1000
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": false,
+          "value": null
+        },
+        {
+          "name": "Zone setpoint",
+          "address": "AV:1/Zone Setpoint",
+          "dataType": "Float32",
+          "wordOrder": "ABCD",
+          "description": "Commandable (priority array)",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": "0"
+        },
+        {
+          "name": "Supply fan status",
+          "address": "BI:1/Supply Fan Status",
+          "dataType": "Bool",
+          "wordOrder": "ABCD",
+          "description": "",
+          "simulation": {
+            "enabled": true,
+            "kind": "Square",
+            "min": 0,
+            "max": 1,
+            "periodSeconds": 20,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": false,
+          "value": null
+        },
+        {
+          "name": "Supply fan command",
+          "address": "BO:1/Supply Fan Command",
+          "dataType": "Bool",
+          "wordOrder": "ABCD",
+          "description": "Commandable",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": "false"
+        },
+        {
+          "name": "Damper position",
+          "address": "AO:1/Damper Position",
+          "dataType": "Float32",
+          "wordOrder": "ABCD",
+          "description": "",
+          "simulation": {
+            "enabled": true,
+            "kind": "Sine",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 60,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": false,
+          "value": null
+        },
+        {
+          "name": "Occupancy mode",
+          "address": "MSV:1/Occupancy Mode",
+          "dataType": "UInt16",
+          "wordOrder": "ABCD",
+          "description": "1..8",
+          "simulation": {
+            "enabled": false,
+            "kind": "Sine",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": false,
+          "value": "0"
+        },
+        {
+          "name": "Status text",
+          "address": "CSV:1/Status Text",
+          "dataType": "String",
+          "wordOrder": "ABCD",
+          "description": "",
+          "simulation": {
+            "enabled": false,
+            "kind": "Sine",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": false,
+          "value": ""
+        }
+      ],
+      "scenario": null
+    },
+    {
+      "pluginId": "rest-api",
+      "name": "Utility Meter",
+      "autoStart": true,
+      "group": "Facilities",
+      "settings": {
+        "hostName": "localhost",
+        "port": 5080,
+        "basePath": "/api/v1",
+        "requireAuthentication": true,
+        "tokenPath": "/oauth/token",
+        "tokenLifetimeSeconds": 3600,
+        "tagResponseFormat": "Object",
+        "indentJson": true,
+        "enableCors": true,
+        "clients": [
+          {
+            "enabled": true,
+            "name": "Default client",
+            "clientId": "protosim-client",
+            "clientSecret": "ghW6qXxD9up6x3P2GokW38w3TV5XHeAW",
+            "scope": ""
+          }
+        ],
+        "databaseId": "ddd4edc683a04daca0ab101e60d36665"
+      },
+      "faults": {
+        "responseDelayMs": 0,
+        "delayJitterMs": 0,
+        "dropResponsePercent": 0,
+        "errorResponsePercent": 0,
+        "errorCode": 4,
+        "disconnectPercent": 0
+      },
+      "tags": [
+        {
+          "name": "Temperature",
+          "address": "sensors/temperature",
+          "dataType": "Float32",
+          "wordOrder": "ABCD",
+          "description": "Degrees Celsius.",
+          "simulation": {
+            "enabled": true,
+            "kind": "RandomWalk",
+            "min": 18,
+            "max": 26,
+            "periodSeconds": 10,
+            "step": 0.2,
+            "intervalMs": 1000
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": false,
+          "value": null
+        },
+        {
+          "name": "Tank level",
+          "address": "sensors/tank/level",
+          "dataType": "Float32",
+          "wordOrder": "ABCD",
+          "description": "Percent full.",
+          "simulation": {
+            "enabled": true,
+            "kind": "Sine",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 30,
+            "step": 1,
+            "intervalMs": 250
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": false,
+          "value": null
+        },
+        {
+          "name": "Pump running",
+          "address": "equipment/pump/running",
+          "dataType": "Bool",
+          "wordOrder": "ABCD",
+          "description": "",
+          "simulation": {
+            "enabled": true,
+            "kind": "Square",
+            "min": 0,
+            "max": 1,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 250
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": false,
+          "value": null
+        },
+        {
+          "name": "Batch counter",
+          "address": "production/count",
+          "dataType": "Int32",
+          "wordOrder": "ABCD",
+          "description": "",
+          "simulation": {
+            "enabled": true,
+            "kind": "Counter",
+            "min": 0,
+            "max": 100000,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 2000
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": false,
+          "value": null
+        },
+        {
+          "name": "Status",
+          "address": "status",
+          "dataType": "String",
+          "wordOrder": "ABCD",
+          "description": "Writable with PUT.",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": ""
+        }
+      ],
+      "scenario": null
+    },
+    {
+      "pluginId": "modicon-m580",
+      "name": "Packaging PLC",
+      "autoStart": true,
+      "group": "Production",
+      "settings": {
+        "mastPeriodMs": 20,
+        "fastPeriodMs": 5,
+        "watchdogMs": 250,
+        "runOnStart": true,
+        "coldStartOnStart": false,
+        "umasEnabled": true,
+        "plcName": "M580",
+        "programFileName": "m580-tank-demo.xef",
+        "programImportedUtc": "2026-12-21T13:33:02.9663848Z",
+        "programArchive": "H4sIAAAAAAACA61YbW/bOAz+vP4KwsPu0m1J7CDFDW3SwWniW3B5u8TrOgyDodpq4tWWDEtu139/lGwnzpouaXFFgUoWyYekqEdUOx9/xhHc0VSEnHUNq2EaQJnPg5Atu8Zn16l/MEBIwgIScUa7xgMVxsfzo44zcAY//RVhS+qEET0/etW5wb+fKAloCj6PE8IeusbCXzEaqk92JnlMJMIYkKQ8yHzZNS44kymPYPAzoamES+ukYRkQEEndMEY0NfIQ3JM4fd0yW+36Sd1q1y3z1GqdmuisjxYoQ1OzlP+gvgTBs9SnoJwxoO/2L8vY2pZx3mlunFQuF9qF14woTJew2z6NubFJi9kwG1brUMes07apoLaMKzQMe5mSGIevOpgTJmf5hwJ4TELMjXxIcCwwFJ0qScQtLtkLV5msamkzC3eh4z2vvQXluIo7wr2DACOAG54CSku+COM/BYxPPphA4yzS2wBvj4+GDiwkSaU364H7aTA5AvyZZXHizTMGp11w558HZ0eDSd8bOme5OE+U9HQOdkTS2PsULle7dR17tKgoH6GL6IdCp4EqAZ8KcQpyRSGidzSCNBRUwP0Kd0h/TdAWpBkThadr22u0kdZDqHzwDrAUI2+OAAiL4NtCY/uqhjv5vvhSB7PROt74VwlnbfGPpTwrxt5ihjFoAFUCaW04UXKlU+9h5qq5fG2ZAq3iJ28QLGntYvRPVe5YZ7Fcbfy7CebiwY+od8EzJpVCdfoOrEoeHcx9qEQscKfQhv5U61+S6I6Kb+H3KhzYkz7UQvgjUoGU4aIFtDPGwkitBkoxVTEVrbNybZFQ3CtcWQxGtU2oOotW+wT/osWFT6J1PnSu3sNw4o3zD1pWTe0r7bOpP0w/u6VAez3PJVqlAHRV+ovsxzYivRl/aZmmEpoP7JHnTr3hxK3lW/UWTWt3Os31ocAz19wcun3nTxeA8Jxe/7mnEFVyRGDXc34vkEiRmtj1BY+ymOG0hYSAgq86jMp7nt6igp6jqtPrRdy/hZApmvXpRPuSe5CPcQsNIEEQKl8YiWYhm2TxNU2RmBRbD9i0a9yQSCDh3YeBXHWNvwxYUaxk5MWTHBmh+PWPGRfaCiRcXOVe4ugrOqjiqggU3jVL93Lvm9vu43IZ+K+pdnplQjCE6Y3Tc3VCnZ6nq2WbW7cpX+Z0apZ8aqpfI980lmRyRhCDStTPnbojaUiuI6SOfBuHk2ryVKGo2NZSTympcnyhon21Q7EUHLJQwh2JMqryjdFWjarF/RjFYXmBd8Wx+j/dw/J/vAsdnskDtgbd2RsEluEOW3h2wzuskRHH8rn8fdALbD0OgHnSIhbvNjH0ePBQnN81tSgQRUQFs9ULxsvvSLWmmW/D7orPULzYysr1tL2AVF8bDcdDt5bbU9RZ0ufxGuUY2a5WUma91D2GpobeXBVbVKiP64a11Gxzdvv9QhBwlKcNbapL4IVHVcgUO7wspbv3qLh0qtvUm07VNmHrGCO9nmtwCIXqAJSo6qfylb1Vr2+tHRVQGkiT+BnWHJJFUlTN4aWzo56qEXea64SqGaaMrGn0sbtFB1aFGOhsADZbPOLLEEvUDoIUG6au8WZsVmLRytgqiRVcZ1Jy9mRkO3B1K3cwrLUFy5OXoZZdxMGwrQrsrGgJf1sQjyB1g/CoHp6A+2KZ1fzqpjrvT0MGb54Jim3LM3CrkeZNDRHQrrdMiO3DgSuNYxW7r6r2SWzL/DXLQhWWeG68i9lvzp3urfNcEtVrgaAy4SGTFZRd99KHQ66lR8e2fAocePmZjZNnY2yeDDuI7BD/9EuiqutOJ/tVy9fDVmSeOx/+vV83fyVstZfzuf31m9VotL/D1IHDvM/fB1ueF9fFftrRz4Wq6ror3Ksb7qHhTrNCtXjD/fpPiv8AtRVqR+8QAAA=",
+        "bindAddress": "0.0.0.0",
+        "port": 503,
+        "maxConnections": 16,
+        "idleTimeoutSeconds": 0,
+        "unitIds": "*",
+        "unmatchedUnitBehavior": "GatewayTargetFailedToRespond",
+        "treatUnitZeroAsBroadcast": false,
+        "allowWrites": true,
+        "wordOrder": "CDAB",
+        "coilCount": 65536,
+        "discreteInputCount": 65536,
+        "inputRegisterCount": 65536,
+        "holdingRegisterCount": 65536,
+        "vendorName": "Schneider Electric",
+        "productCode": "BMEP582040",
+        "revision": "v4.10",
+        "vendorUrl": "https://www.se.com",
+        "productName": "Modicon M580",
+        "modelName": "BMEP582040",
+        "userApplicationName": "TankDemo"
+      },
+      "faults": {
+        "responseDelayMs": 0,
+        "delayJitterMs": 0,
+        "dropResponsePercent": 0,
+        "errorResponsePercent": 0,
+        "errorCode": 4,
+        "disconnectPercent": 0
+      },
+      "tags": [
+        {
+          "name": "Start_PB",
+          "address": "%M0",
+          "dataType": "Bool",
+          "wordOrder": "ABCD",
+          "description": "%M0 · EBOOL · Start push button",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": "false"
+        },
+        {
+          "name": "Stop_PB",
+          "address": "%M1",
+          "dataType": "Bool",
+          "wordOrder": "ABCD",
+          "description": "%M1 · EBOOL · Stop push button",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": "false"
+        },
+        {
+          "name": "Pump_Run",
+          "address": "%M2",
+          "dataType": "Bool",
+          "wordOrder": "ABCD",
+          "description": "%M2 · EBOOL · Pump running",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": "false"
+        },
+        {
+          "name": "Level",
+          "address": "%MW100",
+          "dataType": "Float32",
+          "wordOrder": "ABCD",
+          "description": "%MW100 · REAL · Tank level in %",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": "0"
+        },
+        {
+          "name": "Level_mA",
+          "address": "%MW102",
+          "dataType": "Float32",
+          "wordOrder": "ABCD",
+          "description": "%MW102 · REAL · Level as 4-20 mA",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": "0"
+        },
+        {
+          "name": "Cycle_Count",
+          "address": "%MW110",
+          "dataType": "Int32",
+          "wordOrder": "ABCD",
+          "description": "%MW110 · DINT · Pump starts",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": "0"
+        },
+        {
+          "name": "Level_SP",
+          "address": "Level_SP",
+          "dataType": "Float32",
+          "wordOrder": "ABCD",
+          "description": "REAL · High level alarm setpoint",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": "80"
+        },
+        {
+          "name": "Fill_Rate",
+          "address": "Fill_Rate",
+          "dataType": "Float32",
+          "wordOrder": "ABCD",
+          "description": "REAL",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": "0.5"
+        },
+        {
+          "name": "Alarm_High",
+          "address": "Alarm_High",
+          "dataType": "Bool",
+          "wordOrder": "ABCD",
+          "description": "BOOL",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": "false"
+        },
+        {
+          "name": "Fill_Timer.IN",
+          "address": "Fill_Timer.IN",
+          "dataType": "Bool",
+          "wordOrder": "ABCD",
+          "description": "BOOL",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": "false"
+        },
+        {
+          "name": "Fill_Timer.PT",
+          "address": "Fill_Timer.PT",
+          "dataType": "Int32",
+          "wordOrder": "ABCD",
+          "description": "TIME",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": "10000"
+        },
+        {
+          "name": "Fill_Timer.Q",
+          "address": "Fill_Timer.Q",
+          "dataType": "Bool",
+          "wordOrder": "ABCD",
+          "description": "BOOL",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": "false"
+        },
+        {
+          "name": "Fill_Timer.ET",
+          "address": "Fill_Timer.ET",
+          "dataType": "Int32",
+          "wordOrder": "ABCD",
+          "description": "TIME",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": "0"
+        },
+        {
+          "name": "Run_Edge.CLK",
+          "address": "Run_Edge.CLK",
+          "dataType": "Bool",
+          "wordOrder": "ABCD",
+          "description": "BOOL",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": "false"
+        },
+        {
+          "name": "Run_Edge.Q",
+          "address": "Run_Edge.Q",
+          "dataType": "Bool",
+          "wordOrder": "ABCD",
+          "description": "BOOL",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": "false"
+        },
+        {
+          "name": "Valves[1]",
+          "address": "Valves[1]",
+          "dataType": "Bool",
+          "wordOrder": "ABCD",
+          "description": "BOOL",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": "false"
+        },
+        {
+          "name": "Valves[2]",
+          "address": "Valves[2]",
+          "dataType": "Bool",
+          "wordOrder": "ABCD",
+          "description": "BOOL",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": "false"
+        },
+        {
+          "name": "Valves[3]",
+          "address": "Valves[3]",
+          "dataType": "Bool",
+          "wordOrder": "ABCD",
+          "description": "BOOL",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": "false"
+        },
+        {
+          "name": "Valves[4]",
+          "address": "Valves[4]",
+          "dataType": "Bool",
+          "wordOrder": "ABCD",
+          "description": "BOOL",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": "false"
+        },
+        {
+          "name": "Motor1.Running",
+          "address": "Motor1.Running",
+          "dataType": "Bool",
+          "wordOrder": "ABCD",
+          "description": "BOOL",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": "false"
+        },
+        {
+          "name": "Motor1.Speed",
+          "address": "Motor1.Speed",
+          "dataType": "Float32",
+          "wordOrder": "ABCD",
+          "description": "REAL",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": "0"
+        },
+        {
+          "name": "Motor1.Faults",
+          "address": "Motor1.Faults",
+          "dataType": "Int16",
+          "wordOrder": "ABCD",
+          "description": "INT",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": "0"
+        },
+        {
+          "name": "Scaler.IN",
+          "address": "Scaler.IN",
+          "dataType": "Float32",
+          "wordOrder": "ABCD",
+          "description": "REAL",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": "0"
+        },
+        {
+          "name": "Scaler.IN_MIN",
+          "address": "Scaler.IN_MIN",
+          "dataType": "Float32",
+          "wordOrder": "ABCD",
+          "description": "REAL",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": "0"
+        },
+        {
+          "name": "Scaler.IN_MAX",
+          "address": "Scaler.IN_MAX",
+          "dataType": "Float32",
+          "wordOrder": "ABCD",
+          "description": "REAL",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": "100"
+        },
+        {
+          "name": "Scaler.OUT_MIN",
+          "address": "Scaler.OUT_MIN",
+          "dataType": "Float32",
+          "wordOrder": "ABCD",
+          "description": "REAL",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": "4"
+        },
+        {
+          "name": "Scaler.OUT_MAX",
+          "address": "Scaler.OUT_MAX",
+          "dataType": "Float32",
+          "wordOrder": "ABCD",
+          "description": "REAL",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": "20"
+        },
+        {
+          "name": "Scaler.OUT",
+          "address": "Scaler.OUT",
+          "dataType": "Float32",
+          "wordOrder": "ABCD",
+          "description": "REAL",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": "4"
+        },
+        {
+          "name": "i",
+          "address": "i",
+          "dataType": "Int16",
+          "wordOrder": "ABCD",
+          "description": "INT",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": true,
+          "value": "5"
+        }
+      ],
+      "scenario": null
+    }
+  ],
+  "clients": [
+    {
+      "id": "c0ffee0000000000000000000000a001",
+      "tags": [
+        {
+          "id": "t1",
+          "name": "Remote level",
+          "address": "HR:0",
+          "dataType": "Float32",
+          "wordOrder": "ABCD",
+          "writable": false
+        },
+        {
+          "id": "t2",
+          "name": "Remote setpoint",
+          "address": "HR:6",
+          "dataType": "UInt16",
+          "wordOrder": "ABCD",
+          "writable": true
+        },
+        {
+          "id": "t3",
+          "name": "Remote pump",
+          "address": "DI:0",
+          "dataType": "Bool",
+          "wordOrder": "ABCD",
+          "writable": false
+        }
+      ],
+      "pluginId": "modbus-tcp",
+      "name": "Remote PLC",
+      "group": "Field Devices",
+      "settings": {
+        "host": "127.0.0.1",
+        "port": 502,
+        "connectTimeoutMs": 3000,
+        "responseTimeoutMs": 1000,
+        "retries": 0
+      },
+      "request": null,
+      "pollIntervalMs": 1000,
+      "autoPoll": true,
+      "mappings": []
+    }
+  ],
+  "links": [],
+  "logic": [
+    {
+      "id": "prog0pumpctl",
+      "name": "Pump Control",
+      "enabled": true,
+      "description": "Starts the pump at Low, stops it at High",
+      "parameters": [
+        {
+          "name": "Level",
+          "kind": "Tag",
+          "default": "",
+          "description": ""
+        },
+        {
+          "name": "Pump",
+          "kind": "Tag",
+          "default": "",
+          "description": ""
+        },
+        {
+          "name": "Low",
+          "kind": "Number",
+          "default": "20",
+          "description": ""
+        },
+        {
+          "name": "High",
+          "kind": "Number",
+          "default": "80",
+          "description": ""
+        }
+      ],
+      "blocks": [
+        {
+          "id": "level",
+          "type": "TAG_IN",
+          "x": 60,
+          "y": 80,
+          "width": 0,
+          "height": 0,
+          "label": "",
+          "params": {
+            "Tag": "{Level}"
+          }
+        },
+        {
+          "id": "band",
+          "type": "HYST",
+          "x": 320,
+          "y": 80,
+          "width": 0,
+          "height": 0,
+          "label": "Fill band",
+          "params": {
+            "On": "{Low}",
+            "Off": "{High}"
+          }
+        },
+        {
+          "id": "pump",
+          "type": "TAG_OUT",
+          "x": 580,
+          "y": 80,
+          "width": 0,
+          "height": 0,
+          "label": "",
+          "params": {
+            "Tag": "{Pump}"
+          }
+        }
+      ],
+      "wires": [
+        {
+          "fromBlock": "level",
+          "fromPort": "Value",
+          "toBlock": "band",
+          "toPort": "In"
+        },
+        {
+          "fromBlock": "band",
+          "fromPort": "Q",
+          "toBlock": "pump",
+          "toPort": "In"
+        }
+      ]
+    }
+  ],
+  "logicInstances": [
+    {
+      "id": "inst0tank001",
+      "name": "Tank 1",
+      "programId": "prog0pumpctl",
+      "enabled": true,
+      "arguments": {
+        "Level": "Line 1 PLC/Tank level",
+        "Pump": "Line 1 PLC/Start command"
+      }
+    },
+    {
+      "id": "inst0tank002",
+      "name": "Tank 2",
+      "programId": "prog0pumpctl",
+      "enabled": true,
+      "arguments": {
+        "Level": "Line 2 Controller/Tank level",
+        "Pump": "Line 2 Controller/Level setpoint",
+        "Low": "30"
+      }
+    }
+  ],
+  "logicScanMs": 100,
+  "logicAutoRun": false,
+  "equipment": [
+    {
+      "id": "node0site001",
+      "name": "Site",
+      "description": "",
+      "children": [
+        {
+          "id": "node0line001",
+          "name": "Line 1",
+          "description": "",
+          "children": [
+            {
+              "id": "node0tank001",
+              "name": "Tank 1",
+              "description": "",
+              "children": [],
+              "tags": [
+                {
+                  "reference": "Line 1 PLC/Tank level",
+                  "direction": "Output",
+                  "label": "Level"
+                },
+                {
+                  "reference": "Line 1 PLC/Temperature",
+                  "direction": "Output",
+                  "label": "Temperature"
+                },
+                {
+                  "reference": "Line 1 PLC/Setpoint",
+                  "direction": "Input",
+                  "label": "Setpoint"
+                },
+                {
+                  "reference": "Line 1 PLC/Start command",
+                  "direction": "Input",
+                  "label": "Pump Start"
+                }
+              ],
+              "logic": [
+                "inst0tank001"
+              ]
+            }
+          ],
+          "tags": [
+            {
+              "reference": "Line 1 PLC/Production count",
+              "direction": "Output",
+              "label": "Count"
+            }
+          ],
+          "logic": []
+        },
+        {
+          "id": "node0line002",
+          "name": "Line 2",
+          "description": "",
+          "children": [],
+          "tags": [
+            {
+              "reference": "Line 2 Controller/Tank level",
+              "direction": "Output",
+              "label": "Level"
+            },
+            {
+              "reference": "Line 2 Controller/Level setpoint",
+              "direction": "Input",
+              "label": "Level Setpoint"
+            },
+            {
+              "reference": "Line 2 Controller/Operator message",
+              "direction": "Input",
+              "label": "Message"
+            }
+          ],
+          "logic": [
+            "inst0tank002"
+          ]
+        }
+      ],
+      "tags": [],
+      "logic": []
+    }
+  ],
+  "dashboards": [
+    {
+      "id": "dash0overview",
+      "name": "Line Overview",
+      "panels": [
+        {
+          "id": "e68b72a46e45",
+          "nodeId": "node0tank001",
+          "order": [],
+          "hidden": []
+        },
+        {
+          "id": "e5ea5a6b849e",
+          "nodeId": "node0line002",
+          "order": [],
+          "hidden": []
+        }
+      ],
+      "includeReadOnly": true
+    }
+  ]
+}

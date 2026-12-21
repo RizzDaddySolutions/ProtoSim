@@ -217,14 +217,14 @@ export async function addTagsToNode(refs) {
   if (!refs.length) return;
   const nodes = [...walk(app.doc.equipment)].map(x => x.node);
   if (!nodes.length) {
-    await alertBox('Add to node', 'There are no equipment nodes yet. Add one on the Equipment page, or use Build equipment to build them from the tag names.');
+    await alertBox('Add to Node', 'There are no equipment nodes yet. Add one on the Equipment page, or use Build equipment to build them from the tag names.');
     return;
   }
   const n = await pickNode(`Add ${count(refs.length, 'tag')} to a node`, nodes, findNode(lastNodeId) || null);
   if (!n) return;
   const assigned = new Set(n.tags.map(t => t.reference.toLowerCase()));
   const added = refs.filter(r => !assigned.has(r.toLowerCase()) && assigned.add(r.toLowerCase()));
-  if (!added.length) { await alertBox('Add to node', `The selected tags are already assigned to ${n.name}.`); return; }
+  if (!added.length) { await alertBox('Add to Node', `The selected tags are already assigned to ${n.name}.`); return; }
   for (const ref of added) n.tags.push({ reference: ref, direction: directionOf(ref), label: '' });
   lastNodeId = n.id;
   changed({ structure: true });
@@ -264,7 +264,7 @@ export async function buildEquipment(tags) {
     : `Added ${count(nodes, 'node')} and assigned ${count(added, 'tag')} to the equipment model.`;
   if (withoutPath) text += ` Skipped ${count(withoutPath, 'tag')} with no '.' or '/' in the name.`;
   if (already) text += ` Skipped ${count(already, 'tag')} already assigned to a node.`;
-  await alertBox('Build equipment', text);
+  await alertBox('Build Equipment', text);
 }
 
 // ---- Equipment and dashboard files (the same CSV and JSON as ProtoSim.Core's EquipmentFiles) ----
@@ -429,8 +429,8 @@ export function dashboardPage({ onOpenProgram } = {}) {
     dropButton(btn('', { icon: 'export', chevron: true, title: 'Export this dashboard to a CSV or JSON file' }), [
       { label: 'As CSV…', action: () => exportDashboard(false) }, { label: 'As JSON…', action: () => exportDashboard(true) }]),
     h('label', { class: 'check dash-readonly', title: 'Show read-only points (outputs, and tags without Writeable or that can\'t be written) on the panels too, greyed out' },
-      checkbox(false, v => { const d = dashboard(); if (!d) return; d.includeReadOnly = v; changed(); renderPanels(); }), 'Include R/O points'),
-    btn('Full screen', { title: 'Show the dashboard on the whole screen (Esc leaves full screen)', onclick: () => toggleFullScreen() }),
+      checkbox(false, v => { const d = dashboard(); if (!d) return; d.includeReadOnly = v; changed(); renderPanels(); }), 'Include R/O Points'),
+    btn('Full Screen', { title: 'Show the dashboard on the whole screen (Esc leaves full screen)', onclick: () => toggleFullScreen() }),
     h('span', { class: 'caption', style: { marginLeft: '12px' } }, 'Drag a node from the equipment model onto the dashboard to add its simulation panel.'));
   const [renameBtn, , deleteBtn, , exportDashBtn] = toolbar.querySelectorAll('.btn');
   const readOnlyBox = toolbar.querySelector('.dash-readonly input');
@@ -449,7 +449,7 @@ export function dashboardPage({ onOpenProgram } = {}) {
   const tree = h('div', { class: 'eq-tree' });
   const treeHint = h('div', { class: 'caption eq-hint' }, 'Add a node, then assign tags to it.');
   const tagsHeader = h('div', { class: 'sectionHeader eq-head' });
-  const assignBtn = btn('Assign tags…', { icon: 'add', cls: 'small', title: 'Assign project tags to the selected node', onclick: () => assignTags().catch(showError) });
+  const assignBtn = btn('Assign Tags…', { icon: 'add', cls: 'small', title: 'Assign project tags to the selected node', onclick: () => assignTags().catch(showError) });
   const unassignBtn = btn('', { icon: 'delete', cls: 'small', title: 'Unassign the selected tag', onclick: () => unassignTag() });
   const grid = dataGrid([
     { header: 'Tag', width: 120, star: 1, render: (t, c) => { c.textContent = displayRef(t.reference); c.title = displayRef(t.reference); } },
@@ -464,13 +464,13 @@ export function dashboardPage({ onOpenProgram } = {}) {
   });
   // The logic attached to the selected node: instances of logic programs, with their parameters filled in for it.
   const logicHeader = h('div', { class: 'sectionHeader eq-head', style: { marginTop: '12px' } });
-  const attachBtn = dropButton(btn('Attach logic…', { icon: 'add', cls: 'small', chevron: true, title: 'Attach a logic program to the selected node and fill in its parameters' }), () => [
+  const attachBtn = dropButton(btn('Attach Logic…', { icon: 'add', cls: 'small', chevron: true, title: 'Attach a logic program to the selected node and fill in its parameters' }), () => [
     ...app.doc.logic.map(p => ({ label: p.name, action: () => attachLogic(p) })),
     ...(app.doc.logic.length ? ['-'] : []),
-    { label: 'New program…', action: () => attachLogic(null) },
+    { label: 'New Program…', action: () => attachLogic(null) },
   ]);
   const valuesBtn = btn('Values…', { cls: 'small', title: 'Edit the selected logic\'s parameter values', onclick: () => editLogic(view.logic).catch(showError) });
-  const openBtn = btn('Open in designer', { cls: 'small', title: 'Edit the selected logic\'s program in the logic designer', onclick: () => openLogic(view.logic) });
+  const openBtn = btn('Open in Designer', { cls: 'small', title: 'Edit the selected logic\'s program in the logic designer', onclick: () => openLogic(view.logic) });
   const detachBtn = btn('', { icon: 'delete', cls: 'small', title: 'Remove the selected logic from the node', onclick: () => detachLogic().catch(showError) });
   const logicList = h('div', { class: 'eq-logic-list' });
   const logicHint = h('div', { class: 'caption eq-hint' });
@@ -497,7 +497,7 @@ export function dashboardPage({ onOpenProgram } = {}) {
   // Full screen shows the dashboard's name and Exit full screen above the panels (the desktop's FullScreenBar).
   const fullTitle = h('div', { class: 'dash-full-title' });
   const fullBar = h('div', { class: 'dash-full-bar', hidden: true }, fullTitle,
-    btn('Exit full screen', { icon: 'close', title: 'Leave full screen (Esc)', onclick: () => toggleFullScreen() }));
+    btn('Exit Full Screen', { icon: 'close', title: 'Leave full screen (Esc)', onclick: () => toggleFullScreen() }));
   const dashMain = h('div', { class: 'dash-main' }, fullBar, surface);
   const toggleFullScreen = () => {
     if (document.fullscreenElement === dashMain) document.exitFullscreen().catch(showError);
@@ -663,7 +663,7 @@ export function dashboardPage({ onOpenProgram } = {}) {
       const close = h('button', { type: 'button', class: 'btn icon-only panel-close', title: 'Remove panel' }, icon('close'));
       close.addEventListener('click', () => removePanels([p]).catch(showError));
       const el = h('div', { class: 'dash-panel' + (selected.has(p.id) ? ' selected' : '') },
-        h('div', { class: 'panel-head' }, h('div', { class: 'texts' }, h('div', { class: 'panel-title' }, n?.name || 'Missing node'), path ? h('div', { class: 'caption' }, path) : null), close));
+        h('div', { class: 'panel-head' }, h('div', { class: 'texts' }, h('div', { class: 'panel-title' }, n?.name || 'Missing Node'), path ? h('div', { class: 'caption' }, path) : null), close));
       el.dataset.id = p.id;
       // Nodes below with a panel of their own on this dashboard are left out: that panel shows their tags.
       const ownPanels = new Set(d.panels.filter(x => x !== p).map(x => x.nodeId));
@@ -717,7 +717,7 @@ export function dashboardPage({ onOpenProgram } = {}) {
     const sx = e.clientX, sy = e.clientY;
     drag(e, ev => {
       if (!ghost && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 4) return;
-      if (!ghost) { ghost = h('div', { class: 'drag-ghost' }, moving.length === 1 ? (findNode(moving[0].nodeId)?.name || 'Missing node') : `${moving.length} panels`); document.body.append(ghost); }
+      if (!ghost) { ghost = h('div', { class: 'drag-ghost' }, moving.length === 1 ? (findNode(moving[0].nodeId)?.name || 'Missing Node') : `${moving.length} panels`); document.body.append(ghost); }
       ghost.style.left = `${ev.clientX + 12}px`;
       ghost.style.top = `${ev.clientY + 8}px`;
       document.body.style.cursor = 'move';
@@ -848,7 +848,7 @@ export function dashboardPage({ onOpenProgram } = {}) {
       try { if (!now) throw new Error('The tag is unavailable.'); await now.write(value); c.writeError = null; } catch (e) { c.writeError = e?.message || String(e); }
       update(c, true);
     };
-    if (!r) row.append(label, h('span', { class: 'panel-missing', title: `No tag '${display}'` }, 'Missing tag'));
+    if (!r) row.append(label, h('span', { class: 'panel-missing', title: `No tag '${display}'` }, 'Missing Tag'));
     else if (r.dataType === 'Bool') {
       c.sw = h('input', { type: 'checkbox', class: 'sw' });
       c.text = h('span', { class: 'sw-text' }, 'Off');
@@ -872,7 +872,7 @@ export function dashboardPage({ onOpenProgram } = {}) {
     item.addEventListener('contextmenu', e => {
       if (e.target.closest('input')) return;
       e.preventDefault();
-      openMenu({ x: e.clientX, y: e.clientY }, [{ label: 'Remove from panel', action: () => {
+      openMenu({ x: e.clientX, y: e.clientY }, [{ label: 'Remove from Panel', action: () => {
         panel.hidden ||= [];
         if (!panel.hidden.some(r => r.toLowerCase() === tag.reference.toLowerCase())) panel.hidden.push(tag.reference);
         changed();
@@ -969,7 +969,7 @@ export function dashboardPage({ onOpenProgram } = {}) {
     for (let p = parent; p; p = parentOf(p)) if (p === n) return;
     const list = parent ? parent.children : app.doc.equipment;
     if (list.some(x => x.name.toLowerCase() === n.name.toLowerCase())) {
-      await alertBox('Move node', `There is already a node named '${n.name}' under ${parent?.name ?? 'the top level'}.`);
+      await alertBox('Move Node', `There is already a node named '${n.name}' under ${parent?.name ?? 'the top level'}.`);
       return;
     }
     const from = siblingsOf(n);
@@ -997,9 +997,9 @@ export function dashboardPage({ onOpenProgram } = {}) {
     const file = await pickFile('.csv,.json,text/csv,application/json');
     if (!file) return;
     let result;
-    try { result = readEquipment(app.doc.equipment, await file.text()); } catch (e) { await alertBox('Import equipment', e.message); return; }
+    try { result = readEquipment(app.doc.equipment, await file.text()); } catch (e) { await alertBox('Import Equipment', e.message); return; }
     edited();
-    await alertBox('Import equipment', importText(result));
+    await alertBox('Import Equipment', importText(result));
   }
 
   function exportDashboard(json) {
@@ -1012,7 +1012,7 @@ export function dashboardPage({ onOpenProgram } = {}) {
     const file = await pickFile('.csv,.json,text/csv,application/json');
     if (!file) return;
     let read;
-    try { read = readDashboard(app.doc.equipment, await file.text()); } catch (e) { await alertBox('Import dashboard', e.message); return; }
+    try { read = readDashboard(app.doc.equipment, await file.text()); } catch (e) { await alertBox('Import Dashboard', e.message); return; }
     const d = read.dashboard;
     if (app.doc.dashboards.some(x => x.name.toLowerCase() === d.name.toLowerCase())) d.name = uniqueName(d.name, app.doc.dashboards.map(x => x.name), 2);
     app.doc.dashboards.push(d);
@@ -1020,7 +1020,7 @@ export function dashboardPage({ onOpenProgram } = {}) {
     openDashboard(d.id);
     let text = `Imported dashboard '${d.name}' with ${count(d.panels.length, 'panel')}.`;
     if (read.skipped) text += ` Skipped ${count(read.skipped, 'panel')} whose node isn't in the equipment model.`;
-    await alertBox('Import dashboard', text);
+    await alertBox('Import Dashboard', text);
   }
 
   // ---- Editing ----
@@ -1039,7 +1039,7 @@ export function dashboardPage({ onOpenProgram } = {}) {
 
   async function addNode(parent) {
     const list = parent ? parent.children : app.doc.equipment;
-    const name = await askName('New node', uniqueName('Node', list.map(n => n.name)), list, null, 'node', ' here');
+    const name = await askName('New Node', uniqueName('Node', list.map(n => n.name)), list, null, 'node', ' here');
     if (!name) return;
     const n = { id: newId(12), name, description: '', children: [], tags: [], logic: [] };
     list.push(n);
@@ -1054,7 +1054,7 @@ export function dashboardPage({ onOpenProgram } = {}) {
   async function renameNode() {
     const n = node();
     if (!n) return;
-    const name = await askName('Rename node', n.name, siblingsOf(n), n, 'node', ' here');
+    const name = await askName('Rename Node', n.name, siblingsOf(n), n, 'node', ' here');
     if (!name) return;
     n.name = name;
     edited();
@@ -1087,7 +1087,7 @@ export function dashboardPage({ onOpenProgram } = {}) {
     if (!n) return;
     const assigned = new Set(n.tags.map(t => displayRef(t.reference).toLowerCase()));
     const refs = projectTags().filter(t => !assigned.has(t.display.toLowerCase())).map(t => ({ ref: t.ref, display: t.display }));
-    const chosen = await pickTags(`Assign tags to ${n.name}`, refs);
+    const chosen = await pickTags(`Assign Tags to ${n.name}`, refs);
     if (!chosen?.length) return;
     for (const ref of chosen) {
       // A tag that can't be written (a read-only remote tag) is an output; everything else starts as an input.
@@ -1119,7 +1119,7 @@ export function dashboardPage({ onOpenProgram } = {}) {
     if (!n) return;
     const created = !p;
     if (!p) {
-      const name = await askName('New program', uniqueName('Program', app.doc.logic.map(x => x.name)), app.doc.logic, null, 'program');
+      const name = await askName('New Program', uniqueName('Program', app.doc.logic.map(x => x.name)), app.doc.logic, null, 'program');
       if (!name) return;
       p = { id: newId(12), name, enabled: true, description: '', parameters: [], blocks: [], wires: [] };
       app.doc.logic.push(p);
@@ -1166,7 +1166,7 @@ export function dashboardPage({ onOpenProgram } = {}) {
   }
 
   async function addDashboard() {
-    const name = await askName('New dashboard', uniqueName('Dashboard', app.doc.dashboards.map(d => d.name)), app.doc.dashboards, null, 'dashboard');
+    const name = await askName('New Dashboard', uniqueName('Dashboard', app.doc.dashboards.map(d => d.name)), app.doc.dashboards, null, 'dashboard');
     if (!name) return;
     const d = { id: newId(12), name, panels: [] };
     app.doc.dashboards.push(d);
@@ -1177,7 +1177,7 @@ export function dashboardPage({ onOpenProgram } = {}) {
   async function renameDashboard() {
     const d = dashboard();
     if (!d) return;
-    const name = await askName('Rename dashboard', d.name, app.doc.dashboards, d, 'dashboard');
+    const name = await askName('Rename Dashboard', d.name, app.doc.dashboards, d, 'dashboard');
     if (!name) return;
     d.name = name;
     changed();

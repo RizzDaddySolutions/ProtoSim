@@ -419,7 +419,7 @@ public partial class DashboardView : UserControl
         }
         foreach (var program in vm.Programs) menu.Items.Add(Item(program.Name, program));
         if (vm.Programs.Count > 0) menu.Items.Add(new Separator());
-        menu.Items.Add(Item("New program…", null));
+        menu.Items.Add(Item("New Program…", null));
         menu.ShowAt(button);
     }
 

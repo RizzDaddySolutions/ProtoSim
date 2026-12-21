@@ -7,8 +7,8 @@
             <WrapPanel>
                 <Button Content="Start" Command="{Binding StartCommand}" Classes="toolbar" />
                 <Button Content="Stop" Command="{Binding StopCommand}" Classes="toolbar" />
-                <Button Content="Read / validate tags" Command="{Binding ReadCommand}" Classes="toolbar" />
-                <CheckBox Content="Start with project" IsChecked="{Binding Session.AutoStart, Mode=TwoWay}" Margin="8,0" />
+                <Button Content="Read / Validate Tags" Command="{Binding ReadCommand}" Classes="toolbar" />
+                <CheckBox Content="Start with Project" IsChecked="{Binding Session.AutoStart, Mode=TwoWay}" Margin="8,0" />
                 <TextBlock Text="Poll (ms)" VerticalAlignment="Center" Margin="8,0" />
                 <NumericUpDown Value="{Binding Session.PollIntervalMs, Mode=TwoWay}" Minimum="50" Maximum="3600000" Width="110" />
             </WrapPanel>
@@ -19,27 +19,27 @@
                 <DockPanel Margin="0,10,0,0">
                     <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,8">
                         <WrapPanel>
-                            <Button Content="Add tag" Command="{Binding AddTagCommand}" Classes="toolbar" />
-                            <Button Content="Remove tag" Command="{Binding RemoveTagCommand}" Classes="toolbar" />
+                            <Button Content="Add Tag" Command="{Binding AddTagCommand}" Classes="toolbar" />
+                            <Button Content="Remove Tag" Command="{Binding RemoveTagCommand}" Classes="toolbar" />
                         </WrapPanel>
                         <TextBlock Text="{Binding AddressHelp}" Classes="caption" TextWrapping="Wrap" />
                         <TextBlock Text="Enter remote addresses, then read to validate. For protocols without access metadata, Writeable declares remote write access; rejected writes are shown as errors." Classes="caption" TextWrapping="Wrap" />
                     </StackPanel>
                     <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
                         <TextBox Text="{Binding WriteValue, Mode=TwoWay}" Width="220" PlaceholderText="Value for selected tag" />
-                        <Button Content="Write selected tag" Command="{Binding WriteCommand}" />
+                        <Button Content="Write Selected Tag" Command="{Binding WriteCommand}" />
                     </StackPanel>
                     <DataGrid x:Name="RemoteTagGrid" ItemsSource="{Binding Session.Tags}" SelectedItem="{Binding SelectedTag}" AutoGenerateColumns="False">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="Auto" />
-                            <DataGridTextColumn Header="Remote address" Binding="{Binding Address}" Width="2*" />
+                            <DataGridTextColumn Header="Remote Address" Binding="{Binding Address}" Width="2*" />
                             <DataGridTextColumn Header="Type" Binding="{Binding DataType, Mode=OneWay}" IsReadOnly="True" Width="Auto" />
-                            <DataGridTemplateColumn Header="Word order" Width="Auto">
+                            <DataGridTemplateColumn Header="Word Order" Width="Auto">
                                 <DataGridTemplateColumn.CellTemplate><DataTemplate><ComboBox ItemsSource="{x:Static vm:EnumLists.WordOrders}" SelectedItem="{Binding WordOrder, Mode=TwoWay}" /></DataTemplate></DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
                             <DataGridTextColumn Header="Value" Binding="{Binding ValueText, Mode=OneWay}" IsReadOnly="True" Width="*" />
-                            <DataGridTemplateColumn Header="Allow writes" Width="Auto"><DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox Classes="leftGridCheck" IsChecked="{Binding DeclaredWritable, Mode=TwoWay}" IsEnabled="{Binding CanConfigureWriteAccess}" /></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="Remote writeable" Width="Auto" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox Classes="leftGridCheck" IsChecked="{Binding Writable, Mode=OneWay}" IsHitTestVisible="False" Focusable="False" /></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Allow Writes" Width="Auto"><DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox Classes="leftGridCheck" IsChecked="{Binding DeclaredWritable, Mode=TwoWay}" IsEnabled="{Binding CanConfigureWriteAccess}" /></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Remote Writeable" Width="Auto" IsReadOnly="True"><DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox Classes="leftGridCheck" IsChecked="{Binding Writable, Mode=OneWay}" IsHitTestVisible="False" Focusable="False" /></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
                             <DataGridTextColumn Header="Error" Binding="{Binding Error, Mode=OneWay}" IsReadOnly="True" CellStyleClasses="errorCell" Width="2*" />
                         </DataGrid.Columns>
                     </DataGrid>
@@ -48,13 +48,13 @@
             <TabItem Header="Browse" IsVisible="{Binding SupportsBrowsing}">
                 <DockPanel Margin="0,10,0,0">
                     <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                        <Button Content="Browse remote device" Command="{Binding BrowseCommand}" Classes="toolbar" />
-                        <Button Content="Add selected tag" Command="{Binding AddBrowsedTagCommand}" Classes="toolbar" />
+                        <Button Content="Browse Remote Device" Command="{Binding BrowseCommand}" Classes="toolbar" />
+                        <Button Content="Add Selected Tag" Command="{Binding AddBrowsedTagCommand}" Classes="toolbar" />
                     </WrapPanel>
                     <DataGrid x:Name="BrowseGrid" ItemsSource="{Binding BrowseTags}" SelectedItem="{Binding SelectedBrowseTag}" IsReadOnly="True" AutoGenerateColumns="False">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" />
-                            <DataGridTextColumn Header="Remote address" Binding="{Binding Address}" Width="2*" />
+                            <DataGridTextColumn Header="Remote Address" Binding="{Binding Address}" Width="2*" />
                             <DataGridTextColumn Header="Type" Binding="{Binding DataType}" Width="Auto" />
                             <DataGridTemplateColumn Header="Writeable" Width="Auto"><DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox Classes="leftGridCheck" IsChecked="{Binding Writable, Mode=OneWay}" IsHitTestVisible="False" Focusable="False" /></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
                         </DataGrid.Columns>

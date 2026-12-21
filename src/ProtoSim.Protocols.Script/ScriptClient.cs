@@ -23,37 +23,37 @@ public sealed class ScriptClientSettings
     [Range(1, 65535)]
     public int Port { get; set; } = 10001;
 
-    [Display(Name = "Serial port", GroupName = "Serial", Order = 10)]
+    [Display(Name = "Serial Port", GroupName = "Serial", Order = 10)]
     public string PortName { get; set; } = SerialPorts.DefaultName;
 
-    [Display(Name = "Baud rate", GroupName = "Serial", Order = 11)]
+    [Display(Name = "Baud Rate", GroupName = "Serial", Order = 11)]
     [Range(300, 921_600)]
     public int BaudRate { get; set; } = 9600;
 
-    [Display(Name = "Data bits", GroupName = "Serial", Order = 12)]
+    [Display(Name = "Data Bits", GroupName = "Serial", Order = 12)]
     [Range(5, 8)]
     public int DataBits { get; set; } = 8;
 
     [Display(Name = "Parity", GroupName = "Serial", Order = 13)]
     public Parity Parity { get; set; } = Parity.None;
 
-    [Display(Name = "Stop bits", GroupName = "Serial", Order = 14)]
+    [Display(Name = "Stop Bits", GroupName = "Serial", Order = 14)]
     public StopBits StopBits { get; set; } = StopBits.One;
 
-    [Display(Name = "Command terminator", GroupName = "Framing", Order = 20, Description = @"Appended to every command, e.g. \r\n. Empty for none.")]
+    [Display(Name = "Command Terminator", GroupName = "Framing", Order = 20, Description = @"Appended to every command, e.g. \r\n. Empty for none.")]
     public string CommandTerminator { get; set; } = @"\r\n";
 
-    [Display(Name = "Reply ends at", GroupName = "Framing", Order = 21, Description = "What ends a reply.")]
+    [Display(Name = "Reply Ends At", GroupName = "Framing", Order = 21, Description = "What ends a reply.")]
     public ScriptFraming ReplyFraming { get; set; } = ScriptFraming.AnyNewline;
 
-    [Display(Name = "Custom terminator", GroupName = "Framing", Order = 22, Description = @"For Custom framing, e.g. \x03.")]
+    [Display(Name = "Custom Terminator", GroupName = "Framing", Order = 22, Description = @"For Custom framing, e.g. \x03.")]
     public string CustomTerminator { get; set; } = string.Empty;
 
-    [Display(Name = "Frame gap (ms)", GroupName = "Framing", Order = 23, Description = "For Silence framing: a pause this long ends the reply.")]
+    [Display(Name = "Frame Gap (ms)", GroupName = "Framing", Order = 23, Description = "For Silence framing: a pause this long ends the reply.")]
     [Range(1, 10_000)]
     public int FrameGapMs { get; set; } = 50;
 
-    [Display(Name = "Reply timeout (ms)", GroupName = "Framing", Order = 24)]
+    [Display(Name = "Reply Timeout (ms)", GroupName = "Framing", Order = 24)]
     [Range(10, 60_000)]
     public int TimeoutMs { get; set; } = 1000;
 }
@@ -75,7 +75,7 @@ public sealed class ScriptClientRequest
     [DataType(DataType.MultilineText)]
     public string Commands { get; set; } = "*IDN?\nMEAS:TEMP?";
 
-    [Display(Name = "Value pattern", GroupName = "Request", Order = 3,
+    [Display(Name = "Value Pattern", GroupName = "Request", Order = 3,
         Description = @"Optional regular expression; its first group (or the whole match) becomes the row's value, e.g. ([-0-9.]+) to pick a number out of '+21.53 C'.")]
     public string ValuePattern { get; set; } = string.Empty;
 }

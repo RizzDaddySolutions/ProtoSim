@@ -123,9 +123,9 @@ public static class BlockLibrary
     public static IReadOnlyList<BlockDef> All { get; } =
     [
         // ---- Tags & constants ----
-        new("TAG_IN", "Tag in", "Tags", "Reads a device or client tag from the project.",
+        new("TAG_IN", "Tag In", "Tags", "Reads a device or client tag from the project.",
             [], [new("Value", PortKind.Number)], [new("Tag", ParamKind.Tag, "", "Device/Tag or client tag reference")], () => new TagInBlock()),
-        new("TAG_OUT", "Tag out", "Tags", "Writes a device or writable client tag. Device simulation pauses while the program runs. Writes only when the value changes.",
+        new("TAG_OUT", "Tag Out", "Tags", "Writes a device or writable client tag. Device simulation pauses while the program runs. Writes only when the value changes.",
             [NIn("In"), BIn("EN", 1)], [], [new("Tag", ParamKind.Tag, "", "Device/Tag or client tag reference")], () => new TagOutBlock()),
         new("CONST", "Constant", "Tags", "A fixed number (use 1/0 for true/false).",
             [], OutN, [Num("Value", "0")], () => new ConstBlock()),
@@ -141,13 +141,13 @@ public static class BlockLibrary
             [BIn("A"), BIn("B")], Q, [], () => new Fn(i => Bit((i[0] != 0) ^ (i[1] != 0)))),
         new("NOT", "NOT", "Logic", "Inverts the input.",
             [BIn("In")], Q, [], () => new Fn(i => Bit(i[0] == 0))),
-        new("SR", "SR latch", "Logic", "Set-dominant latch: S1 sets Q1, R resets it.",
+        new("SR", "SR Latch", "Logic", "Set-dominant latch: S1 sets Q1, R resets it.",
             [BIn("S1"), BIn("R")], [new("Q1", PortKind.Bool)], [], () => new LatchBlock(setDominant: true)),
-        new("RS", "RS latch", "Logic", "Reset-dominant latch: S sets Q1, R1 resets it.",
+        new("RS", "RS Latch", "Logic", "Reset-dominant latch: S sets Q1, R1 resets it.",
             [BIn("S"), BIn("R1")], [new("Q1", PortKind.Bool)], [], () => new LatchBlock(setDominant: false)),
-        new("R_TRIG", "Rising edge", "Logic", "True for one scan when CLK goes from false to true.",
+        new("R_TRIG", "Rising Edge", "Logic", "True for one scan when CLK goes from false to true.",
             [BIn("CLK")], Q, [], () => new EdgeBlock(rising: true)),
-        new("F_TRIG", "Falling edge", "Logic", "True for one scan when CLK goes from true to false.",
+        new("F_TRIG", "Falling Edge", "Logic", "True for one scan when CLK goes from true to false.",
             [BIn("CLK")], Q, [], () => new EdgeBlock(rising: false)),
 
         // ---- Compare ----
@@ -176,15 +176,15 @@ public static class BlockLibrary
         new("SEL", "Select", "Math", "Out = In1 when G is true, otherwise In0.", [BIn("G"), NIn("In0"), NIn("In1")], OutN, [], () => new Fn(i => i[0] != 0 ? i[2] : i[1])),
 
         // ---- Timers & counters ----
-        new("TON", "On delay (TON)", "Timers", "Q turns on when In has been true for PT ms.",
+        new("TON", "On Delay (TON)", "Timers", "Q turns on when In has been true for PT ms.",
             [BIn("In"), NIn("PT", "PT")], [new("Q", PortKind.Bool), new("ET", PortKind.Number)], [Num("PT", "1000", "ms")], () => new TimerBlock(TimerKind.On)),
-        new("TOF", "Off delay (TOF)", "Timers", "Q follows In on, and turns off PT ms after In goes false.",
+        new("TOF", "Off Delay (TOF)", "Timers", "Q follows In on, and turns off PT ms after In goes false.",
             [BIn("In"), NIn("PT", "PT")], [new("Q", PortKind.Bool), new("ET", PortKind.Number)], [Num("PT", "1000", "ms")], () => new TimerBlock(TimerKind.Off)),
         new("TP", "Pulse (TP)", "Timers", "A rising edge on In gives a PT ms pulse on Q.",
             [BIn("In"), NIn("PT", "PT")], [new("Q", PortKind.Bool), new("ET", PortKind.Number)], [Num("PT", "1000", "ms")], () => new TimerBlock(TimerKind.Pulse)),
-        new("CTU", "Count up (CTU)", "Timers", "Counts rising edges on CU; R resets. Q when CV ≥ PV.",
+        new("CTU", "Count Up (CTU)", "Timers", "Counts rising edges on CU; R resets. Q when CV ≥ PV.",
             [BIn("CU"), BIn("R"), NIn("PV", "PV")], [new("Q", PortKind.Bool), new("CV", PortKind.Number)], [Num("PV", "10")], () => new CounterBlock(up: true)),
-        new("CTD", "Count down (CTD)", "Timers", "Counts down on CD rising edges; LD loads PV. Q when CV ≤ 0.",
+        new("CTD", "Count Down (CTD)", "Timers", "Counts down on CD rising edges; LD loads PV. Q when CV ≤ 0.",
             [BIn("CD"), BIn("LD"), NIn("PV", "PV")], [new("Q", PortKind.Bool), new("CV", PortKind.Number)], [Num("PV", "10")], () => new CounterBlock(up: false)),
 
         // ---- Process ----
@@ -192,15 +192,15 @@ public static class BlockLibrary
             [NIn("PV"), NIn("SP", "SP"), BIn("EN", 1)], OutN,
             [Num("SP", "50"), Num("Kp", "1"), Num("Ti", "10", "s, 0 = no integral"), Num("Td", "0", "s"), Num("OutMin", "0"), Num("OutMax", "100"),
              new("Action", ParamKind.Choice, "Direct", "Direct: output rises when PV < SP", ["Direct", "Reverse"])], () => new PidBlock()),
-        new("LAG", "First-order lag", "Process", "Out follows In with time constant Tau, like a temperature or a filter.",
+        new("LAG", "First-Order Lag", "Process", "Out follows In with time constant Tau, like a temperature or a filter.",
             [NIn("In"), NIn("Tau", "Tau")], OutN, [Num("Tau", "5", "s"), Num("Initial", "0")], () => new LagBlock()),
-        new("INTEG", "Integrator / tank", "Process", "Out += Rate × dt, clamped to [Min, Max]. Wire inflow − outflow to Rate to model a tank level. R resets to Initial.",
+        new("INTEG", "Integrator / Tank", "Process", "Out += Rate × dt, clamped to [Min, Max]. Wire inflow − outflow to Rate to model a tank level. R resets to Initial.",
             [NIn("Rate"), BIn("R")], OutN, [Num("Min", "0"), Num("Max", "100"), Num("Initial", "0")], () => new IntegratorBlock()),
-        new("RAMP", "Rate limiter", "Process", "Out moves towards In by at most Rate units per second (valve travel, motor speed).",
+        new("RAMP", "Rate Limiter", "Process", "Out moves towards In by at most Rate units per second (valve travel, motor speed).",
             [NIn("In"), NIn("Rate", "Rate")], OutN, [Num("Rate", "10", "units/s")], () => new RampBlock()),
         new("NOISE", "Noise", "Process", "Adds random noise of ±Amplitude to In, like a real sensor.",
             [NIn("In")], OutN, [Num("Amplitude", "0.5")], () => new NoiseBlock()),
-        new("DEADTIME", "Dead time", "Process", "Delays In by Delay ms (transport delay through a pipe or conveyor).",
+        new("DEADTIME", "Dead Time", "Process", "Delays In by Delay ms (transport delay through a pipe or conveyor).",
             [NIn("In")], OutN, [Num("Delay", "1000", "ms")], () => new DeadTimeBlock()),
 
         // ---- Comments ----

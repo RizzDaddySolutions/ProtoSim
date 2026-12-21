@@ -252,27 +252,27 @@ public sealed class ServerStatistics
 /// <summary>Fault injection applied by servers. Editable while the server is running.</summary>
 public sealed class FaultSettings
 {
-    [Display(Name = "Response delay (ms)", GroupName = "Timing", Order = 1, Description = "Fixed delay added before every response.")]
+    [Display(Name = "Response Delay (ms)", GroupName = "Timing", Order = 1, Description = "Fixed delay added before every response.")]
     [Range(0, 60_000)]
     public int ResponseDelayMs { get; set; }
 
-    [Display(Name = "Delay jitter (ms)", GroupName = "Timing", Order = 2, Description = "Random extra delay between 0 and this value.")]
+    [Display(Name = "Delay Jitter (ms)", GroupName = "Timing", Order = 2, Description = "Random extra delay between 0 and this value.")]
     [Range(0, 60_000)]
     public int DelayJitterMs { get; set; }
 
-    [Display(Name = "Drop responses (%)", GroupName = "Faults", Order = 3, Description = "Probability that a request gets no response (simulates timeouts).")]
+    [Display(Name = "Drop Responses (%)", GroupName = "Faults", Order = 3, Description = "Probability that a request gets no response (simulates timeouts).")]
     [Range(0, 100)]
     public double DropResponsePercent { get; set; }
 
-    [Display(Name = "Error responses (%)", GroupName = "Faults", Order = 4, Description = "Probability that a request is answered with a protocol error.")]
+    [Display(Name = "Error Responses (%)", GroupName = "Faults", Order = 4, Description = "Probability that a request is answered with a protocol error.")]
     [Range(0, 100)]
     public double ErrorResponsePercent { get; set; }
 
-    [Display(Name = "Error code", GroupName = "Faults", Order = 5, Description = "Protocol error code to inject. Modbus: 1 illegal function, 2 illegal address, 3 illegal value, 4 device failure, 6 busy.")]
+    [Display(Name = "Error Code", GroupName = "Faults", Order = 5, Description = "Protocol error code to inject. Modbus: 1 illegal function, 2 illegal address, 3 illegal value, 4 device failure, 6 busy.")]
     [Range(1, 255)]
     public int ErrorCode { get; set; } = 4;
 
-    [Display(Name = "Disconnect after response (%)", GroupName = "Faults", Order = 6, Description = "Probability that the connection is closed after a response.")]
+    [Display(Name = "Disconnect After Response (%)", GroupName = "Faults", Order = 6, Description = "Probability that the connection is closed after a response.")]
     [Range(0, 100)]
     public double DisconnectPercent { get; set; }
 

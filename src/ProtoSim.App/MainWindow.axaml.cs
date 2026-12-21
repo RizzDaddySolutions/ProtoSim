@@ -173,7 +173,7 @@ public partial class MainWindow : Window
     {
         if (sender is not ContextMenu menu || menu.DataContext is not DeviceViewModel device || _vm is not { } vm) return;
         vm.SelectedDevice = device;
-        var move = new MenuItem { Header = "_Move to group" };
+        var move = new MenuItem { Header = "_Move to Group" };
         foreach (var item in GroupMenuItems(vm, device)) move.Items.Add(item);
         menu.Items.Clear();
         menu.Items.Add(new MenuItem { Header = "_Start", Command = device.StartCommand });
@@ -192,7 +192,7 @@ public partial class MainWindow : Window
         foreach (var item in GroupMenuItems(vm, device)) MoveToGroupMenu.Items.Add(item);
     }
 
-    /// <summary>The existing groups (current one checked), "New group…" and "No group".</summary>
+    /// <summary>The existing groups (current one checked), "New Group…" and "No Group".</summary>
     private static IEnumerable<Control> GroupMenuItems(MainViewModel vm, DeviceViewModel device)
     {
         foreach (var name in vm.DeviceGroupNames)
@@ -206,17 +206,17 @@ public partial class MainWindow : Window
             item.Click += (_, _) => vm.MoveToGroup(device, name);
             yield return item;
         }
-        var add = new MenuItem { Header = "_New group…" };
+        var add = new MenuItem { Header = "_New Group…" };
         add.Click += (_, _) =>
         {
-            var name = Views.TextPromptDialog.Ask("New group", $"Group name for {device.Name}. Devices in a group are listed together and the group can be collapsed.");
+            var name = Views.TextPromptDialog.Ask("New Group", $"Group name for {device.Name}. Devices in a group are listed together and the group can be collapsed.");
             if (!string.IsNullOrEmpty(name)) vm.MoveToGroup(device, name);
         };
         yield return add;
         if (device.IsInGroup)
         {
             yield return new Separator();
-            var none = new MenuItem { Header = "N_o group" };
+            var none = new MenuItem { Header = "N_o Group" };
             none.Click += (_, _) => vm.MoveToGroup(device, null);
             yield return none;
         }
@@ -237,7 +237,7 @@ public partial class MainWindow : Window
     private void OnRenameGroup(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
         if ((sender as Control)?.DataContext is not DeviceGroupViewModel group || _vm is not { } vm) return;
-        var name = Views.TextPromptDialog.Ask("Rename group", "New name for the group. Using the name of another group merges the two.", group.Name);
+        var name = Views.TextPromptDialog.Ask("Rename Group", "New name for the group. Using the name of another group merges the two.", group.Name);
         if (!string.IsNullOrEmpty(name)) vm.RenameGroup(group.Name, name);
     }
 
@@ -302,7 +302,7 @@ public partial class MainWindow : Window
         if (drop is not { } d) return;
         // After the release finishes, so a name prompt doesn't run inside the input event.
         Dispatcher.UIThread.Post(() => vm.DropDevice(device, d.Where, d.Target, d.Group,
-            suggestion => Views.TextPromptDialog.Ask("New group",
+            suggestion => Views.TextPromptDialog.Ask("New Group",
                 $"Name the group for {d.Target?.Name} and {device.Name}. Devices in a group are listed together and the group can be collapsed.", suggestion)));
     }
 

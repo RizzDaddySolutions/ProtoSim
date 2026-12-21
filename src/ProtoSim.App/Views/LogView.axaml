@@ -6,17 +6,17 @@
     <DockPanel>
         <Border DockPanel.Dock="Top" Classes="card" Padding="10,8" Margin="0,0,0,8" IsVisible="{Binding IsGlobal}">
             <WrapPanel VerticalAlignment="Center">
-                <CheckBox Content="Enable logging" IsChecked="{Binding IsCapturing}" Margin="0,0,12,4" VerticalAlignment="Center" />
-                <CheckBox Content="Write rolling files" IsChecked="{Binding WriteToFile}" Margin="0,0,12,4" VerticalAlignment="Center" />
-                <TextBlock Text="Capture level" VerticalAlignment="Center" Margin="0,0,6,4" />
+                <CheckBox Content="Enable Logging" IsChecked="{Binding IsCapturing}" Margin="0,0,12,4" VerticalAlignment="Center" />
+                <CheckBox Content="Write Rolling Files" IsChecked="{Binding WriteToFile}" Margin="0,0,12,4" VerticalAlignment="Center" />
+                <TextBlock Text="Capture Level" VerticalAlignment="Center" Margin="0,0,6,4" />
                 <ComboBox ItemsSource="{x:Static vm:LogViewModel.Levels}" SelectedItem="{Binding MinimumLevel}" Width="130" Margin="0,0,12,4" />
                 <TextBlock Text="Rollover" VerticalAlignment="Center" Margin="0,0,6,4" />
                 <ComboBox ItemsSource="{x:Static vm:LogViewModel.RolloverRules}" SelectedItem="{Binding RolloverRule}" Width="155" Margin="0,0,12,4" />
                 <TextBlock Text="Max MB" VerticalAlignment="Center" Margin="0,0,6,4" />
                 <TextBox Text="{Binding MaxFileSizeMB}" Width="64" Margin="0,0,12,4" ToolTip.Tip="Maximum size per file when size rollover is enabled" />
-                <TextBlock Text="Keep days" VerticalAlignment="Center" Margin="0,0,6,4" />
+                <TextBlock Text="Keep Days" VerticalAlignment="Center" Margin="0,0,6,4" />
                 <TextBox Text="{Binding RetentionDays}" Width="64" Margin="0,0,12,4" ToolTip.Tip="Delete log files older than this" />
-                <TextBlock Text="Max files" VerticalAlignment="Center" Margin="0,0,6,4" />
+                <TextBlock Text="Max Files" VerticalAlignment="Center" Margin="0,0,6,4" />
                 <TextBox Text="{Binding MaxFiles}" Width="64" Margin="0,0,12,4" ToolTip.Tip="Maximum number of retained log files" />
                 <TextBlock Text="Folder" VerticalAlignment="Center" Margin="0,0,6,4" />
                 <TextBox Text="{Binding LogDirectory, UpdateSourceTrigger=LostFocus}" MinWidth="260" Width="360" Margin="0,0,0,4" ToolTip.Tip="Directory for rolling JSONL log files" />
@@ -47,7 +47,7 @@
             </Button>
             <CheckBox Content="Capture" IsChecked="{Binding IsCapturing}" Margin="8,0" VerticalAlignment="Center"
                       ToolTip.Tip="Turn off to stop recording traffic (saves CPU under heavy load)" IsVisible="{Binding !IsGlobal}" />
-            <CheckBox Content="Auto-scroll" IsChecked="{Binding AutoScroll}" Margin="8,0" VerticalAlignment="Center" />
+            <CheckBox Content="Auto-Scroll" IsChecked="{Binding AutoScroll}" Margin="8,0" VerticalAlignment="Center" />
             <CheckBox Content="Frames" IsChecked="{Binding ShowFrames}" Margin="8,0" VerticalAlignment="Center" />
             <CheckBox Content="Events" IsChecked="{Binding ShowEvents}" Margin="8,0" VerticalAlignment="Center" />
             <TextBlock Text="At least" VerticalAlignment="Center" Margin="12,0,6,0" />

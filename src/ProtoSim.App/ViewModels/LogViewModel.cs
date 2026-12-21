@@ -192,7 +192,7 @@ public sealed class LogViewModel : ObservableObject
     {
         var dlg = new SaveFileDialog
         {
-            Title = "Export traffic log",
+            Title = "Export Traffic Log",
             Filter = "Text log (*.log)|*.log|CSV (*.csv)|*.csv",
             FileName = $"traffic-{DateTime.Now:yyyyMMdd-HHmmss}.log",
         };

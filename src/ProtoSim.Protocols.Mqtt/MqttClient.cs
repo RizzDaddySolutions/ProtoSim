@@ -12,33 +12,33 @@ namespace ProtoSim.Protocols.Mqtt;
 
 public sealed class MqttClientSettings
 {
-    [Display(Name = "Broker host", GroupName = "Connection", Order = 1)]
+    [Display(Name = "Broker Host", GroupName = "Connection", Order = 1)]
     public string Host { get; set; } = "127.0.0.1";
 
-    [Display(Name = "TCP port", GroupName = "Connection", Order = 2, Description = "1883 plain, 8883 with TLS.")]
+    [Display(Name = "TCP Port", GroupName = "Connection", Order = 2, Description = "1883 plain, 8883 with TLS.")]
     [Range(1, 65535)]
     public int Port { get; set; } = 1883;
 
     [Display(Name = "Use TLS", GroupName = "Connection", Order = 3)]
     public bool UseTls { get; set; }
 
-    [Display(Name = "Accept any server certificate", GroupName = "Connection", Order = 4, Description = "For test brokers with self-signed certificates.")]
+    [Display(Name = "Accept Any Server Certificate", GroupName = "Connection", Order = 4, Description = "For test brokers with self-signed certificates.")]
     public bool AcceptAnyCertificate { get; set; } = true;
 
     [Display(Name = "Client ID", GroupName = "Connection", Order = 5, Description = "Empty = a random ID.")]
     public string ClientId { get; set; } = string.Empty;
 
-    [Display(Name = "User name", GroupName = "Connection", Order = 6, Description = "Leave empty for anonymous.")]
+    [Display(Name = "User Name", GroupName = "Connection", Order = 6, Description = "Leave empty for anonymous.")]
     public string UserName { get; set; } = string.Empty;
 
     [Display(Name = "Password", GroupName = "Connection", Order = 7)]
     public string Password { get; set; } = string.Empty;
 
-    [Display(Name = "Keep alive (s)", GroupName = "Connection", Order = 8)]
+    [Display(Name = "Keep Alive (s)", GroupName = "Connection", Order = 8)]
     [Range(1, 3600)]
     public int KeepAliveSeconds { get; set; } = 30;
 
-    [Display(Name = "Connect timeout (ms)", GroupName = "Connection", Order = 9)]
+    [Display(Name = "Connect Timeout (ms)", GroupName = "Connection", Order = 9)]
     [Range(100, 60_000)]
     public int ConnectTimeoutMs { get; set; } = 5000;
 }

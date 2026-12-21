@@ -14,14 +14,14 @@ namespace ProtoSim.Protocols.SparkplugB;
 
 public sealed class SparkplugHostSettings
 {
-    [Display(Name = "Broker host", GroupName = "Broker", Order = 1)]
+    [Display(Name = "Broker Host", GroupName = "Broker", Order = 1)]
     public string Host { get; set; } = "127.0.0.1";
 
-    [Display(Name = "TCP port", GroupName = "Broker", Order = 2)]
+    [Display(Name = "TCP Port", GroupName = "Broker", Order = 2)]
     [Range(1, 65535)]
     public int Port { get; set; } = 1883;
 
-    [Display(Name = "User name", GroupName = "Broker", Order = 3, Description = "Leave empty for anonymous.")]
+    [Display(Name = "User Name", GroupName = "Broker", Order = 3, Description = "Leave empty for anonymous.")]
     public string UserName { get; set; } = string.Empty;
 
     [Display(Name = "Password", GroupName = "Broker", Order = 4)]
@@ -30,11 +30,11 @@ public sealed class SparkplugHostSettings
     [Display(Name = "Group ID", GroupName = "Sparkplug", Order = 10, Description = "Group to watch, or + for every group.")]
     public string GroupId { get; set; } = "+";
 
-    [Display(Name = "Host application ID", GroupName = "Sparkplug", Order = 11,
+    [Display(Name = "Host Application ID", GroupName = "Sparkplug", Order = 11,
         Description = "When set, the client publishes STATE online/offline as this primary host, so edge nodes that wait for it start publishing.")]
     public string HostId { get; set; } = string.Empty;
 
-    [Display(Name = "Connect timeout (ms)", GroupName = "Broker", Order = 5)]
+    [Display(Name = "Connect Timeout (ms)", GroupName = "Broker", Order = 5)]
     [Range(100, 60_000)]
     public int ConnectTimeoutMs { get; set; } = 5000;
 }
@@ -57,7 +57,7 @@ public sealed class SparkplugHostRequest
     [Display(Name = "Group ID", GroupName = "Target", Order = 2, Description = "Command and Rebirth: the edge node's group.")]
     public string GroupId { get; set; } = "ProtoSim";
 
-    [Display(Name = "Edge node ID", GroupName = "Target", Order = 3)]
+    [Display(Name = "Edge Node ID", GroupName = "Target", Order = 3)]
     public string EdgeNodeId { get; set; } = "EdgeNode1";
 
     [Display(Name = "Device ID", GroupName = "Target", Order = 4, Description = "Empty for an edge node metric (NCMD), otherwise DCMD to this device.")]
@@ -69,7 +69,7 @@ public sealed class SparkplugHostRequest
     [Display(Name = "Value", GroupName = "Target", Order = 6)]
     public string Value { get; set; } = string.Empty;
 
-    [Display(Name = "Data type", GroupName = "Target", Order = 7)]
+    [Display(Name = "Data Type", GroupName = "Target", Order = 7)]
     public TagDataType DataType { get; set; } = TagDataType.Int32;
 
     /// <summary>Monitor: edge nodes ("group/node", comma separated) asked for a rebirth when none of their births has been seen (used by network links).</summary>

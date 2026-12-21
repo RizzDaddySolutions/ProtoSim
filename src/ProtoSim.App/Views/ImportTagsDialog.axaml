@@ -1,7 +1,7 @@
 <Window x:Class="ProtoSim.App.Views.ImportTagsDialog"
         xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Import tags" Width="500" SizeToContent="Height"
+        Title="Import Tags" Width="500" SizeToContent="Height"
         CanResize="False" ShowInTaskbar="False" WindowStartupLocation="CenterOwner">
         <DockPanel Margin="24,20,24,20">
         <!-- Header -->
@@ -9,7 +9,7 @@
             <StackPanel Orientation="Horizontal">
                 <PathIcon Data="{StaticResource IconImport}" Width="22" Height="22" Margin="0,0,10,0"
                            Foreground="{DynamicResource AccentFillColorDefaultBrush}" />
-                <TextBlock Text="Import tags from CSV" Classes="pageTitle" FontSize="20" />
+                <TextBlock Text="Import Tags from CSV" Classes="pageTitle" FontSize="20" />
             </StackPanel>
             <TextBlock Classes="caption" Margin="0,8,0,0" TextWrapping="Wrap" TextTrimming="None">
                 <Run Text="{Binding FileName, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=" · " /><Run Text="{Binding ImportCount, Mode=OneWay}" /><Run Text=" tags found" />
@@ -42,7 +42,7 @@
                     <StackPanel>
                         <TextBlock Text="Overwrite" FontWeight="SemiBold" />
                         <TextBlock Classes="caption" TextWrapping="Wrap" TextTrimming="None" Margin="0,2,0,0">
-                            <Run Text="Remove all" /> <Run Text="{Binding ExistingCount, Mode=OneWay}" /> <Run Text="existing tags and replace them with the imported tags." />
+                            <Run Text="Remove All" /> <Run Text="{Binding ExistingCount, Mode=OneWay}" /> <Run Text="existing tags and replace them with the imported tags." />
                         </TextBlock>
                     </StackPanel>
                 </RadioButton>

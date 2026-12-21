@@ -13,22 +13,22 @@ public sealed class ModbusRtuOverTcpSettings : ModbusDeviceSettings, ITcpServerS
         ProductName = "Modbus RTU over TCP Simulator";
     }
 
-    [Display(Name = "Bind address", GroupName = "Network", Order = 1, Description = "IP address to listen on. 0.0.0.0 = all IPv4 interfaces, :: = all interfaces (dual stack), 127.0.0.1 = local only.")]
+    [Display(Name = "Bind Address", GroupName = "Network", Order = 1, Description = "IP address to listen on. 0.0.0.0 = all IPv4 interfaces, :: = all interfaces (dual stack), 127.0.0.1 = local only.")]
     public string BindAddress { get; set; } = "0.0.0.0";
 
-    [Display(Name = "TCP port", GroupName = "Network", Order = 2, Description = "Serial device servers often use 502, 4001 or 8899.")]
+    [Display(Name = "TCP Port", GroupName = "Network", Order = 2, Description = "Serial device servers often use 502, 4001 or 8899.")]
     [Range(0, 65535)]
     public int Port { get; set; } = 502;
 
-    [Display(Name = "Max connections", GroupName = "Network", Order = 3, Description = "Further connection attempts are refused.")]
+    [Display(Name = "Max Connections", GroupName = "Network", Order = 3, Description = "Further connection attempts are refused.")]
     [Range(1, 1000)]
     public int MaxConnections { get; set; } = 16;
 
-    [Display(Name = "Idle timeout (s)", GroupName = "Network", Order = 4, Description = "Close connections that send nothing for this long. 0 = never.")]
+    [Display(Name = "Idle Timeout (s)", GroupName = "Network", Order = 4, Description = "Close connections that send nothing for this long. 0 = never.")]
     [Range(0, 86_400)]
     public int IdleTimeoutSeconds { get; set; }
 
-    [Display(Name = "Frame gap (ms)", GroupName = "Network", Order = 5,
+    [Display(Name = "Frame Gap (ms)", GroupName = "Network", Order = 5,
         Description = "RTU has no length header. Known function codes are framed by their length; for others, a pause this long ends the frame.")]
     [Range(1, 5000)]
     public int FrameGapMs { get; set; } = 50;

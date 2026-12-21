@@ -64,10 +64,10 @@
                     </MenuFlyout>
                 </Button.Flyout>
             </Button>
-            <CheckBox Content="Include R/O points" IsChecked="{Binding SelectedDashboard.IncludeReadOnly}" Margin="6,0,6,0" VerticalAlignment="Center"
+            <CheckBox Content="Include R/O Points" IsChecked="{Binding SelectedDashboard.IncludeReadOnly}" Margin="6,0,6,0" VerticalAlignment="Center"
                       IsEnabled="{Binding SelectedDashboard, Converter={x:Static ObjectConverters.IsNotNull}}"
                       ToolTip.Tip="Show read-only points (outputs, and tags without Writeable or that can't be written) on the panels too, greyed out" />
-            <Button Click="OnFullScreenClick" Classes="logic" Content="Full screen" ToolTip.Tip="Show the dashboard on the whole screen (Esc leaves full screen)" />
+            <Button Click="OnFullScreenClick" Classes="logic" Content="Full Screen" ToolTip.Tip="Show the dashboard on the whole screen (Esc leaves full screen)" />
             <TextBlock Classes="caption" VerticalAlignment="Center" Margin="12,0,0,0"
                        Text="Drag a node from the equipment model onto the dashboard to add its simulation panel." />
         </WrapPanel>
@@ -122,7 +122,7 @@
                 <TextBlock Grid.Row="4" Text="{Binding TagsHeader}" Classes="sectionHeader" Margin="4,6,0,6" TextTrimming="CharacterEllipsis" />
                 <StackPanel Grid.Row="5" Orientation="Horizontal" Margin="0,0,0,6">
                     <Button Command="{Binding AssignTagsCommand}" Classes="small" ToolTip.Tip="Assign project tags to the selected node">
-                        <StackPanel Orientation="Horizontal"><PathIcon Data="{StaticResource IconAdd}" Margin="0,0,6,0" /><TextBlock Text="Assign tags…" /></StackPanel>
+                        <StackPanel Orientation="Horizontal"><PathIcon Data="{StaticResource IconAdd}" Margin="0,0,6,0" /><TextBlock Text="Assign Tags…" /></StackPanel>
                     </Button>
                     <Button Command="{Binding UnassignTagCommand}" Classes="small" ToolTip.Tip="Unassign the selected tag"><PathIcon Data="{StaticResource IconDelete}" /></Button>
                 </StackPanel>
@@ -150,10 +150,10 @@
                 <StackPanel Grid.Row="8" Orientation="Horizontal" Margin="0,0,0,6">
                     <Button x:Name="AttachLogicButton" IsEnabled="{Binding SelectedNode, Converter={x:Static ObjectConverters.IsNotNull}}" Classes="small" Click="OnAttachLogicClick"
                             ToolTip.Tip="Attach a logic program to the selected node and fill in its parameters">
-                        <StackPanel Orientation="Horizontal"><PathIcon Data="{StaticResource IconAdd}" Margin="0,0,6,0" /><TextBlock Text="Attach logic…" /><PathIcon Data="{StaticResource IconDown}" Width="10" Height="10" Margin="6,0,0,0" /></StackPanel>
+                        <StackPanel Orientation="Horizontal"><PathIcon Data="{StaticResource IconAdd}" Margin="0,0,6,0" /><TextBlock Text="Attach Logic…" /><PathIcon Data="{StaticResource IconDown}" Width="10" Height="10" Margin="6,0,0,0" /></StackPanel>
                     </Button>
                     <Button Command="{Binding EditLogicValuesCommand}" Classes="small" Content="Values…" ToolTip.Tip="Edit the selected logic's parameter values" />
-                    <Button Command="{Binding OpenLogicCommand}" Classes="small" Content="Open in designer" ToolTip.Tip="Edit the selected logic's program in the logic designer" />
+                    <Button Command="{Binding OpenLogicCommand}" Classes="small" Content="Open in Designer" ToolTip.Tip="Edit the selected logic's program in the logic designer" />
                     <Button Command="{Binding DetachLogicCommand}" Classes="small" ToolTip.Tip="Remove the selected logic from the node"><PathIcon Data="{StaticResource IconDelete}" /></Button>
                 </StackPanel>
                 <Panel Grid.Row="9" Height="132">
@@ -186,7 +186,7 @@
                 <Button Grid.Column="1" Click="OnFullScreenClick" Classes="logic" Margin="0" ToolTip.Tip="Leave full screen (Esc)">
                     <StackPanel Orientation="Horizontal">
                         <PathIcon Data="{StaticResource IconClose}" Width="10" Height="10" Margin="0,0,6,0" />
-                        <TextBlock Text="Exit full screen" />
+                        <TextBlock Text="Exit Full Screen" />
                     </StackPanel>
                 </Button>
             </Grid>
@@ -231,7 +231,7 @@
                                                                         <StackPanel Margin="0,6,0,0" Background="Transparent" PointerPressed="OnItemPressed" Cursor="SizeAll">
                                                                             <StackPanel.ContextMenu>
                                                                                 <ContextMenu>
-                                                                                    <MenuItem Header="Remove from panel" Command="{Binding RemoveCommand}" CommandParameter="{Binding}" />
+                                                                                    <MenuItem Header="Remove from Panel" Command="{Binding RemoveCommand}" CommandParameter="{Binding}" />
                                                                                 </ContextMenu>
                                                                             </StackPanel.ContextMenu>
                                                                             <Grid ColumnDefinitions="*,130" MinHeight="32">
@@ -241,7 +241,7 @@
                                                                                 <TextBox Grid.Column="1" IsVisible="{Binding ShowsField}" Text="{Binding Text, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding CanEdit}"
                                                                                          FontFamily="{DynamicResource MonoFont}" MinHeight="30" VerticalAlignment="Center" ToolTip.Tip="{Binding Problem}"
                                                                                          GotFocus="OnFieldGotFocus" LostFocus="OnFieldLostFocus" KeyDown="OnFieldKeyDown" />
-                                                                                <TextBlock Grid.Column="1" IsVisible="{Binding IsMissing}" Text="Missing tag" Classes="problem" VerticalAlignment="Center" ToolTip.Tip="{Binding Problem}" />
+                                                                                <TextBlock Grid.Column="1" IsVisible="{Binding IsMissing}" Text="Missing Tag" Classes="problem" VerticalAlignment="Center" ToolTip.Tip="{Binding Problem}" />
                                                                             </Grid>
                                                                             <TextBlock Text="{Binding Problem}" Classes="problem" IsVisible="{Binding HasProblem}" Margin="0,2,0,0" />
                                                                         </StackPanel>

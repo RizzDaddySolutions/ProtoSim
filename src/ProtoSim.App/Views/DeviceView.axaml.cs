@@ -104,7 +104,7 @@ public partial class DeviceView : UserControl
     {
         int n = TagGrid.SelectedItems.Count;
         if (n == 0) { e.Cancel = true; return; }
-        DeleteTagsItem.Header = n > 1 ? $"_Delete {n} tags" : "_Delete tag";
+        DeleteTagsItem.Header = n > 1 ? $"_Delete {n} Tags" : "_Delete Tag";
     }
 
     private void OnRemoveSelectedTags(object? sender, RoutedEventArgs e) => RemoveSelectedTags();
@@ -139,7 +139,7 @@ public partial class DeviceView : UserControl
         if (tags.Count > 1)
         {
             string message = $"Remove {tags.Count} tags from '{device.Name}'? This cannot be undone.";
-            if (MessageDialog.Show(message, "Remove tags?", MessageBoxButton.YesNo, MessageBoxImage.Warning, OwnerWindow) != MessageBoxResult.Yes) return;
+            if (MessageDialog.Show(message, "Remove Tags?", MessageBoxButton.YesNo, MessageBoxImage.Warning, OwnerWindow) != MessageBoxResult.Yes) return;
         }
         device.RemoveTags(tags);
     }
@@ -153,7 +153,7 @@ public partial class DeviceView : UserControl
         var references = TagGrid.SelectedItems.OfType<TagViewModel>().Select(t => ProjectTagDirectory.Reference(device, t.Tag)).ToList();
         if (references.Count == 0)
         {
-            MessageDialog.Show("Select the tags to add first. Shift+click selects a range, Ctrl+click adds or removes single tags.", "Add to node", owner: OwnerWindow);
+            MessageDialog.Show("Select the tags to add first. Shift+click selects a range, Ctrl+click adds or removes single tags.", "Add to Node", owner: OwnerWindow);
             return;
         }
         main.Equipment.AddTagsToNode(references);
@@ -170,7 +170,7 @@ public partial class DeviceView : UserControl
     {
         if (DataContext is not DeviceViewModel { Tags.Count: > 0 } device) return;
         string message = $"This will permanently remove all {device.Tags.Count} tags from '{device.Name}'. This cannot be undone. Continue?";
-        if (MessageDialog.Show(message, "Clear all tags?", MessageBoxButton.YesNo, MessageBoxImage.Warning, OwnerWindow) != MessageBoxResult.Yes) return;
+        if (MessageDialog.Show(message, "Clear All Tags?", MessageBoxButton.YesNo, MessageBoxImage.Warning, OwnerWindow) != MessageBoxResult.Yes) return;
         device.RemoveAllTags();
     }
 

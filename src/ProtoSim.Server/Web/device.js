@@ -109,8 +109,8 @@ export function devicePage(device) {
   let caps = null;
 
   function buildTabs() {
-    const names = ['Server', ...(caps?.program ? ['Program'] : []), ...(caps?.areas?.length ? ['Data'] : []), 'Tags & simulation', 'Scenario',
-      ...(caps?.credentials ? ['API clients'] : []), ...(caps?.database ? ['Database'] : []), 'Traffic', 'Connections', 'Fault injection'];
+    const names = ['Server', ...(caps?.program ? ['Program'] : []), ...(caps?.areas?.length ? ['Data'] : []), 'Tags & Simulation', 'Scenario',
+      ...(caps?.credentials ? ['API Clients'] : []), ...(caps?.database ? ['Database'] : []), 'Traffic', 'Connections', 'Fault Injection'];
     const key = device.name.toLowerCase();
     const initial = names.includes(lastTab.get(key)) ? lastTab.get(key) : 'Server';
     // Until the capabilities arrive, the device's extra tabs (Program, Data...) aren't listed yet: showing Server
@@ -135,13 +135,13 @@ export function devicePage(device) {
       case 'Server': return serverTab(device, body, state);
       case 'Program': return programTab(device, body, caps);
       case 'Data': return dataTab(device, body, caps.areas);
-      case 'Tags & simulation': return tagsTab(device, body);
+      case 'Tags & Simulation': return tagsTab(device, body);
       case 'Scenario': return scenarioTab(device, body);
-      case 'API clients': return apiClientsTab(device, body, caps);
+      case 'API Clients': return apiClientsTab(device, body, caps);
       case 'Database': return databaseTab(device, body, caps);
       case 'Traffic': return trafficTab(device, body);
       case 'Connections': return connectionsTab(device, body);
-      case 'Fault injection': {
+      case 'Fault Injection': {
         body.classList.add('pad', 'scroll');
         body.append(h('div', { class: 'pgrid narrow' },
           h('div', { class: 'caption', style: { marginBottom: '4px' } }, 'Make the device misbehave to test how clients handle slow responses, timeouts, error replies and dropped connections. Changes apply immediately, even while running.'),
@@ -289,7 +289,7 @@ function dataTab(device, body, areas) {
 
   body.append(
     h('div', { class: 'toolbar-row' }, areaBox, h('span', { style: { margin: '0 6px 4px 0' } }, 'Start'), startBox, h('span', { style: { margin: '0 6px 4px 0' } }, 'Rows'), rowsBox, prev, next, formatWrap, rangeText),
-    h('div', { class: 'toolbar-row' }, h('span', { class: 'caption', style: { margin: '0 8px 4px 0' } }, 'Visible rows:'), fillBox,
+    h('div', { class: 'toolbar-row' }, h('span', { class: 'caption', style: { margin: '0 8px 4px 0' } }, 'Visible Rows:'), fillBox,
       btn('Fill', { toolbar: true, onclick: () => { try { const v = parseValue(fillBox.value, area, format); fillVisible(() => v); } catch (e) { alertBox('Fill', e.message); } } }),
       btn('Clear', { toolbar: true, onclick: () => fillVisible(() => 0) }),
       btn('Randomize', { toolbar: true, onclick: () => fillVisible(() => (area.kind === 'Bit' ? Math.round(Math.random()) : Math.floor(Math.random() * 65536))) }),
@@ -479,7 +479,7 @@ function tagsTab(device, body) {
     empty: () => (device.tags.length ? 'No tags match the filter.' : ''),
     onSelect: list => { selectedTags = list; buttons(); },
     onKeyDown: e => { if (e.key === 'Delete' && !e.ctrlKey && !e.altKey) { e.preventDefault(); removeTags(); } },
-    onContextMenu: (row, e) => openMenu({ x: e.clientX, y: e.clientY }, [{ label: selectedTags.length > 1 ? `Delete ${selectedTags.length} tags` : 'Delete tag', disabled: !selectedTags.length, action: removeTags }]),
+    onContextMenu: (row, e) => openMenu({ x: e.clientX, y: e.clientY }, [{ label: selectedTags.length > 1 ? `Delete ${selectedTags.length} Tags` : 'Delete Tag', disabled: !selectedTags.length, action: removeTags }]),
   });
 
   async function write(t, value) {
@@ -524,7 +524,7 @@ function tagsTab(device, body) {
   async function removeTags() {
     const tags = grid.selected;
     if (!tags.length) return;
-    if (tags.length > 1 && !await confirmBox('Remove tags?', `Remove ${tags.length} tags from '${device.name}'? This cannot be undone.`, 'Yes')) return;
+    if (tags.length > 1 && !await confirmBox('Remove Tags?', `Remove ${tags.length} tags from '${device.name}'? This cannot be undone.`, 'Yes')) return;
     device.tags = device.tags.filter(t => !tags.includes(t));
     edit(true);
     grid.refresh();
@@ -535,13 +535,13 @@ function tagsTab(device, body) {
   /** Add to node…: assigns the selected tags to an equipment node the user picks. */
   async function addToNode() {
     const tags = grid.selected;
-    if (!tags.length) { await alertBox('Add to node', 'Select the tags to add first. Shift+click selects a range, Ctrl+click adds or removes single tags.'); return; }
+    if (!tags.length) { await alertBox('Add to Node', 'Select the tags to add first. Shift+click selects a range, Ctrl+click adds or removes single tags.'); return; }
     await addTagsToNode(tags.map(t => `${device.name}/${t.name}`));
   }
 
   async function clearAll() {
     if (!device.tags.length) return;
-    if (!await confirmBox('Clear all tags?', `This will permanently remove all ${device.tags.length} tags from '${device.name}'. This cannot be undone. Continue?`, 'Yes')) return;
+    if (!await confirmBox('Clear All Tags?', `This will permanently remove all ${device.tags.length} tags from '${device.name}'. This cannot be undone. Continue?`, 'Yes')) return;
     device.tags = [];
     edit(true);
     grid.refresh();
@@ -552,15 +552,15 @@ function tagsTab(device, body) {
     const file = await pickFile('.csv,.json,text/csv,application/json');
     if (!file) return;
     let tags;
-    try { tags = parseTagFile(await file.text(), file.name); } catch (e) { await alertBox('Import tags', e.message); return; }
-    if (!tags.length) { await alertBox('Import tags', 'The file contains no tags.'); return; }
+    try { tags = parseTagFile(await file.text(), file.name); } catch (e) { await alertBox('Import Tags', e.message); return; }
+    if (!tags.length) { await alertBox('Import Tags', 'The file contains no tags.'); return; }
     if (device.tags.length) {
       let mode = 'append';
       const pick = v => h('label', { class: 'check', style: { alignItems: 'flex-start' } },
         h('input', { type: 'radio', name: 'importMode', checked: v === 'append', onchange: () => { mode = v; } }),
         h('div', null, h('div', { style: { fontWeight: '600' } }, v === 'append' ? 'Append' : 'Overwrite'),
           h('div', { class: 'caption' }, v === 'append' ? `Keep the ${device.tags.length} existing tags and add the imported tags after them.` : `Remove all ${device.tags.length} existing tags and replace them with the imported tags.`)));
-      const ok = await dialog('Import tags from CSV', [h('div', { class: 'caption' }, `${file.name} · ${tags.length} tags found`),
+      const ok = await dialog('Import Tags from CSV', [h('div', { class: 'caption' }, `${file.name} · ${tags.length} tags found`),
         h('div', { class: 'sectionHeader' }, 'WHAT SHOULD HAPPEN TO THE EXISTING TAGS?'), pick('append'), pick('overwrite')],
         [{ label: 'Import', value: true, primary: true }, { label: 'Cancel', value: false }], { cancelValue: false });
       if (!ok) return;
@@ -570,7 +570,7 @@ function tagsTab(device, body) {
     edit(true);
     grid.refresh();
     headerChecks();
-    await alertBox('Import tags', `Imported ${tags.length} tags.`);
+    await alertBox('Import Tags', `Imported ${tags.length} tags.`);
   }
 
   function exportTags(format) {
@@ -584,7 +584,7 @@ function tagsTab(device, body) {
   const recordButton = btn('Record', { toolbar: true, chevron: true, title: 'Record tag values, and replay recordings' });
   recordButton.addEventListener('click', e => { e.stopPropagation(); openRecordFlyout(recordButton, device, rec); });
 
-  const addBtn = btn('Add tag', { icon: 'add', toolbar: true, onclick: () => addTag().catch(showError) });
+  const addBtn = btn('Add Tag', { icon: 'add', toolbar: true, onclick: () => addTag().catch(showError) });
   const dupBtn = btn('Duplicate', { toolbar: true, onclick: duplicateTag });
   const removeBtn = btn('Remove', { toolbar: true, title: 'Remove the selected tags (Delete). Shift+click selects a range, Ctrl+click adds or removes single tags.', onclick: () => removeTags() });
   const exportBtn = dropButton(btn('Export', { toolbar: true, chevron: true, title: 'Export the tags to a CSV or JSON file' }), [
@@ -593,11 +593,11 @@ function tagsTab(device, body) {
 
   body.append(
     h('div', { class: 'toolbar-row' }, addBtn, dupBtn, removeBtn,
-      btn('Clear all tags…', { toolbar: true, title: 'Remove every tag from this simulator', onclick: () => clearAll().catch(showError) }),
+      btn('Clear All Tags…', { toolbar: true, title: 'Remove every tag from this simulator', onclick: () => clearAll().catch(showError) }),
       btn('Import…', { toolbar: true, title: 'Import tags from a CSV or JSON file', onclick: () => importTags().catch(showError) }),
       exportBtn,
-      btn('Add to node…', { toolbar: true, title: 'Assign the selected tags to an equipment node. Shift+click selects a range, Ctrl+click adds or removes single tags.', onclick: () => addToNode().catch(showError) }),
-      btn('Build equipment', { toolbar: true, title: 'Build the equipment model from the tag names: the parts separated by . or / become nodes, and the last part is the attribute', onclick: () => buildEquipment(device.tags.map(t => ({ ref: `${device.name}/${t.name}`, name: t.name }))).catch(showError) }),
+      btn('Add to Node…', { toolbar: true, title: 'Assign the selected tags to an equipment node. Shift+click selects a range, Ctrl+click adds or removes single tags.', onclick: () => addToNode().catch(showError) }),
+      btn('Build Equipment', { toolbar: true, title: 'Build the equipment model from the tag names: the parts separated by . or / become nodes, and the last part is the attribute', onclick: () => buildEquipment(device.tags.map(t => ({ ref: `${device.name}/${t.name}`, name: t.name }))).catch(showError) }),
       recordButton, recordStatus),
     h('div', { class: 'help-text' }, `Address formats: ${plugin.addressHelp || ''}`),
     h('div', { class: 'filter-row' }, filter),
@@ -746,12 +746,12 @@ function recorderFor(device) {
 function openRecordFlyout(anchor, device, rec) {
   const l = () => liveDevice(device.name);
   const status = h('div', { style: { fontWeight: '600', whiteSpace: 'pre-wrap' } });
-  const startRec = btn('Start recording', { icon: 'record' });
+  const startRec = btn('Start Recording', { icon: 'record' });
   startRec.querySelector('svg').style.color = '#d83b3b';
-  const stopRec = btn('Stop & save…');
+  const stopRec = btn('Stop & Save…');
   const interval = textbox(String(rec.intervalMs), { style: { width: '70px', minHeight: '30px' }, title: 'Sampling interval in milliseconds' });
   const replay = btn('Replay…', { icon: 'play' });
-  const stopReplay = btn('Stop replay');
+  const stopReplay = btn('Stop Replay');
   const speed = combo(SPEEDS.map(s => ({ value: String(s), label: `${s}×` })), String(rec.speed), v => { rec.speed = Number(v); }, { style: { width: '90px', minHeight: '30px' } });
   const loop = h('label', { class: 'check', style: { marginLeft: '8px' } }, checkbox(rec.loop, v => { rec.loop = v; }), 'Loop');
   const sync = () => {
@@ -817,10 +817,10 @@ function scenarioTab(device, body) {
     if (e.key === 'Tab') { e.preventDefault(); const s = text.selectionStart; text.setRangeText('\t', s, text.selectionEnd, 'end'); text.dispatchEvent(new Event('input')); }
   });
   let speed = 1;
-  const runBtn = btn('Run scenario', { icon: 'play', toolbar: true, title: 'Run the steps below in real time against this device\'s tags, faults and server' });
+  const runBtn = btn('Run Scenario', { icon: 'play', toolbar: true, title: 'Run the steps below in real time against this device\'s tags, faults and server' });
   const stopBtn = btn('Stop', { toolbar: true });
   const speedBox = combo(SPEEDS.map(s => ({ value: String(s), label: `${s}×` })), '1', v => { speed = Number(v); }, { title: 'Speed', style: { width: '80px', minHeight: '30px', margin: '0 4px 4px 8px' } });
-  const example = btn('Insert example', { toolbar: true, title: 'Replace the script with an annotated example', onclick: () => { text.value = app.schema.scenarioExample || ''; text.dispatchEvent(new Event('input')); } });
+  const example = btn('Insert Example', { toolbar: true, title: 'Replace the script with an annotated example', onclick: () => { text.value = app.schema.scenarioExample || ''; text.dispatchEvent(new Event('input')); } });
   example.style.marginLeft = '12px';
   const status = h('span', { class: 'status-strong', style: { marginLeft: '8px' } });
   const errorCard = h('div', { class: 'card', style: { padding: '8px 12px', marginBottom: '8px', color: 'var(--error)', whiteSpace: 'pre-wrap' }, hidden: true });
@@ -867,14 +867,14 @@ function apiClientsTab(device, body, caps) {
   const textCol = (header, key, width, mono, star) => ({ header, width, star, cls: mono ? 'mono' : '', render: (c, cell) => { cell.textContent = c[key] || ''; }, edit: { get: c => c[key] || '', set: (c, v) => { c[key] = key === 'clientId' ? v.trim() : v; changed(); refreshExamples(); } } });
   const grid = dataGrid([
     { header: 'Enabled', width: 80, cls: 'check', render: (c, cell) => cell.append(checkbox(c.enabled !== false, v => { c.enabled = v; changed(); })) },
-    textCol('Name', 'name', 140), textCol('Client ID', 'clientId', 160, true), textCol('Client secret', 'clientSecret', 280, true),
+    textCol('Name', 'name', 140), textCol('Client ID', 'clientId', 160, true), textCol('Client Secret', 'clientSecret', 280, true),
     textCol('Scopes (space-separated, empty = any)', 'scope', 260, false, 1),
   ], { rows: () => clients, selection: 'single', onSelect: list => { selected = list[0] || null; token = ''; tokenBox.value = ''; tokenInfo.textContent = ''; refreshExamples(); sync(); } });
 
   const removeBtn = btn('Remove', { toolbar: true });
-  const secretBtn = btn('New secret', { toolbar: true, title: 'Generate a new random secret for the selected client' });
-  const revokeBtn = btn('Revoke all tokens', { toolbar: true });
-  const issueBtn = btn('Get token for selected client', { accent: true });
+  const secretBtn = btn('New Secret', { toolbar: true, title: 'Generate a new random secret for the selected client' });
+  const revokeBtn = btn('Revoke All Tokens', { toolbar: true });
+  const issueBtn = btn('Get Token for Selected Client', { accent: true });
   issueBtn.style.marginRight = '8px';
   const copyBtn = btn('Copy', { onclick: () => copyText(token) });
   copyBtn.style.marginLeft = '8px';
@@ -905,7 +905,7 @@ function apiClientsTab(device, body, caps) {
 
   body.append(
     h('div', { class: 'toolbar-row' },
-      btn('Add client', {
+      btn('Add Client', {
         icon: 'add', toolbar: true,
         onclick: () => {
           const used = new Set(clients.map(c => c.name.toLowerCase()));
@@ -926,7 +926,7 @@ function apiClientsTab(device, body, caps) {
       examples));
 
   removeBtn.addEventListener('click', async () => {
-    if (!selected || !await confirmBox('Remove client', `Remove client '${selected.name}' (${selected.clientId})? Its tokens stop working immediately.`, 'Yes')) return;
+    if (!selected || !await confirmBox('Remove Client', `Remove client '${selected.name}' (${selected.clientId})? Its tokens stop working immediately.`, 'Yes')) return;
     const i = clients.indexOf(selected);
     clients.splice(i, 1);
     changed();
@@ -934,14 +934,14 @@ function apiClientsTab(device, body, caps) {
     if (clients.length) grid.select([clients[Math.min(i, clients.length - 1)]]); else { selected = null; sync(); }
   });
   secretBtn.addEventListener('click', async () => {
-    if (!selected || !await confirmBox('New client secret', `Generate a new secret for '${selected.name}'? Apps using the old secret can no longer get tokens.`, 'Yes')) return;
+    if (!selected || !await confirmBox('New Client Secret', `Generate a new secret for '${selected.name}'? Apps using the old secret can no longer get tokens.`, 'Yes')) return;
     selected.clientSecret = randomSecret();
     changed();
     grid.updateRow(selected);
     refreshExamples();
   });
   revokeBtn.addEventListener('click', async () => {
-    if (!await confirmBox('Revoke tokens', `Revoke all ${cred.activeTokenCount} active tokens? Clients will have to request new ones.`, 'Yes')) return;
+    if (!await confirmBox('Revoke Tokens', `Revoke all ${cred.activeTokenCount} active tokens? Clients will have to request new ones.`, 'Yes')) return;
     try { await api.post(`/devices/${enc(device.name)}/credentials/revoke`); token = ''; tokenBox.value = ''; tokenInfo.textContent = ''; await refreshCaps(); } catch (e) { showError(e); }
   });
   issueBtn.addEventListener('click', async () => {
@@ -978,7 +978,7 @@ function databaseTab(device, body, caps) {
   grid.element.style.flex = 'none';
   grid.element.style.minWidth = '220px';
   grid.element.style.marginRight = '10px';
-  const applyBtn = btn('Apply changes', { icon: 'save', toolbar: true, title: 'Validate the JSON and save it as the database' });
+  const applyBtn = btn('Apply Changes', { icon: 'save', toolbar: true, title: 'Validate the JSON and save it as the database' });
   const discardBtn = btn('Discard', { toolbar: true });
   const path = h('span', { class: 'mono' });
 
@@ -1004,7 +1004,7 @@ function databaseTab(device, body, caps) {
   const recreate = btn('Recreate…', { toolbar: true, title: 'Throw away all data and start again from the sample database' });
   recreate.style.marginLeft = '12px';
   recreate.addEventListener('click', async () => {
-    if (!await confirmBox('Recreate database', 'Throw away all data and start again from the sample database?', 'Yes')) return;
+    if (!await confirmBox('Recreate Database', 'Throw away all data and start again from the sample database?', 'Yes')) return;
     try { await api.post(`/devices/${enc(device.name)}/database/recreate`); await load(); } catch (e) { showError(e); }
   });
   body.append(
@@ -1023,7 +1023,7 @@ function databaseTab(device, body, caps) {
 
 const NO_PROGRAM_TEXT = 'No program yet. Import a Control Expert export (.XEF or .ZEF): in Control Expert, choose File > Export project.';
 const NO_SECTION_TEXT = 'Select a section to see its source.';
-const PLC_STATE_TEXT = { NoProgram: 'No program', Offline: 'Device stopped', Stopped: 'STOP', Running: 'RUN', Halted: 'HALT' };
+const PLC_STATE_TEXT = { NoProgram: 'No Program', Offline: 'Device stopped', Stopped: 'STOP', Running: 'RUN', Halted: 'HALT' };
 const pad2 = n => String(n).padStart(2, '0');
 const localStamp = iso => { const d = new Date(iso); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
 
@@ -1032,7 +1032,7 @@ function programTab(device, body, caps) {
   const base = () => `/devices/${enc(device.name)}/program`;
   const stat = label => { const v = h('div', { class: 'statValue' }, '0'); return { el: h('div', { class: 'card stat' }, h('div', { class: 'caption' }, label), v), v }; };
   const s = {
-    state: stat('State'), cycles: stat('Cycles'), last: stat('Last scan (ms)'), max: stat('Max scan (ms)'), period: stat('MAST period (ms)'), variables: stat('Variables'),
+    state: stat('State'), cycles: stat('Cycles'), last: stat('Last Scan (ms)'), max: stat('Max Scan (ms)'), period: stat('MAST Period (ms)'), variables: stat('Variables'),
   };
   const info = h('div', { class: 'help-text' }, NO_PROGRAM_TEXT);
   const error = h('div', { class: 'card', style: { padding: '8px 12px', marginBottom: '8px', color: 'var(--error)', whiteSpace: 'pre-wrap', flex: 'none' }, hidden: true });
@@ -1067,14 +1067,14 @@ function programTab(device, body, caps) {
     } catch (e) { if (ticket === sourceRequest) source.value = ''; showError(e); }
   }
 
-  const importBtn = btn('Import program…', { icon: 'import', toolbar: true, title: "Load a Control Expert export (.XEF or .ZEF). Replaces the program and this device's tags." });
+  const importBtn = btn('Import Program…', { icon: 'import', toolbar: true, title: "Load a Control Expert export (.XEF or .ZEF). Replaces the program and this device's tags." });
   const runBtn = btn('Run', { icon: 'play', toolbar: true, title: 'Put the program in RUN' });
   runBtn.style.marginLeft = '12px';
   const stopBtn = btn('Stop', { icon: 'stop', toolbar: true, title: 'Put the program in STOP; clients can still read and write memory' });
-  const coldBtn = btn('Cold start…', { toolbar: true, title: 'Reset every variable to its initial value, as after a power cycle' });
+  const coldBtn = btn('Cold Start…', { toolbar: true, title: 'Reset every variable to its initial value, as after a power cycle' });
 
   // Like MessageDialog.Show: keeps the line breaks of the message.
-  const notice = message => dialog('Import program', h('p', { style: { whiteSpace: 'pre-wrap' } }, message), [{ label: 'OK', value: true, primary: true }], { cancelValue: true });
+  const notice = message => dialog('Import Program', h('p', { style: { whiteSpace: 'pre-wrap' } }, message), [{ label: 'OK', value: true, primary: true }], { cancelValue: true });
 
   async function command(action) {
     try { await api.post(`${base()}/${action}`); await refresh(); } catch (e) { showError(e); }
@@ -1082,7 +1082,7 @@ function programTab(device, body, caps) {
   runBtn.addEventListener('click', () => command('run'));
   stopBtn.addEventListener('click', () => command('stop'));
   coldBtn.addEventListener('click', async () => {
-    if (!await confirmBox('Cold start', 'Reset every variable to its initial value, as after a power cycle? A program in RUN restarts; one in STOP stays in STOP.', 'Yes', 'No')) return; // MessageDialog.Confirm: Yes / No
+    if (!await confirmBox('Cold Start', 'Reset every variable to its initial value, as after a power cycle? A program in RUN restarts; one in STOP stays in STOP.', 'Yes', 'No')) return; // MessageDialog.Confirm: Yes / No
     command('coldstart');
   });
   importBtn.addEventListener('click', async () => {
@@ -1090,7 +1090,7 @@ function programTab(device, body, caps) {
     const file = await pickFile(types.join(','));
     if (!file) return;
     const tagCount = device.tags?.length || 0;
-    if (tagCount > 0 && !await confirmBox('Import program', `Replace the program and all ${tagCount} tags of this device with the contents of ${file.name}?`, 'Yes', 'No')) return;
+    if (tagCount > 0 && !await confirmBox('Import Program', `Replace the program and all ${tagCount} tags of this device with the contents of ${file.name}?`, 'Yes', 'No')) return;
     importBtn.disabled = true;
     try {
       await flush();
@@ -1186,22 +1186,22 @@ function connectionsTab(device, body) {
   body.classList.add('pad');
   const stat = label => { const v = h('div', { class: 'statValue' }, '0'); return { el: h('div', { class: 'card stat' }, h('div', { class: 'caption' }, label), v), v }; };
   const s = {
-    active: stat('Active connections'), rate: stat('Requests / s'), requests: stat('Requests'), responses: stat('Responses'),
-    exceptions: stat('Exceptions sent'), dropped: stat('Not answered'), malformed: stat('Malformed frames'), bytes: stat('Bytes in / out'), total: stat('Total connections'),
+    active: stat('Active Connections'), rate: stat('Requests / s'), requests: stat('Requests'), responses: stat('Responses'),
+    exceptions: stat('Exceptions Sent'), dropped: stat('Not Answered'), malformed: stat('Malformed Frames'), bytes: stat('Bytes In / Out'), total: stat('Total Connections'),
   };
   let connections = [];
   const grid = dataGrid([
     { header: '#', width: 54, render: (c, cell) => { cell.textContent = c.id; } },
-    { header: 'Remote endpoint', width: 153, render: (c, cell) => { cell.textContent = c.remoteEndPoint; } },
-    { header: 'Connected at', width: 131, render: (c, cell) => { cell.textContent = new Date(c.connectedAt).toLocaleString(); } },
+    { header: 'Remote Endpoint', width: 153, render: (c, cell) => { cell.textContent = c.remoteEndPoint; } },
+    { header: 'Connected At', width: 131, render: (c, cell) => { cell.textContent = new Date(c.connectedAt).toLocaleString(); } },
     { header: 'Requests', width: 104, update: (c, cell) => { cell.textContent = c.requests; } },
-    { header: 'Last activity', width: 122, update: (c, cell) => { cell.textContent = new Date(c.lastActivity).toLocaleString(); } },
+    { header: 'Last Activity', width: 122, update: (c, cell) => { cell.textContent = new Date(c.lastActivity).toLocaleString(); } },
     { header: '', width: 120, star: 1, render: (c, cell) => cell.append(h('button', { type: 'button', class: 'btn', style: { minHeight: '24px', padding: '2px 10px' }, onclick: () => api.post(`/devices/${enc(device.name)}/connections/${c.id}/drop`).catch(showError) }, 'Disconnect')) },
   ], { rows: () => connections, selection: 'single' });
   body.append(
     h('div', { class: 'wrap', style: { marginBottom: '12px', flex: 'none' } }, Object.values(s).map(x => x.el)),
     h('div', { class: 'row', style: { marginBottom: '8px', flex: 'none' } }, h('span', { class: 'sectionHeader', style: { flex: '1' } }, 'CONNECTED CLIENTS'),
-      btn('Reset counters', { onclick: () => api.post(`/devices/${enc(device.name)}/statistics/reset`).catch(showError) })),
+      btn('Reset Counters', { onclick: () => api.post(`/devices/${enc(device.name)}/statistics/reset`).catch(showError) })),
     grid.element);
   function live() {
     const l = liveDevice(device.name);

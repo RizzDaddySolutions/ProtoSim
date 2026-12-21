@@ -168,7 +168,7 @@ export function instanceValues(p, first, onChange) {
   const prev = btn('', { icon: 'left', title: 'Previous instance' });
   const next = btn('', { icon: 'right', title: 'Next instance' });
   const filter = textbox('', { placeholder: 'Filter parameters', style: { flex: '1', minHeight: '30px' } });
-  const onlyProblems = h('label', { class: 'check', style: { marginLeft: '12px' } }, checkbox(false, () => build()), 'Only problems');
+  const onlyProblems = h('label', { class: 'check', style: { marginLeft: '12px' } }, checkbox(false, () => build()), 'Only Problems');
   const rows = h('div', { class: 'iv-rows' });
   const blockProblems = h('div', { class: 'error-text', style: { marginBottom: '8px', whiteSpace: 'pre-wrap' } });
   const goto = i => { inst = i; build(); };
@@ -212,12 +212,12 @@ export function instanceValues(p, first, onChange) {
   }
   build();
   const refList = h('datalist', { id: 'ivTagRefs' }, ...projectTags().map(t => h('option', { value: t.display })));
-  return dialog('Instance values', [
+  return dialog('Instance Values', [
     refList,
     h('div', { class: 'row', style: { marginBottom: '10px', flex: 'none' } }, h('div', { style: { flex: '1' } }, heading, sub), prev, picker, next),
     h('div', { class: 'row', style: { marginBottom: '8px', flex: 'none' } }, filter, onlyProblems),
     h('div', { class: 'iv-table' },
-      h('div', { class: 'iv-row iv-head' }, h('span'), h('span', { class: 'sectionHeader' }, 'Parameter'), h('span', { class: 'sectionHeader' }, 'Type'), h('span', { class: 'sectionHeader' }, 'Value'), h('span'), h('span', { class: 'sectionHeader', style: { marginLeft: '8px' } }, 'Resolves to')),
+      h('div', { class: 'iv-row iv-head' }, h('span'), h('span', { class: 'sectionHeader' }, 'Parameter'), h('span', { class: 'sectionHeader' }, 'Type'), h('span', { class: 'sectionHeader' }, 'Value'), h('span'), h('span', { class: 'sectionHeader', style: { marginLeft: '8px' } }, 'Resolves To')),
       rows),
     blockProblems,
     h('div', { class: 'caption', style: { flex: 'none' } }, 'Changes apply straight away. A value can use other parameters, e.g. TANK{Tank Number}.LEVEL. Leave a value empty to use the default.'),
@@ -244,7 +244,7 @@ export function logicPage({ onUndock, isUndocked } = {}) {
   const addBtn = btn('Program', { icon: 'add', title: 'Add a program', onclick: () => newProgram().catch(showError) });
   const deleteBtn = btn('', { icon: 'delete', title: 'Delete this program', onclick: () => deleteProgram().catch(showError) });
   const commentBtn = btn('Comment', { icon: 'add', title: 'Add a comment to the canvas and type its text', onclick: () => addComment().catch(showError) });
-  const runBtn = btn('Run', { icon: 'play', title: 'Run every enabled program. Tags written by Tag out blocks stop simulating while logic runs.' });
+  const runBtn = btn('Run', { icon: 'play', title: 'Run every enabled program. Tags written by Tag Out blocks stop simulating while logic runs.' });
   runBtn.querySelector('svg').style.color = '#2EA043';
   const stopBtn = btn('Stop', { icon: 'stop' });
   const scan = textbox('100', { class: 'tb scan', title: 'Fixed scan interval of the logic engine. Every instance of every enabled program runs once per scan, with this time step.' });
@@ -273,8 +273,8 @@ export function logicPage({ onUndock, isUndocked } = {}) {
   tagFilter.addEventListener('input', () => buildTags());
   const tagsDock = h('button', { type: 'button', class: 'btn dockbtn', title: 'Dock or undock Project tags' }, '↕');
   const tagsChevron = h('span', { class: 'chev' }, icon('up'));
-  const tagsHead = h('div', { class: 'exp-head', title: 'Drag to undock, move or dock Project tags' }, h('span', { class: 'grip' }, icon('grip')), h('span', null, 'Project tags'), tagsDock, h('span', { class: 't' }), tagsChevron);
-  const tagsBody = h('div', { class: 'exp-body' }, tagFilter, h('div', { class: 'caption', style: { margin: '0 0 4px 2px', flex: 'none' } }, 'Drop = Tag in · Ctrl+drop = Tag out'), tagList);
+  const tagsHead = h('div', { class: 'exp-head', title: 'Drag to undock, move or dock Project tags' }, h('span', { class: 'grip' }, icon('grip')), h('span', null, 'Project Tags'), tagsDock, h('span', { class: 't' }), tagsChevron);
+  const tagsBody = h('div', { class: 'exp-body' }, tagFilter, h('div', { class: 'caption', style: { margin: '0 0 4px 2px', flex: 'none' } }, 'Drop = Tag In · Ctrl+drop = Tag Out'), tagList);
   const tagsExpander = h('div', { class: 'expander tags' }, tagsHead, tagsBody);
   let tagsOpen = store.get('tagsOpen', true);
   const tagsPanel = h('div', { class: 'tags-panel' }, tagsExpander);
@@ -289,7 +289,7 @@ export function logicPage({ onUndock, isUndocked } = {}) {
     tagsBody.hidden = !tagsOpen;
     clear(tagsChevron).append(icon(tagsOpen ? 'up' : 'down'));
     tagsPanel.classList.toggle('collapsed', !tagsOpen);
-    const show = !hidden.has('Project tags') && !tagsWindow;
+    const show = !hidden.has('Project Tags') && !tagsWindow;
     tagsPanel.hidden = !show;
     tagsSplit.hidden = !show || !tagsOpen;
     const h0 = store.get('tagsHeight', null);
@@ -297,7 +297,7 @@ export function logicPage({ onUndock, isUndocked } = {}) {
   }
   function toggleTagsWindow() {
     if (tagsWindow) { tagsWindow.close(); tagsWindow = null; tagsExpander.append(tagsBody); tagsPanel.append(tagsExpander); layoutTags(); return; }
-    tagsWindow = floatWindow('Project tags', tagsBody, { key: 'projectTags', width: 300, height: 480, onDock: () => { tagsWindow = null; tagsExpander.append(tagsBody); tagsPanel.append(tagsExpander); layoutTags(); } });
+    tagsWindow = floatWindow('Project Tags', tagsBody, { key: 'projectTags', width: 300, height: 480, onDock: () => { tagsWindow = null; tagsExpander.append(tagsBody); tagsPanel.append(tagsExpander); layoutTags(); } });
     tagsBody.hidden = false;
     layoutTags();
   }
@@ -335,7 +335,7 @@ export function logicPage({ onUndock, isUndocked } = {}) {
     clear(tagList);
     const f = tagFilter.value.trim().toLowerCase();
     for (const t of projectTags().filter(x => !f || x.display.toLowerCase().includes(f))) {
-      const item = h('div', { class: 'palette-item', title: 'Drag onto the canvas: a Tag in block. Hold Ctrl while dropping for a Tag out block.' }, t.display);
+      const item = h('div', { class: 'palette-item', title: 'Drag onto the canvas: a Tag In block. Hold Ctrl while dropping for a Tag Out block.' }, t.display);
       item.addEventListener('pointerdown', e => startDrop(e, t.display, (pos, ev, target) => {
         const blockEl = target?.closest?.('.block');
         const b = blockEl && program()?.blocks.find(x => x.id === blockEl.dataset.id);
@@ -464,7 +464,7 @@ export function logicPage({ onUndock, isUndocked } = {}) {
     el.addEventListener('contextmenu', e => {
       e.preventDefault();
       select({ block: b.id });
-      openMenu({ x: e.clientX, y: e.clientY }, [{ label: 'Edit properties', action: () => showEditor(true) }, { label: 'Delete', action: () => deleteSelection() }]);
+      openMenu({ x: e.clientX, y: e.clientY }, [{ label: 'Edit Properties', action: () => showEditor(true) }, { label: 'Delete', action: () => deleteSelection() }]);
     });
     el._t = t;
     el._s = s;
@@ -521,14 +521,14 @@ export function logicPage({ onUndock, isUndocked } = {}) {
   async function editTagValue(b) {
     const ref = resolvedTag(b);
     const r = resolveRef(ref);
-    if (!r) { await alertBox('Cannot change tag value', `The tag '${ref}' is not in the project.`); return; }
-    if (!r.writable) { await alertBox('Cannot change tag value', `${r.display} can't be written.`); return; }
+    if (!r) { await alertBox('Cannot Change Tag Value', `The tag '${ref}' is not in the project.`); return; }
+    if (!r.writable) { await alertBox('Cannot Change Tag Value', `${r.display} can't be written.`); return; }
     let value = r.value ?? '';
     for (;;) {
-      const entered = await promptBox('Change tag value', hoverTip(b), value);
+      const entered = await promptBox('Change Tag Value', hoverTip(b), value);
       if (entered == null) return;
       value = entered;
-      try { await flush(); await r.write(entered); return; } catch (e) { await alertBox('Cannot change tag value', e.message); }
+      try { await flush(); await r.write(entered); return; } catch (e) { await alertBox('Cannot Change Tag Value', e.message); }
     }
   }
 
@@ -839,17 +839,17 @@ export function logicPage({ onUndock, isUndocked } = {}) {
       }
       const err = snapshot(view.instanceId)?.blocks?.[b.id]?.error;
       if (err) box.append(h('div', { class: 'error-text', style: { marginTop: '4px' } }, err));
-      const del = h('button', { type: 'button', class: 'btn', style: { marginTop: '10px', padding: '6px 12px', alignSelf: 'flex-start' }, onclick: () => deleteSelection() }, 'Delete block');
+      const del = h('button', { type: 'button', class: 'btn', style: { marginTop: '10px', padding: '6px 12px', alignSelf: 'flex-start' }, onclick: () => deleteSelection() }, 'Delete Block');
       box.append(del);
       body.append(box);
     } else if (w) {
       const e = wireEnds(p, w);
       body.append(h('div', null, h('div', { class: 'sectionHeader', style: { marginBottom: '6px' } }, 'WIRE'),
         h('div', null, e ? `${title(e.from)}.${w.fromPort} → ${title(e.to)}.${w.toPort}` : ''),
-        h('button', { type: 'button', class: 'btn', style: { marginTop: '10px', padding: '6px 12px' }, onclick: () => deleteSelection() }, 'Delete wire')));
+        h('button', { type: 'button', class: 'btn', style: { marginTop: '10px', padding: '6px 12px' }, onclick: () => deleteSelection() }, 'Delete Wire')));
     } else {
       body.append(h('div', null, h('div', { class: 'sectionHeader', style: { marginBottom: '6px' } }, 'HOW IT WORKS'),
-        h('div', { class: 'caption', style: { fontSize: '12px' } }, 'Programs are templates. Give a program parameters (Parameters tab) and use them in block settings as {Name}, e.g. a Tag in block reading {Level}, or {Unit}/Level. Each instance (Instances tab) runs the program with its own values and its own timers, counters and latches, so 20 identical pumps are one program and 20 instance rows. The engine runs every instance once per scan at the fixed scan rate: blocks are evaluated in wiring order, left to right through the data flow. Bool signals are 0/1 and wires carrying true turn green while running. Tag in reads any device\'s tag; Tag out writes one (its own simulation pauses while logic runs). Loops are allowed: a block fed by its own output sees the previous scan\'s value, so tanks, thermal models and control loops can be built from Integrator, Lag, PID and Hysteresis blocks. Edits apply immediately while running; timers and counters keep their state.')));
+        h('div', { class: 'caption', style: { fontSize: '12px' } }, 'Programs are templates. Give a program parameters (Parameters tab) and use them in block settings as {Name}, e.g. a Tag In block reading {Level}, or {Unit}/Level. Each instance (Instances tab) runs the program with its own values and its own timers, counters and latches, so 20 identical pumps are one program and 20 instance rows. The engine runs every instance once per scan at the fixed scan rate: blocks are evaluated in wiring order, left to right through the data flow. Bool signals are 0/1 and wires carrying true turn green while running. Tag In reads any device\'s tag; Tag Out writes one (its own simulation pauses while logic runs). Loops are allowed: a block fed by its own output sees the previous scan\'s value, so tanks, thermal models and control loops can be built from Integrator, Lag, PID and Hysteresis blocks. Edits apply immediately while running; timers and counters keep their state.')));
     }
   }
   const refList = h('datalist', { id: 'logicTagRefs' });
@@ -958,7 +958,7 @@ export function logicPage({ onUndock, isUndocked } = {}) {
         renderBottom();
         refreshInstanceChecks();
       }),
-      h('span', { class: 'caption', style: { marginLeft: '6px' } }, 'Use a parameter in any block setting as {Name}: a Tag in or Tag out block\'s tag, or a number such as a setpoint. Renaming updates the blocks.')));
+      h('span', { class: 'caption', style: { marginLeft: '6px' } }, 'Use a parameter in any block setting as {Name}: a Tag In or Tag Out block\'s tag, or a number such as a setpoint. Renaming updates the blocks.')));
     if (!p) return;
     bottomBody.append(h('div', { class: 'param-row', style: { marginBottom: '4px' } },
       h('span', { class: 'caption', style: { width: '186px' } }, 'Name'), h('span', { class: 'caption', style: { width: '116px' } }, 'Type'),
@@ -1050,7 +1050,7 @@ export function logicPage({ onUndock, isUndocked } = {}) {
   }
   const uniqueProgramName = (base = 'Program') => { const used = new Set(app.doc.logic.map(p => p.name.toLowerCase())); for (let i = 1; ; i++) if (!used.has(`${base} ${i}`.toLowerCase())) return `${base} ${i}`; };
   async function newProgram() {
-    const name = await askName('New program', uniqueProgramName(), null);
+    const name = await askName('New Program', uniqueProgramName(), null);
     if (!name) return;
     const p = { id: newId(12), name, enabled: true, description: '', parameters: [], blocks: [], wires: [] };
     app.doc.logic.push(p);
@@ -1061,7 +1061,7 @@ export function logicPage({ onUndock, isUndocked } = {}) {
   async function renameProgram() {
     const p = program();
     if (!p) return;
-    const name = await askName('Rename program', p.name, p);
+    const name = await askName('Rename Program', p.name, p);
     if (!name) return;
     p.name = name;
     changed({ structure: true });
@@ -1094,7 +1094,7 @@ export function logicPage({ onUndock, isUndocked } = {}) {
     await flush();
     const r = await api.post('/logic/import', await file.text(), { contentType: 'text/plain' });
     await reload();
-    await alertBox('Import logic', `Programs: ${r.programsAdded} added, ${r.programsReplaced} replaced.\nInstances: ${r.instancesAdded} added, ${r.instancesUpdated} updated.${r.warnings?.length ? '\n\n' + r.warnings.join('\n') : ''}`);
+    await alertBox('Import Logic', `Programs: ${r.programsAdded} added, ${r.programsReplaced} replaced.\nInstances: ${r.instancesAdded} added, ${r.instancesUpdated} updated.${r.warnings?.length ? '\n\n' + r.warnings.join('\n') : ''}`);
   }
   async function exportLogic(kind) {
     const p = program();
@@ -1118,30 +1118,30 @@ export function logicPage({ onUndock, isUndocked } = {}) {
   menuBar(menu, [
     {
       label: 'Options', items: () => [
-        { label: 'Edit selection', checked: view.editor, action: () => showEditor(!view.editor) },
-        { label: 'Run when the project opens', checked: !!app.doc?.logicAutoRun, action: () => { app.doc.logicAutoRun = !app.doc.logicAutoRun; changed(); } },
-        { label: 'Show blocks and tags panel', checked: sideVisible, action: () => setSide(!sideVisible) },
-        { label: 'Restore panels', action: () => restorePanels() },
-        { label: 'Undock designer', checked: !!isUndocked?.(), action: () => onUndock?.() },
+        { label: 'Edit Selection', checked: view.editor, action: () => showEditor(!view.editor) },
+        { label: 'Run When the Project Opens', checked: !!app.doc?.logicAutoRun, action: () => { app.doc.logicAutoRun = !app.doc.logicAutoRun; changed(); } },
+        { label: 'Show Blocks and Tags Panel', checked: sideVisible, action: () => setSide(!sideVisible) },
+        { label: 'Restore Panels', action: () => restorePanels() },
+        { label: 'Undock Designer', checked: !!isUndocked?.(), action: () => onUndock?.() },
       ],
     },
     {
       label: 'Programs', items: () => [
-        { label: 'Import programs or instances (CSV/JSON)…', action: () => importLogic() },
+        { label: 'Import Programs or Instances (CSV/JSON)…', action: () => importLogic() },
         '-',
-        { label: 'Export program and instances as JSON…', disabled: !program(), action: () => exportLogic('program-json') },
-        { label: 'Export program as CSV…', disabled: !program(), action: () => exportLogic('program-csv-def') },
-        { label: 'Export program\'s instances as CSV…', disabled: !program(), action: () => exportLogic('program-csv') },
+        { label: 'Export Program and Instances as JSON…', disabled: !program(), action: () => exportLogic('program-json') },
+        { label: 'Export Program as CSV…', disabled: !program(), action: () => exportLogic('program-csv-def') },
+        { label: 'Export Program\'s Instances as CSV…', disabled: !program(), action: () => exportLogic('program-csv') },
         '-',
-        { label: 'Export all programs as CSV…', disabled: !app.doc?.logic.length, action: () => exportLogic('all-csv-def') },
-        { label: 'Export all instances as CSV…', disabled: !app.doc?.logic.length, action: () => exportLogic('all-csv') },
-        { label: 'Export all programs and instances as JSON…', disabled: !app.doc?.logic.length, action: () => exportLogic('all-json') },
+        { label: 'Export All Programs as CSV…', disabled: !app.doc?.logic.length, action: () => exportLogic('all-csv-def') },
+        { label: 'Export All Instances as CSV…', disabled: !app.doc?.logic.length, action: () => exportLogic('all-csv') },
+        { label: 'Export All Programs and Instances as JSON…', disabled: !app.doc?.logic.length, action: () => exportLogic('all-json') },
         '-',
-        { label: 'Duplicate program', disabled: !program(), action: () => duplicateProgram() },
+        { label: 'Duplicate Program', disabled: !program(), action: () => duplicateProgram() },
       ],
     },
     {
-      label: 'Panels', items: () => [...categories(), 'Project tags'].map(c => ({
+      label: 'Panels', items: () => [...categories(), 'Project Tags'].map(c => ({
         label: c, checked: !hidden.has(c),
         action: () => { if (hidden.has(c)) hidden.delete(c); else hidden.add(c); store.set('hiddenPanels', [...hidden]); buildPalette(); layoutTags(); },
       })),

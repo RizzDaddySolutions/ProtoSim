@@ -365,7 +365,7 @@ public sealed class DeviceViewModel : ObservableObject
         }
         var dlg = new SaveFileDialog
         {
-            Title = "Save recording",
+            Title = "Save Recording",
             Filter = "Recording CSV (*.csv)|*.csv",
             FileName = $"{Name}-recording-{DateTime.Now:yyyyMMdd-HHmmss}.csv",
         };
@@ -376,13 +376,13 @@ public sealed class DeviceViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            MessageDialog.Show(ex.Message, "Save recording", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageDialog.Show(ex.Message, "Save Recording", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
     private async Task ReplayAsync()
     {
-        var dlg = new OpenFileDialog { Title = "Replay recording", Filter = "Recording CSV (*.csv)|*.csv|All files (*.*)|*.*" };
+        var dlg = new OpenFileDialog { Title = "Replay Recording", Filter = "Recording CSV (*.csv)|*.csv|All files (*.*)|*.*" };
         if (dlg.ShowDialog() != true) return;
 
         TagRecording recording;
@@ -392,12 +392,12 @@ public sealed class DeviceViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            MessageDialog.Show(ex.Message, "Replay recording", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageDialog.Show(ex.Message, "Replay Recording", MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
         if (recording.Samples.Count == 0)
         {
-            MessageDialog.Show("The file contains no values.", "Replay recording", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageDialog.Show("The file contains no values.", "Replay Recording", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -410,14 +410,14 @@ public sealed class DeviceViewModel : ObservableObject
         if (replayer.MissingTags.Count == recording.TagNames.Count)
         {
             MessageDialog.Show($"None of the recorded tags ({string.Join(", ", recording.TagNames.Take(10))}) exist on this device. Tags are matched by name or address.",
-                "Replay recording", MessageBoxButton.OK, MessageBoxImage.Warning);
+                "Replay Recording", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         if (replayer.MissingTags.Count > 0)
         {
             var answer = MessageDialog.Show(
                 $"These recorded tags aren't on this device and will be skipped:\n{string.Join(", ", replayer.MissingTags.Take(20))}{(replayer.MissingTags.Count > 20 ? " …" : "")}\n\nReplay the rest?",
-                "Replay recording", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                "Replay Recording", MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (answer != MessageBoxResult.Yes) return;
         }
 
@@ -436,7 +436,7 @@ public sealed class DeviceViewModel : ObservableObject
             }
             catch (Exception ex)
             {
-                MessageDialog.Show(RemoteSession.Describe(ex), "Replay recording", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageDialog.Show(RemoteSession.Describe(ex), "Replay Recording", MessageBoxButton.OK, MessageBoxImage.Error);
             }
             return;
         }
@@ -459,7 +459,7 @@ public sealed class DeviceViewModel : ObservableObject
         if (_replayer == null && RemoteSession.Current is { } remote)
         {
             try { await remote.Client.StopReplayAsync(Name); }
-            catch (Exception ex) { MessageDialog.Show(RemoteSession.Describe(ex), "Stop replay", MessageBoxButton.OK, MessageBoxImage.Error); }
+            catch (Exception ex) { MessageDialog.Show(RemoteSession.Describe(ex), "Stop Replay", MessageBoxButton.OK, MessageBoxImage.Error); }
             return;
         }
         var replayer = _replayer;
@@ -948,8 +948,8 @@ public sealed class DeviceViewModel : ObservableObject
     private void ExportTags(TagFileFormat format)
     {
         var dlg = format == TagFileFormat.Json
-            ? new SaveFileDialog { Title = "Export tags as JSON", Filter = "JSON (*.json)|*.json", FileName = $"{Name}-tags.json" }
-            : new SaveFileDialog { Title = "Export tags as CSV", Filter = "CSV (*.csv)|*.csv", FileName = $"{Name}-tags.csv" };
+            ? new SaveFileDialog { Title = "Export Tags as JSON", Filter = "JSON (*.json)|*.json", FileName = $"{Name}-tags.json" }
+            : new SaveFileDialog { Title = "Export Tags as CSV", Filter = "CSV (*.csv)|*.csv", FileName = $"{Name}-tags.csv" };
         if (dlg.ShowDialog() != true) return;
         try
         {
@@ -957,7 +957,7 @@ public sealed class DeviceViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            MessageDialog.Show(ex.Message, "Export tags", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageDialog.Show(ex.Message, "Export Tags", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -965,7 +965,7 @@ public sealed class DeviceViewModel : ObservableObject
     {
         var dlg = new OpenFileDialog
         {
-            Title = "Import tags",
+            Title = "Import Tags",
             Filter = "Tag files (*.csv, *.json)|*.csv;*.json|CSV (*.csv)|*.csv|JSON (*.json)|*.json|All files (*.*)|*.*",
         };
         if (dlg.ShowDialog() != true) return;
@@ -975,7 +975,7 @@ public sealed class DeviceViewModel : ObservableObject
             var tags = await Task.Run(() => TagFiles.Read(dlg.FileName));
             if (tags.Count == 0)
             {
-                MessageDialog.Show("The file contains no tags.", "Import tags", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageDialog.Show("The file contains no tags.", "Import Tags", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
 
@@ -995,11 +995,11 @@ public sealed class DeviceViewModel : ObservableObject
                 if ((i & 63) == 63) await Task.Delay(1); // let the loading overlay render on large imports
             }
             IsImporting = false;
-            MessageDialog.Show($"Imported {tags.Count} tags.", "Import tags", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageDialog.Show($"Imported {tags.Count} tags.", "Import Tags", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
-            MessageDialog.Show(ex.Message, "Import tags", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageDialog.Show(ex.Message, "Import Tags", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {

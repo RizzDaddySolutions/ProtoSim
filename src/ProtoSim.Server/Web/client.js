@@ -16,8 +16,8 @@ export function clientPage(client) {
   const run = async what => { try { await flush(); await api.post(`/clients/${enc(client.id)}/${what}`); } catch (e) { error.textContent = e.message; } };
   const startBtn = btn('Start', { toolbar: true, onclick: () => run('start') });
   const stopBtn = btn('Stop', { toolbar: true, onclick: () => run('stop') });
-  const readBtn = btn('Read / validate tags', { toolbar: true, onclick: () => run('read') });
-  const auto = h('label', { class: 'check', style: { margin: '0 8px 4px' } }, checkbox(!!client.autoPoll, v => { client.autoPoll = v; changed(); }), 'Start with project');
+  const readBtn = btn('Read / Validate Tags', { toolbar: true, onclick: () => run('read') });
+  const auto = h('label', { class: 'check', style: { margin: '0 8px 4px' } }, checkbox(!!client.autoPoll, v => { client.autoPoll = v; changed(); }), 'Start with Project');
   const poll = textbox(String(client.pollIntervalMs), { style: { width: '110px', marginBottom: '4px' }, inputmode: 'numeric' });
   poll.addEventListener('change', () => {
     const v = Math.round(Number(poll.value));
@@ -84,9 +84,9 @@ function tagsTab(client, body, plugin) {
   let selected = null;
   const liveTag = t => liveClient(client.id)?.tagMap.get(t.id);
   const value = textbox('', { placeholder: 'Value for selected tag', style: { width: '220px' } });
-  const writeBtn = btn('Write selected tag');
+  const writeBtn = btn('Write Selected Tag');
   const error = h('span', { class: 'error-text' });
-  const removeBtn = btn('Remove tag', { toolbar: true });
+  const removeBtn = btn('Remove Tag', { toolbar: true });
   const allowWrites = plugin.clientWriteAccessConfigurable !== false;
 
   const grid = dataGrid([
@@ -103,13 +103,13 @@ function tagsTab(client, body, plugin) {
         },
       },
     },
-    { header: 'Remote address', width: 220, star: 2, cls: 'mono', render: (t, c) => { c.textContent = t.address; }, edit: { get: t => t.address, set: (t, v) => { t.address = v.trim(); changed(); } } },
+    { header: 'Remote Address', width: 220, star: 2, cls: 'mono', render: (t, c) => { c.textContent = t.address; }, edit: { get: t => t.address, set: (t, v) => { t.address = v.trim(); changed(); } } },
     { header: 'Type', width: 90, render: (t, c) => { c.textContent = t.dataType; } },
-    { header: 'Word order', width: 110, cls: 'combo', render: (t, c) => c.append(combo(app.schema.wordOrders, t.wordOrder, v => { t.wordOrder = v; changed(); }, { class: 'cb grid' })) },
+    { header: 'Word Order', width: 110, cls: 'combo', render: (t, c) => c.append(combo(app.schema.wordOrders, t.wordOrder, v => { t.wordOrder = v; changed(); }, { class: 'cb grid' })) },
     { header: 'Value', width: 140, star: 1, cls: 'mono', update: (t, c) => { const v = liveTag(t)?.value ?? ''; if (c.textContent !== v) c.textContent = v; } },
-    ...(allowWrites ? [{ header: 'Allow writes', width: 100, cls: 'lcheck', render: (t, c) => c.append(checkbox(!!t.writable, v => { t.writable = v; changed(); })) }] : []),
+    ...(allowWrites ? [{ header: 'Allow Writes', width: 100, cls: 'lcheck', render: (t, c) => c.append(checkbox(!!t.writable, v => { t.writable = v; changed(); })) }] : []),
     {
-      header: 'Remote writeable', width: 130, cls: 'lcheck',
+      header: 'Remote Writeable', width: 130, cls: 'lcheck',
       render: (t, c) => { const b = checkbox(false, null, { tabindex: '-1' }); b.style.pointerEvents = 'none'; c.append(b); },
       update: (t, c) => { c.firstChild.checked = !!liveTag(t)?.writable; },
     },
@@ -139,7 +139,7 @@ function tagsTab(client, body, plugin) {
 
   body.append(
     h('div', { class: 'toolbar-row', style: { marginBottom: '0' } },
-      btn('Add tag', {
+      btn('Add Tag', {
         toolbar: true,
         onclick: () => {
           const t = { id: newId(32), name: uniqueName(`Tag ${client.tags.length + 1}`, client.tags.map(x => x.name)), address: '', dataType: 'Float32', wordOrder: 'ABCD', writable: false };
@@ -163,12 +163,12 @@ function browseTab(client, body) {
   body.classList.add('pad');
   let found = [];
   let selected = null;
-  const browse = btn('Browse remote device', { toolbar: true });
-  const add = btn('Add selected tag', { toolbar: true, disabled: true });
+  const browse = btn('Browse Remote Device', { toolbar: true });
+  const add = btn('Add Selected Tag', { toolbar: true, disabled: true });
   const error = h('span', { class: 'error-text', style: { marginLeft: '8px' } });
   const grid = dataGrid([
     { header: 'Name', width: 200, star: 1, render: (t, c) => { c.textContent = t.name; } },
-    { header: 'Remote address', width: 300, star: 2, cls: 'mono', render: (t, c) => { c.textContent = t.address; } },
+    { header: 'Remote Address', width: 300, star: 2, cls: 'mono', render: (t, c) => { c.textContent = t.address; } },
     { header: 'Type', width: 90, render: (t, c) => { c.textContent = t.dataType; } },
     { header: 'Writeable', width: 90, cls: 'lcheck', render: (t, c) => { const b = checkbox(t.writable, null, { tabindex: '-1' }); b.style.pointerEvents = 'none'; c.append(b); } },
   ], { rows: () => found, selection: 'single', onSelect: l => { selected = l[0] || null; add.disabled = !selected; } });

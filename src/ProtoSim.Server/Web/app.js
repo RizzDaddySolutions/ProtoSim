@@ -2,7 +2,7 @@
 // live poll. Keep the web UI and the desktop UI the same: a change to one is made the same way in the other.
 
 import { api, enc } from './api.js';
-import { h, clear, icon, btn, toast, showError, alertBox, confirmBox, pickFile, menuBar, dropButton, floatWindow, raiseFloat, n0, closeMenus } from './ui.js';
+import { h, clear, icon, btn, toast, showError, alertBox, confirmBox, pickFile, saveFileAs, menuBar, dropButton, floatWindow, raiseFloat, n0, closeMenus } from './ui.js';
 import { app, on, emit, flush, reload, findDevice, findClient, setLive } from './state.js';
 import {
   buildNav, select, addDeviceItems, addClientItems, selectedDevice, duplicateSelected, removeSelected, groupMenuItems,
@@ -102,47 +102,47 @@ function buildShell() {
   menuBar($('menubar'), [
     {
       label: 'File', items: () => [
-        { label: 'New project', gesture: 'Ctrl+N', action: newProject },
+        { label: 'New Project', gesture: 'Ctrl+N', action: newProject },
         { label: 'Open…', gesture: 'Ctrl+O', action: openProject },
         { label: 'Save', gesture: 'Ctrl+S', action: saveProject },
-        { label: 'Save as…', gesture: 'Ctrl+Shift+S', title: 'Download the project file', action: saveProjectAs },
+        { label: 'Save As…', gesture: 'Ctrl+Shift+S', title: 'Save a copy of the project under a file name and in a folder you choose', action: saveProjectAs },
         '-',
-        { label: 'Disconnect from server', action: disconnect },
+        { label: 'Disconnect from Server', action: disconnect },
       ],
     },
     {
       label: 'Simulation', items: () => [
-        { label: 'Add local endpoint', items: addDeviceItems },
-        { label: 'Duplicate local endpoint', disabled: !selectedDevice(), action: duplicateSelected },
-        { label: 'Move local endpoint to group', disabled: !selectedDevice(), items: () => (selectedDevice() ? groupMenuItems(selectedDevice(), true) : []) },
-        { label: 'Remove selected', disabled: !app.selection || app.selection.kind === 'logic' || app.selection.kind === 'equipment', action: removeSelected },
+        { label: 'Add Local Endpoint', items: addDeviceItems },
+        { label: 'Duplicate Local Endpoint', disabled: !selectedDevice(), action: duplicateSelected },
+        { label: 'Move Local Endpoint to Group', disabled: !selectedDevice(), items: () => (selectedDevice() ? groupMenuItems(selectedDevice(), true) : []) },
+        { label: 'Remove Selected', disabled: !app.selection || app.selection.kind === 'logic' || app.selection.kind === 'equipment', action: removeSelected },
         '-',
-        { label: 'Start all local endpoints', gesture: 'F5', action: startAllDevices },
-        { label: 'Stop all local endpoints', gesture: 'Shift+F5', action: stopAllDevices },
+        { label: 'Start All Local Endpoints', gesture: 'F5', action: startAllDevices },
+        { label: 'Stop All Local Endpoints', gesture: 'Shift+F5', action: stopAllDevices },
       ],
     },
     {
       label: 'Logic', items: () => [
-        { label: 'Logic designer', gesture: 'Ctrl+L', title: 'Function block programs that combine tags from different devices', action: showLogic },
-        { label: 'Undock designer', gesture: 'Ctrl+Shift+L', checked: !!logicWindow, title: 'Open the designer in a window of its own instead of inside the main window', action: toggleLogicDock },
+        { label: 'Logic Designer', gesture: 'Ctrl+L', title: 'Function block programs that combine tags from different devices', action: showLogic },
+        { label: 'Undock Designer', gesture: 'Ctrl+Shift+L', checked: !!logicWindow, title: 'Open the designer in a window of its own instead of inside the main window', action: toggleLogicDock },
       ],
     },
     {
       label: 'Equipment', items: () => [
-        { label: 'Equipment and dashboards', gesture: 'Ctrl+E', title: 'Group tags into an equipment model and build simulation panels by dropping nodes on a dashboard', action: showEquipment },
+        { label: 'Equipment and Dashboards', gesture: 'Ctrl+E', title: 'Group tags into an equipment model and build simulation panels by dropping nodes on a dashboard', action: showEquipment },
       ],
     },
     {
-      label: 'Remote endpoints', items: () => [
-        { label: 'Add remote endpoint', items: addClientItems },
+      label: 'Remote Endpoints', items: () => [
+        { label: 'Add Remote Endpoint', items: addClientItems },
         '-',
-        { label: 'Start all remote endpoints', action: startAllClients },
-        { label: 'Stop all remote endpoints', action: stopAllClients },
+        { label: 'Start All Remote Endpoints', action: startAllClients },
+        { label: 'Stop All Remote Endpoints', action: stopAllClients },
       ],
     },
     {
       label: 'View', items: () => [
-        { label: 'Remote endpoints panel', checked: showRemote, title: 'Show the remote endpoints list in the left panel', action: () => setShowRemote(!showRemote) },
+        { label: 'Remote Endpoints Panel', checked: showRemote, title: 'Show the remote endpoints list in the left panel', action: () => setShowRemote(!showRemote) },
         '-',
         { label: 'Theme: System', checked: theme() === 'system', action: () => setTheme('system') },
         { label: 'Theme: Light', checked: theme() === 'light', action: () => setTheme('light') },
@@ -151,7 +151,7 @@ function buildShell() {
     },
     {
       label: 'Help', items: () => [
-        { label: 'View help', gesture: 'F1', action: showHelp },
+        { label: 'View Help', gesture: 'F1', action: showHelp },
         '-',
         { label: 'About ProtoSim', action: showAbout },
       ],
@@ -273,8 +273,8 @@ function welcome() {
     h('div', { class: 'pageTitle' }, 'ProtoSim'),
     h('p', null, 'Add endpoints that industrial systems can connect to. Add protocol clients to read remote tags, then choose a client tag or the internal simulator in each endpoint tag\'s Source column.'),
     h('div', { class: 'row', style: { gap: '8px' } },
-      h('button', { type: 'button', class: 'btn big', onclick: () => openProject().catch(showError) }, 'Open project…'),
-      dropButton(h('button', { type: 'button', class: 'btn accent big', title: 'Add a simulated device' }, icon('add'), h('span', null, 'Add device…')), addDeviceItems))));
+      h('button', { type: 'button', class: 'btn big', onclick: () => openProject().catch(showError) }, 'Open Project…'),
+      dropButton(h('button', { type: 'button', class: 'btn accent big', title: 'Add a simulated device' }, icon('add'), h('span', null, 'Add Device…')), addDeviceItems))));
 }
 
 function showEquipment() { select({ kind: 'equipment', key: '' }); }
@@ -303,7 +303,7 @@ function toggleLogicDock() {
     emit('select', app.selection);
     return;
   }
-  logicWindow = floatWindow('Logic designer', logic.element, {
+  logicWindow = floatWindow('Logic Designer', logic.element, {
     key: 'logic', width: Math.min(1200, innerWidth - 80), height: Math.min(760, innerHeight - 80),
     onDock: () => { logicWindow = null; localStorage.setItem('protosim.logicUndocked', '0'); app.selection = { kind: 'logic', key: '' }; showSelection(true); },
   });
@@ -335,7 +335,7 @@ function toggleFloat(which) {
   const placeholder = document.createComment(which);
   p.el.replaceWith(placeholder);
   p.placeholder = placeholder;
-  floats[which] = floatWindow(which === 'local' ? 'Local endpoints' : 'Remote endpoints', p.el, {
+  floats[which] = floatWindow(which === 'local' ? 'Local Endpoints' : 'Remote Endpoints', p.el, {
     key: `nav-${which}`, width: 300, height: 460, onDock: () => { delete floats[which]; restorePanel(which); },
   });
   p.el.classList.add('floating');
@@ -390,7 +390,7 @@ function statusBar() {
 // ---- File menu ----
 
 async function newProject() {
-  if (!await confirmBox('New project', 'Replace the server\'s project with an empty one? Endpoints, clients and logic are removed; unsaved changes are lost.', 'Yes')) return;
+  if (!await confirmBox('New Project', 'Replace the server\'s project with an empty one? Endpoints, clients and logic are removed; unsaved changes are lost.', 'Yes')) return;
   await flush();
   await loading('Creating project…', async () => {
     await api.put('/project', { version: 1, devices: [], clients: [], logic: [], logicInstances: [], equipment: [], dashboards: [] });
@@ -418,9 +418,12 @@ async function saveProject() {
   toast('Project saved on the server.');
 }
 
+/** Like the desktop's Save As while connected to a server: keeps a copy of the server's project in a file the user chooses. */
 async function saveProjectAs() {
-  await flush();
-  await api.download('/project', `${app.info?.projectName || 'project'}.psim`);
+  await saveFileAs(async () => {
+    await flush();
+    return (await api.request('GET', '/project', undefined, { raw: true })).blob();
+  }, `${app.info?.projectName || 'Simulation'}.psim`, { title: "Save a Copy of the Server's Project" });
 }
 
 async function disconnect() {

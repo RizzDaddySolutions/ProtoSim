@@ -135,7 +135,7 @@ public sealed partial class MainViewModel
         return true;
     }
 
-    /// <summary>Names of the groups in use, sorted, for "Move to group" menus.</summary>
+    /// <summary>Names of the groups in use, sorted, for "Move to Group" menus.</summary>
     public IReadOnlyList<string> DeviceGroupNames =>
         Devices.Select(d => d.Group).Where(g => g.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(g => g, StringComparer.OrdinalIgnoreCase).ToList();

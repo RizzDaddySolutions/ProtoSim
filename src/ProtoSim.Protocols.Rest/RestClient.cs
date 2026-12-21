@@ -29,22 +29,22 @@ public sealed class RestClientSettings
     [Range(100, 600_000)]
     public int TimeoutMs { get; set; } = 5000;
 
-    [Display(Name = "Accept any TLS certificate", GroupName = "Connection", Order = 3, Description = "For test servers with self-signed certificates.")]
+    [Display(Name = "Accept Any TLS Certificate", GroupName = "Connection", Order = 3, Description = "For test servers with self-signed certificates.")]
     public bool AcceptAnyCertificate { get; set; }
 
-    [Display(Name = "Extra headers", GroupName = "Connection", Order = 4, Description = "One per line or separated by ';', e.g. X-Api-Key: abc123.")]
+    [Display(Name = "Extra Headers", GroupName = "Connection", Order = 4, Description = "One per line or separated by ';', e.g. X-Api-Key: abc123.")]
     public string Headers { get; set; } = string.Empty;
 
     [Display(Name = "Authentication", GroupName = "Authentication", Order = 10)]
     public RestClientAuth Authentication { get; set; } = RestClientAuth.None;
 
-    [Display(Name = "User name / client ID", GroupName = "Authentication", Order = 11, Description = "Basic: user name. Client credentials: client ID.")]
+    [Display(Name = "User Name / Client ID", GroupName = "Authentication", Order = 11, Description = "Basic: user name. Client credentials: client ID.")]
     public string UserName { get; set; } = string.Empty;
 
-    [Display(Name = "Password / client secret", GroupName = "Authentication", Order = 12)]
+    [Display(Name = "Password / Client Secret", GroupName = "Authentication", Order = 12)]
     public string Password { get; set; } = string.Empty;
 
-    [Display(Name = "Bearer token", GroupName = "Authentication", Order = 13)]
+    [Display(Name = "Bearer Token", GroupName = "Authentication", Order = 13)]
     public string Token { get; set; } = string.Empty;
 
     [Display(Name = "Token URL", GroupName = "Authentication", Order = 14, Description = "Client credentials: the OAuth 2.0 token endpoint.")]
@@ -67,10 +67,10 @@ public sealed class RestClientRequest
     [Display(Name = "Body", GroupName = "Request", Order = 3, Description = "POST/PUT/PATCH body.")]
     public string Body { get; set; } = string.Empty;
 
-    [Display(Name = "Content type", GroupName = "Request", Order = 4)]
+    [Display(Name = "Content Type", GroupName = "Request", Order = 4)]
     public string ContentType { get; set; } = "application/json";
 
-    [Display(Name = "Values to extract", GroupName = "Response", Order = 10,
+    [Display(Name = "Values to Extract", GroupName = "Response", Order = 10,
         Description = "JSON paths separated by commas, e.g. temperature, data.items[0].value. Empty = every value in the response.")]
     public string Extract { get; set; } = string.Empty;
 }

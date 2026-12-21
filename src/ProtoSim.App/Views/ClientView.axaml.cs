@@ -58,9 +58,9 @@ public partial class ClientView : UserControl
         {
             column.IsVisible = column.Header switch
             {
-                "Word order" => _client?.SupportsWordOrder == true,
-                "Allow writes" => _client?.ShowAllowWrites == true,
-                "Remote writeable" => _client?.SupportsWrites == true,
+                "Word Order" => _client?.SupportsWordOrder == true,
+                "Allow Writes" => _client?.ShowAllowWrites == true,
+                "Remote Writeable" => _client?.SupportsWrites == true,
                 _ => true,
             };
         }

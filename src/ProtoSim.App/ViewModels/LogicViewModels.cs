@@ -201,7 +201,7 @@ public sealed class ProjectTagDirectory : ITagDirectory
     }
 }
 
-/// <summary>A palette entry: a block type, or a project tag that becomes a Tag in/out block.</summary>
+/// <summary>A palette entry: a block type, or a project tag that becomes a Tag In/out block.</summary>
 public sealed class PaletteItemViewModel(string title, string description, BlockDef def, string? tagReference = null)
 {
     public string Title { get; } = title;
@@ -343,21 +343,21 @@ public sealed class LogicViewModel : ObservableObject
             try { Modal.Wait(FlushRemoteAsync(remote)); return true; }
             catch (Exception ex)
             {
-                Views.MessageDialog.Show(RemoteSession.Describe(ex), "Couldn't send changes to server", MessageBoxButton.OK, MessageBoxImage.Error);
+                Views.MessageDialog.Show(RemoteSession.Describe(ex), "Couldn't Send Changes to Server", MessageBoxButton.OK, MessageBoxImage.Error);
                 return false;
             }
         }
         if (_savedPrograms.TryGetValue(program.Id, out var saved) &&
             saved.Signature == ProgramSignature(program.ToModel(), program.ToInstanceModels())) return true;
         var answer = Views.MessageDialog.Show($"The program '{program.Name}' has unsaved changes. Save the project before continuing?",
-            "Unsaved logic changes", MessageBoxButton.SaveDiscardCancel, MessageBoxImage.Warning);
+            "Unsaved Logic Changes", MessageBoxButton.SaveDiscardCancel, MessageBoxImage.Warning);
         if (answer == MessageBoxResult.Cancel || answer == MessageBoxResult.None) return false;
         if (answer == MessageBoxResult.Yes)
         {
             try { return SaveProjectAsync != null && Modal.Wait(SaveProjectAsync()); }
             catch (Exception ex)
             {
-                Views.MessageDialog.Show(RemoteSession.Describe(ex), "Couldn't save project", MessageBoxButton.OK, MessageBoxImage.Error);
+                Views.MessageDialog.Show(RemoteSession.Describe(ex), "Couldn't Save Project", MessageBoxButton.OK, MessageBoxImage.Error);
                 return false;
             }
         }
@@ -460,7 +460,7 @@ public sealed class LogicViewModel : ObservableObject
         var tagIn = BlockLibrary.Find("TAG_IN")!;
         TagItems = _directory.References
             .Where(r => _tagFilter.Length == 0 || r.Contains(_tagFilter, StringComparison.OrdinalIgnoreCase))
-            .Select(r => new PaletteItemViewModel(r, "Drag onto the canvas: a Tag in block. Hold Ctrl while dropping for a Tag out block.", tagIn, _directory.StoredReference(r)))
+            .Select(r => new PaletteItemViewModel(r, "Drag onto the canvas: a Tag In block. Hold Ctrl while dropping for a Tag Out block.", tagIn, _directory.StoredReference(r)))
             .ToList();
     }
 
@@ -489,13 +489,13 @@ public sealed class LogicViewModel : ObservableObject
     private void RenameProgram()
     {
         if (SelectedProgram is not { } p) return;
-        if (AskProgramName("Rename program", p.Name, p) is { } name) p.Name = name;
+        if (AskProgramName("Rename Program", p.Name, p) is { } name) p.Name = name;
     }
 
     private void AddNewProgram()
     {
         if (!ConfirmProgramChange()) return;
-        if (AskProgramName("New program", UniqueName(), null) is not { } name) return;
+        if (AskProgramName("New Program", UniqueName(), null) is not { } name) return;
         var program = new LogicProgram { Name = name };
         // A new program runs straight away through one instance; add parameters and more instances to reuse it.
         SelectedProgram = AddProgram(program, [new LogicInstance { Name = program.Name, ProgramId = program.Id }]);
@@ -504,7 +504,7 @@ public sealed class LogicViewModel : ObservableObject
     /// <summary>Asks for a name and adds an empty program with no instances (the Equipment page attaches one to a node).</summary>
     public ProgramViewModel? NewProgram()
     {
-        if (AskProgramName("New program", UniqueName(), null) is not { } name) return null;
+        if (AskProgramName("New Program", UniqueName(), null) is not { } name) return null;
         return AddProgram(new LogicProgram { Name = name }, []);
     }
 
@@ -631,14 +631,14 @@ public sealed class LogicViewModel : ObservableObject
     /// <summary>Imports programs (JSON or program CSV) and/or instances (JSON or instance CSV).</summary>
     private void Import()
     {
-        var dlg = new OpenFileDialog { Title = "Import logic programs or instances", Filter = LogicFilter };
+        var dlg = new OpenFileDialog { Title = "Import Logic Programs or Instances", Filter = LogicFilter };
         if (dlg.ShowDialog() != true) return;
         try
         {
             var package = LogicExchange.Read(dlg.FileName);
             if (package.Programs.Count == 0 && package.Instances.Count == 0)
             {
-                Views.MessageDialog.Show("The file contains no programs or instances.", "Import logic", MessageBoxButton.OK, MessageBoxImage.Information);
+                Views.MessageDialog.Show("The file contains no programs or instances.", "Import Logic", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
             if (!ConfirmProgramChange()) return;
@@ -650,12 +650,12 @@ public sealed class LogicViewModel : ObservableObject
             SelectedProgram = Programs.FirstOrDefault(p => p.Id == selected) ?? Programs.FirstOrDefault();
             var firstImported = package.Programs.FirstOrDefault()?.Name;
             if (firstImported != null) SelectedProgram = Programs.FirstOrDefault(p => string.Equals(p.Name, firstImported, StringComparison.OrdinalIgnoreCase)) ?? SelectedProgram;
-            Views.MessageDialog.Show(result.Summary(), "Import logic", MessageBoxButton.OK,
+            Views.MessageDialog.Show(result.Summary(), "Import Logic", MessageBoxButton.OK,
                 result.Warnings.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
-            Views.MessageDialog.Show(ex.Message, "Import logic", MessageBoxButton.OK, MessageBoxImage.Error);
+            Views.MessageDialog.Show(ex.Message, "Import Logic", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -665,8 +665,8 @@ public sealed class LogicViewModel : ObservableObject
         if (SelectedProgram is not { } p) return;
         bool csv = format == "csv";
         var dlg = csv
-            ? new SaveFileDialog { Title = "Export program as CSV", Filter = "CSV (*.csv)|*.csv", FileName = $"{FileSafe(p.Name)}.csv" }
-            : new SaveFileDialog { Title = "Export program as JSON", Filter = "JSON (*.json)|*.json", FileName = $"{FileSafe(p.Name)}.json" };
+            ? new SaveFileDialog { Title = "Export Program as CSV", Filter = "CSV (*.csv)|*.csv", FileName = $"{FileSafe(p.Name)}.csv" }
+            : new SaveFileDialog { Title = "Export Program as JSON", Filter = "JSON (*.json)|*.json", FileName = $"{FileSafe(p.Name)}.json" };
         if (dlg.ShowDialog() != true) return;
         var model = p.ToModel().Clone();
         Write(dlg.FileName, csv ? LogicExchange.ToProgramCsv([model]) : LogicExchange.ToJson(LogicExchange.Package([model], p.ToInstanceModels())), "Export program");
@@ -674,7 +674,7 @@ public sealed class LogicViewModel : ObservableObject
 
     private void ExportAll()
     {
-        var dlg = new SaveFileDialog { Title = "Export all programs as CSV", Filter = "CSV (*.csv)|*.csv", FileName = "logic-programs.csv" };
+        var dlg = new SaveFileDialog { Title = "Export All Programs as CSV", Filter = "CSV (*.csv)|*.csv", FileName = "logic-programs.csv" };
         if (dlg.ShowDialog() != true) return;
         Write(dlg.FileName, LogicExchange.ToProgramCsv(ToModels()), "Export programs");
     }
@@ -689,8 +689,8 @@ public sealed class LogicViewModel : ObservableObject
         var instances = all ? InstanceModels() : SelectedProgram!.ToInstanceModels();
         string name = all ? "logic-instances" : $"{FileSafe(SelectedProgram!.Name)}-instances";
         var dlg = json
-            ? new SaveFileDialog { Title = "Export instances and programs as JSON", Filter = "JSON (*.json)|*.json", FileName = name + ".json" }
-            : new SaveFileDialog { Title = "Export instances as CSV", Filter = "CSV (*.csv)|*.csv", FileName = name + ".csv" };
+            ? new SaveFileDialog { Title = "Export Instances and Programs as JSON", Filter = "JSON (*.json)|*.json", FileName = name + ".json" }
+            : new SaveFileDialog { Title = "Export Instances as CSV", Filter = "CSV (*.csv)|*.csv", FileName = name + ".csv" };
         if (dlg.ShowDialog() != true) return;
         var text = json
             ? LogicExchange.ToJson(LogicExchange.Package(programs, instances))

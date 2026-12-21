@@ -25,7 +25,7 @@ public sealed class PlcProgramViewModel : ObservableObject
     private PlcStatusDto? _remote;
     private PlcRunState _state = PlcRunState.NoProgram;
     private long _sectionsVersion = -1;
-    private string _stateText = "No program";
+    private string _stateText = "No Program";
     private string _cycles = "0";
     private string _lastScan = "0.00";
     private string _maxScan = "0.00";
@@ -156,7 +156,7 @@ public sealed class PlcProgramViewModel : ObservableObject
         PlcRunState.Stopped => "STOP",
         PlcRunState.Running => "RUN",
         PlcRunState.Halted => "HALT",
-        _ => "No program",
+        _ => "No Program",
     };
 
     private static PlcProgramStatus FromDto(PlcStatusDto d) => new()
@@ -185,17 +185,17 @@ public sealed class PlcProgramViewModel : ObservableObject
 
     private void ColdStart()
     {
-        if (!MessageDialog.Confirm("Reset every variable to its initial value, as after a power cycle? A program in RUN restarts; one in STOP stays in STOP.", "Cold start")) return;
+        if (!MessageDialog.Confirm("Reset every variable to its initial value, as after a power cycle? A program in RUN restarts; one in STOP stays in STOP.", "Cold Start")) return;
         Command("coldstart", _host.ColdStart);
     }
 
     private async Task ImportAsync()
     {
-        var dlg = new OpenFileDialog { Title = "Import program", Filter = FileFilter };
+        var dlg = new OpenFileDialog { Title = "Import Program", Filter = FileFilter };
         if (dlg.ShowDialog() != true) return;
         var file = Path.GetFileName(dlg.FileName);
         if (_device.Tags.Count > 0
-            && !MessageDialog.Confirm($"Replace the program and all {_device.Tags.Count} tags of this device with the contents of {file}?", "Import program"))
+            && !MessageDialog.Confirm($"Replace the program and all {_device.Tags.Count} tags of this device with the contents of {file}?", "Import Program"))
             return;
         PlcImportResult result;
         try
@@ -205,7 +205,7 @@ public sealed class PlcProgramViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is FormatException or IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException)
         {
-            MessageDialog.Show(ex.Message, "Import program", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageDialog.Show(ex.Message, "Import Program", MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
         // In remote mode the program travels in the device settings and the tags with the project, so the next push
@@ -215,6 +215,6 @@ public sealed class PlcProgramViewModel : ObservableObject
         _sectionsVersion = -1;
         Refresh();
         var message = result.Warnings.Count == 0 ? result.Summary : $"{result.Summary}\n\n{result.Warnings.Count} warnings: see the list on the Program tab.";
-        MessageDialog.Show(message, "Import program", MessageBoxButton.OK, MessageBoxImage.Information);
+        MessageDialog.Show(message, "Import Program", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 }

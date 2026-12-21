@@ -400,7 +400,7 @@ public sealed class LogicProgramTests
         var bad = LogicBinding.Check(program, new LogicInstance { Arguments = { ["Tank Number"] = "21" } }, dir);
         Assert.False(bad.IsOk);
         Assert.Equal("No tag 'TANK21.LEVEL'", bad.Parameters.Single(p => p.Name == "Level").Problem);
-        Assert.Contains("Tag in: no tag 'TANK21.LEVEL'", bad.Problems);
+        Assert.Contains("Tag In: no tag 'TANK21.LEVEL'", bad.Problems);
 
         // Loops are reported instead of hanging.
         var problems = new List<string>();

@@ -31,7 +31,7 @@
 
         <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
             <TextBox x:Name="FilterBox" MinHeight="30" PlaceholderText="Filter parameters" />
-            <CheckBox x:Name="ProblemsOnly" Grid.Column="1" Content="Only problems" Margin="12,0,0,0" />
+            <CheckBox x:Name="ProblemsOnly" Grid.Column="1" Content="Only Problems" Margin="12,0,0,0" />
         </Grid>
 
         <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
@@ -49,7 +49,7 @@
                     <TextBlock Grid.Column="1" Text="Parameter" Classes="sectionHeader" />
                     <TextBlock Grid.Column="2" Text="Type" Classes="sectionHeader" />
                     <TextBlock Grid.Column="3" Text="Value" Classes="sectionHeader" />
-                    <TextBlock Grid.Column="5" Text="Resolves to" Classes="sectionHeader" Margin="8,0,0,0" />
+                    <TextBlock Grid.Column="5" Text="Resolves To" Classes="sectionHeader" Margin="8,0,0,0" />
                 </Grid>
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled">
                     <ItemsControl x:Name="Rows">

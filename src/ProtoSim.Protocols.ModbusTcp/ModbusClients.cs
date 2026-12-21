@@ -16,7 +16,7 @@ namespace ProtoSim.Protocols.ModbusTcp;
 /// <summary>Timing shared by every Modbus client transport.</summary>
 public abstract class ModbusClientTiming
 {
-    [Display(Name = "Response timeout (ms)", GroupName = "Timing", Order = 20)]
+    [Display(Name = "Response Timeout (ms)", GroupName = "Timing", Order = 20)]
     [Range(10, 60_000)]
     public int ResponseTimeoutMs { get; set; } = 1000;
 
@@ -30,11 +30,11 @@ public class ModbusClientSettings : ModbusClientTiming
     [Display(Name = "Host", GroupName = "Connection", Order = 1, Description = "Host name or IP address of the Modbus server.")]
     public string Host { get; set; } = "127.0.0.1";
 
-    [Display(Name = "TCP port", GroupName = "Connection", Order = 2)]
+    [Display(Name = "TCP Port", GroupName = "Connection", Order = 2)]
     [Range(1, 65535)]
     public int Port { get; set; } = 502;
 
-    [Display(Name = "Connect timeout (ms)", GroupName = "Connection", Order = 3)]
+    [Display(Name = "Connect Timeout (ms)", GroupName = "Connection", Order = 3)]
     [Range(100, 60_000)]
     public int ConnectTimeoutMs { get; set; } = 3000;
 }
@@ -44,24 +44,24 @@ public sealed class ModbusRtuOverTcpClientSettings : ModbusClientSettings;
 
 public sealed class ModbusRtuSerialClientSettings : ModbusClientTiming
 {
-    [Display(Name = "Serial port", GroupName = "Serial", Order = 1, Description = SerialPorts.Help)]
+    [Display(Name = "Serial Port", GroupName = "Serial", Order = 1, Description = SerialPorts.Help)]
     public string PortName { get; set; } = SerialPorts.DefaultName;
 
-    [Display(Name = "Baud rate", GroupName = "Serial", Order = 2)]
+    [Display(Name = "Baud Rate", GroupName = "Serial", Order = 2)]
     [Range(300, 921_600)]
     public int BaudRate { get; set; } = 19200;
 
-    [Display(Name = "Data bits", GroupName = "Serial", Order = 3)]
+    [Display(Name = "Data Bits", GroupName = "Serial", Order = 3)]
     [Range(7, 8)]
     public int DataBits { get; set; } = 8;
 
     [Display(Name = "Parity", GroupName = "Serial", Order = 4)]
     public Parity Parity { get; set; } = Parity.Even;
 
-    [Display(Name = "Stop bits", GroupName = "Serial", Order = 5)]
+    [Display(Name = "Stop Bits", GroupName = "Serial", Order = 5)]
     public StopBits StopBits { get; set; } = StopBits.One;
 
-    [Display(Name = "Frame gap (ms)", GroupName = "Serial", Order = 6, Description = "Silence that ends a response whose length can't be predicted. 0 = automatic.")]
+    [Display(Name = "Frame Gap (ms)", GroupName = "Serial", Order = 6, Description = "Silence that ends a response whose length can't be predicted. 0 = automatic.")]
     [Range(0, 1000)]
     public int FrameGapMs { get; set; }
 
@@ -111,14 +111,14 @@ public sealed class ModbusClientRequest
     [Display(Name = "Values", GroupName = "Request", Order = 5, Description = "Comma separated values to write. Coils: 1,0,true. Registers: numbers in the data type below. Mask write: AND mask, OR mask (e.g. 0xFF00,0x0012).")]
     public string Values { get; set; } = string.Empty;
 
-    [Display(Name = "Write address", GroupName = "Request", Order = 6, Description = "Write start offset for Read/Write Multiple Registers.")]
+    [Display(Name = "Write Address", GroupName = "Request", Order = 6, Description = "Write start offset for Read/Write Multiple Registers.")]
     [Range(0, 65535)]
     public int WriteAddress { get; set; }
 
-    [Display(Name = "Data type", GroupName = "Interpretation", Order = 10, Description = "How registers are decoded for display and encoded for writes.")]
+    [Display(Name = "Data Type", GroupName = "Interpretation", Order = 10, Description = "How registers are decoded for display and encoded for writes.")]
     public TagDataType DataType { get; set; } = TagDataType.UInt16;
 
-    [Display(Name = "Word order", GroupName = "Interpretation", Order = 11)]
+    [Display(Name = "Word Order", GroupName = "Interpretation", Order = 11)]
     public WordOrder WordOrder { get; set; } = WordOrder.ABCD;
 }
 

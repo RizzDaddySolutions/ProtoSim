@@ -82,7 +82,7 @@ public partial class ConnectServerWindow : Window
     {
         if (Selected is not { } saved) return;
         var answer = MessageDialog.Show($"Remove {saved.Address} from the list? Its saved token and trusted certificate are forgotten too.",
-            "Remove server", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            "Remove Server", MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (answer != MessageBoxResult.Yes) return;
         _store.Forget(saved.Address);
         if (string.Equals(UiLayout.Current.LastServer, saved.Address, StringComparison.OrdinalIgnoreCase))

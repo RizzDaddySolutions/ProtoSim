@@ -20,11 +20,11 @@ public sealed class M580Settings : ModbusServerSettings
         WordOrder = ProtoSim.Core.Data.WordOrder.CDAB;
     }
 
-    [Display(Name = "MAST period (ms)", GroupName = "PLC", Order = 50, Description = "Cycle time of the MAST task, which runs the program's MAST sections. 0 runs it cyclically (as fast as possible, with a 1 ms pause).")]
+    [Display(Name = "MAST Period (ms)", GroupName = "PLC", Order = 50, Description = "Cycle time of the MAST task, which runs the program's MAST sections. 0 runs it cyclically (as fast as possible, with a 1 ms pause).")]
     [Range(0, 10_000)]
     public int MastPeriodMs { get; set; } = 20;
 
-    [Display(Name = "FAST period (ms)", GroupName = "PLC", Order = 51, Description = "Cycle time of the FAST task, for sections assigned to FAST.")]
+    [Display(Name = "FAST Period (ms)", GroupName = "PLC", Order = 51, Description = "Cycle time of the FAST task, for sections assigned to FAST.")]
     [Range(1, 1000)]
     public int FastPeriodMs { get; set; } = 5;
 
@@ -32,16 +32,16 @@ public sealed class M580Settings : ModbusServerSettings
     [Range(10, 10_000)]
     public int WatchdogMs { get; set; } = 250;
 
-    [Display(Name = "Run on start", GroupName = "PLC", Order = 53, Description = "Put the program in RUN when the device starts. When off, the device starts in STOP and you press Run on the Program tab.")]
+    [Display(Name = "Run on Start", GroupName = "PLC", Order = 53, Description = "Put the program in RUN when the device starts. When off, the device starts in STOP and you press Run on the Program tab.")]
     public bool RunOnStart { get; set; } = true;
 
-    [Display(Name = "Cold start on start", GroupName = "PLC", Order = 54, Description = "Reset every variable to its initial value each time the device starts. When off, values are kept between starts (like a warm restart).")]
+    [Display(Name = "Cold Start on Start", GroupName = "PLC", Order = 54, Description = "Reset every variable to its initial value each time the device starts. When off, values are kept between starts (like a warm restart).")]
     public bool ColdStartOnStart { get; set; }
 
     [Display(Name = "UMAS", GroupName = "UMAS", Order = 60, Description = "Answer Schneider's UMAS requests (Modbus function code 90), which OFS, Control Expert and the OPC UA Server Expert use to read variables by name. Modbus function codes 1-23 work either way.")]
     public bool UmasEnabled { get; set; } = true;
 
-    [Display(Name = "PLC name", GroupName = "UMAS", Order = 61, Description = "The station name the PLC reports to UMAS clients.")]
+    [Display(Name = "PLC Name", GroupName = "UMAS", Order = 61, Description = "The station name the PLC reports to UMAS clients.")]
     public string PlcName { get; set; } = "M580";
 
     // ---- The imported program (edited on the Program tab, not here) ----
