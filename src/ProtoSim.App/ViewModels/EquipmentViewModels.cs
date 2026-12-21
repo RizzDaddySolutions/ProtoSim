@@ -497,10 +497,12 @@ public sealed class EquipmentViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Whether a panel can write the point: an input whose tag can be written. A missing tag counts as writable so its
+    /// Whether the point is writable: an input whose tag has Writeable checked and can be written. Anything else is an
+    /// R/O point, left off panels unless the dashboard includes R/O points. A missing tag counts as writable so its
     /// panel item stays and shows the problem.
     /// </summary>
-    public bool IsWritable(EquipmentTag tag) => EquipmentTree.IsInput(tag) && Directory.Probe(tag.Reference) is not { CanEdit: false };
+    public bool IsWritable(EquipmentTag tag) =>
+        EquipmentTree.IsInput(tag) && Directory.Probe(tag.Reference) is not ({ CanEdit: false } or { Writeable: false });
 
     // ---- Selecting, removing and rearranging panels ----
 
@@ -937,7 +939,7 @@ public sealed class PanelControlViewModel : ObservableObject
         Label = EquipmentTree.InputLabel(tag, Display);
         IsBoolean = probe?.DataType == TagDataType.Bool;
         IsOutput = tag.Direction == EquipmentTagDirection.Output;
-        IsReadOnly = IsOutput || probe is { CanEdit: false };
+        IsReadOnly = IsOutput || probe is { CanEdit: false } or { Writeable: false };
         ToolTip = probe == null ? $"No tag '{Display}'" : $"{Display} · {probe.DataType}{(IsReadOnly ? " · Read-only" : "")}";
         Refresh();
     }
@@ -956,7 +958,7 @@ public sealed class PanelControlViewModel : ObservableObject
     /// <summary>An output: never written.</summary>
     public bool IsOutput { get; }
 
-    /// <summary>An output, or a tag that couldn't be written when the panel was built: greyed out.</summary>
+    /// <summary>An R/O point (an output, or a tag without Writeable or that can't be written): greyed out, never written.</summary>
     public bool IsReadOnly { get; }
     public bool IsMissing { get => _isMissing; private set { if (SetProperty(ref _isMissing, value)) { OnPropertyChanged(nameof(ShowsSwitch)); OnPropertyChanged(nameof(ShowsField)); } } }
     public bool ShowsSwitch => IsBoolean && !IsMissing;
@@ -996,7 +998,7 @@ public sealed class PanelControlViewModel : ObservableObject
 
     private async void Write(string value)
     {
-        if (IsOutput) return;
+        if (IsReadOnly) return;
         try
         {
             await _directory.SetValueAsync(Reference, value);
@@ -1014,7 +1016,7 @@ public sealed class PanelControlViewModel : ObservableObject
     {
         var probe = _directory.Probe(Reference);
         IsMissing = probe == null;
-        CanEdit = !IsOutput && probe is { CanEdit: true };
+        CanEdit = !IsReadOnly && probe is { CanEdit: true };
         // A read-only point is greyed out, which already says it can't be written.
         Problem = _writeError ?? (probe == null ? $"No tag '{Display}'" : IsReadOnly || probe.CanEdit ? null : probe.Problem ?? "The tag is read-only.");
         if (probe == null || (IsEditing && !force)) return;

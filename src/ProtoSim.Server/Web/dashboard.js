@@ -38,10 +38,11 @@ function parentPath(node) {
 const isInput = t => t.direction === 'Input';
 
 /**
- * Whether a panel can write the point: an input whose tag can be written. A missing tag counts as writable so its
- * panel item stays and shows the problem.
+ * Whether the point is writable: an input whose tag has Writeable checked and can be written. Anything else is an R/O
+ * point, left off panels unless the dashboard includes R/O points. A missing tag counts as writable so its panel item
+ * stays and shows the problem.
  */
-const isWritable = t => { if (!isInput(t)) return false; const r = resolveRef(t.reference); return !r || r.writable; };
+const isWritable = t => { if (!isInput(t)) return false; const r = resolveRef(t.reference); return !r || (r.writable && r.writeable); };
 
 /** The node's own tags a panel shows: the points that can be written, and every point when includeReadOnly is set. */
 const shownTags = (n, includeReadOnly, writable = isInput) => n.tags.filter(t => t.reference && (includeReadOnly || writable(t)));
@@ -427,7 +428,7 @@ export function dashboardPage({ onOpenProgram } = {}) {
     btn('', { icon: 'import', title: 'Import a dashboard from a CSV or JSON file', onclick: () => importDashboard().catch(showError) }),
     dropButton(btn('', { icon: 'export', chevron: true, title: 'Export this dashboard to a CSV or JSON file' }), [
       { label: 'As CSV…', action: () => exportDashboard(false) }, { label: 'As JSON…', action: () => exportDashboard(true) }]),
-    h('label', { class: 'check dash-readonly', title: 'Show read-only points (outputs and tags that can\'t be written) on the panels too, greyed out' },
+    h('label', { class: 'check dash-readonly', title: 'Show read-only points (outputs, and tags without Writeable or that can\'t be written) on the panels too, greyed out' },
       checkbox(false, v => { const d = dashboard(); if (!d) return; d.includeReadOnly = v; changed(); renderPanels(); }), 'Include R/O points'),
     btn('Full screen', { title: 'Show the dashboard on the whole screen (Esc leaves full screen)', onclick: () => toggleFullScreen() }),
     h('span', { class: 'caption', style: { marginLeft: '12px' } }, 'Drag a node from the equipment model onto the dashboard to add its simulation panel.'));
@@ -838,11 +839,11 @@ export function dashboardPage({ onOpenProgram } = {}) {
     // A read-only point (Include R/O points: an output, or a tag that can't be written) is greyed out: it shows the
     // value but isn't written.
     const output = tag.direction === 'Output';
-    const readOnly = output || (!!r && !r.writable);
+    const readOnly = output || (!!r && !(r.writable && r.writeable));
     const label = h('span', { class: 'panel-label' + (readOnly ? ' readonly' : ''), title: r ? `${display} · ${r.dataType}${readOnly ? ' · Read-only' : ''}` : `No tag '${display}'` }, inputLabel(tag, display));
     const c = { reference: tag.reference, display, output, readOnly, problem, writeError: null, input: null, sw: null, text: null };
     const write = async value => {
-      if (output) return;
+      if (readOnly) return;
       const now = resolveRef(tag.reference);
       try { if (!now) throw new Error('The tag is unavailable.'); await now.write(value); c.writeError = null; } catch (e) { c.writeError = e?.message || String(e); }
       update(c, true);
@@ -883,7 +884,7 @@ export function dashboardPage({ onOpenProgram } = {}) {
 
   function update(c, force = false) {
     const r = resolveRef(c.reference);
-    const editable = !c.output && !!r && r.writable;
+    const editable = !c.readOnly && !!r && r.writable;
     // A read-only point is greyed out, which already says it can't be written.
     const why = c.writeError || (!r ? `No tag '${c.display}'` : c.readOnly || editable ? null : r.error || 'The tag is read-only.');
     c.problem.textContent = why || '';

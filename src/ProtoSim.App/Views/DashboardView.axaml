@@ -66,7 +66,7 @@
             </Button>
             <CheckBox Content="Include R/O points" IsChecked="{Binding SelectedDashboard.IncludeReadOnly}" Margin="6,0,6,0" VerticalAlignment="Center"
                       IsEnabled="{Binding SelectedDashboard, Converter={x:Static ObjectConverters.IsNotNull}}"
-                      ToolTip.Tip="Show read-only points (outputs and tags that can't be written) on the panels too, greyed out" />
+                      ToolTip.Tip="Show read-only points (outputs, and tags without Writeable or that can't be written) on the panels too, greyed out" />
             <Button Click="OnFullScreenClick" Classes="logic" Content="Full screen" ToolTip.Tip="Show the dashboard on the whole screen (Esc leaves full screen)" />
             <TextBlock Classes="caption" VerticalAlignment="Center" Margin="12,0,0,0"
                        Text="Drag a node from the equipment model onto the dashboard to add its simulation panel." />
