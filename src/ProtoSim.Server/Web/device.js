@@ -322,6 +322,10 @@ const usesRange = k => k !== 'None' && k !== 'Toggle';
 const usesInterval = k => k !== 'None';
 const usesPeriod = k => ['Ramp', 'Sine', 'Triangle', 'Square'].includes(k);
 const usesStep = k => k === 'RandomWalk' || k === 'Counter';
+// String tags can't be simulated (the desktop's SimulationSettings.Supports and TagViewModel.CanSimulate).
+const supportsSimulation = t => t.dataType !== 'String';
+const canSimulate = t => supportsSimulation(t) && !t.clientId;
+const clearUnsupportedSimulation = t => { if (!supportsSimulation(t)) { t.simulation.enabled = false; t.simulation.kind = 'None'; } return t; };
 const fmtNum = v => (v == null ? '' : String(v));
 
 function sourceChoices(tag) {
@@ -351,7 +355,7 @@ function tagsTab(device, body) {
 
   // Writeable / Simulate header check boxes act on the filtered tags, like the desktop's three-state headers.
   const writeAll = checkbox(false, null, { title: 'Writeable = external clients (Modbus masters, OPC UA clients, …) may write the tag. Off = clients get an error when they write it. Turning it on sets the simulation to None so a client\'s value is kept.' });
-  const simAll = checkbox(false, null, { title: 'Toggle simulation for the filtered tags' });
+  const simAll = checkbox(false, null, { title: 'Toggle simulation for the filtered tags. String tags can\'t be simulated.' });
   writeAll.addEventListener('click', e => {
     e.preventDefault();
     const tags = visibleTags();
@@ -363,7 +367,7 @@ function tagsTab(device, body) {
   });
   simAll.addEventListener('click', e => {
     e.preventDefault();
-    const tags = visibleTags();
+    const tags = visibleTags().filter(supportsSimulation);
     const value = !tags.every(t => t.simulation.enabled);
     for (const t of tags) t.simulation.enabled = value;
     edit();
@@ -371,8 +375,8 @@ function tagsTab(device, body) {
     headerChecks();
   });
   function headerChecks() {
-    const tags = visibleTags();
-    for (const [box, get] of [[writeAll, t => t.writable], [simAll, t => t.simulation.enabled]]) {
+    const visible = visibleTags();
+    for (const [box, tags, get] of [[writeAll, visible, t => t.writable], [simAll, visible.filter(supportsSimulation), t => t.simulation.enabled]]) {
       const n = tags.filter(get).length;
       box.disabled = tags.length === 0;
       box.checked = tags.length > 0 && n === tags.length;
@@ -383,9 +387,9 @@ function tagsTab(device, body) {
   const numCol = (header, key, uses, width) => ({
     header, width,
     render: (t, c) => { c.textContent = fmtNum(t.simulation[key]); },
-    update: (t, c) => { c.classList.toggle('dim', !(uses(t.simulation.kind) && !t.clientId)); },
+    update: (t, c) => { c.classList.toggle('dim', !(uses(t.simulation.kind) && canSimulate(t))); },
     edit: {
-      enabled: t => uses(t.simulation.kind) && !t.clientId,
+      enabled: t => uses(t.simulation.kind) && canSimulate(t),
       get: t => fmtNum(t.simulation[key]),
       set: (t, text) => {
         const n = Number(text.trim());
@@ -415,7 +419,7 @@ function tagsTab(device, body) {
     { header: 'Address', width: 98, cls: 'mono', render: (t, c) => { c.textContent = t.address; }, edit: { get: t => t.address, set: (t, text) => { t.address = text.trim(); edit(); } } },
     {
       header: 'Type', width: 91, cls: 'combo',
-      render: (t, c) => c.append(combo(app.schema.dataTypes, t.dataType, v => { t.dataType = v; edit(true); grid.updateRow(t); }, { class: 'cb grid' })),
+      render: (t, c) => c.append(combo(app.schema.dataTypes, t.dataType, v => { t.dataType = v; clearUnsupportedSimulation(t); edit(true); grid.updateRow(t); headerChecks(); }, { class: 'cb grid' })),
     },
     {
       header: 'Source', width: 180, cls: 'combo',
@@ -457,10 +461,10 @@ function tagsTab(device, body) {
       },
     },
     { header: h('label', { class: 'check' }, writeAll, 'Writeable'), width: 134, cls: 'check', render: (t, c) => c.append(checkbox(t.writable, v => { t.writable = v; if (v) t.simulation.kind = 'None'; edit(); grid.updateRow(t); headerChecks(); })) },
-    { header: h('label', { class: 'check' }, simAll, 'Simulate'), width: 128, cls: 'check', render: (t, c) => c.append(checkbox(t.simulation.enabled, v => { t.simulation.enabled = v; edit(); headerChecks(); }, { disabled: !!t.clientId })) },
+    { header: h('label', { class: 'check' }, simAll, 'Simulate'), width: 128, cls: 'check', render: (t, c) => c.append(checkbox(t.simulation.enabled, v => { t.simulation.enabled = v; edit(); headerChecks(); }, { disabled: !canSimulate(t) })) },
     {
       header: 'Simulation', width: 123, cls: 'combo',
-      render: (t, c) => c.append(combo(app.schema.simulationKinds, t.simulation.kind, v => { t.simulation.kind = v; edit(); grid.updateRow(t); }, { class: 'cb grid', disabled: !!t.clientId || t.writable })),
+      render: (t, c) => c.append(combo(app.schema.simulationKinds, t.simulation.kind, v => { t.simulation.kind = v; edit(); grid.updateRow(t); }, { class: 'cb grid', disabled: !canSimulate(t) || t.writable })),
     },
     numCol('Min', 'min', usesRange, 69), numCol('Max', 'max', usesRange, 78), numCol('Period (s)', 'periodSeconds', usesPeriod, 90),
     numCol('Step', 'step', usesStep, 64), numCol('Every (ms)', 'intervalMs', usesInterval, 96),
@@ -662,7 +666,7 @@ function parseTagFile(text, fileName) {
   const types = app.schema.dataTypes, kinds = app.schema.simulationKinds;
   const en = (v, list, def) => list.find(x => x.toLowerCase() === String(v ?? '').toLowerCase()) ?? def;
   const num = (v, def) => (v === '' || v == null || !Number.isFinite(Number(v)) ? def : Number(v));
-  const tag = o => ({
+  const tag = o => clearUnsupportedSimulation({
     name: String(o.name).trim(), address: String(o.address).trim(), dataType: en(o.dataType, types, 'UInt16'), wordOrder: 'ABCD',
     description: o.description || '', writable: !!o.writable, clientId: o.clientId || null, clientTagId: o.clientTagId || null,
     simulation: {

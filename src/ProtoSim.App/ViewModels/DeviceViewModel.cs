@@ -562,22 +562,26 @@ public sealed class DeviceViewModel : ObservableObject
 
     private IEnumerable<TagViewModel> VisibleTags => Tags.Where(MatchesTagFilter);
     public bool HasVisibleTags => VisibleTags.Any();
-    public bool? AllVisibleWritable => AggregateVisible(t => t.Tag.Writable);
-    public bool? AllVisibleSimulated => AggregateVisible(t => t.Tag.Simulation.Enabled);
+    public bool? AllVisibleWritable => Aggregate(VisibleTags, t => t.Tag.Writable);
+    public bool? AllVisibleSimulated => HasSimulatableTags ? Aggregate(SimulatableTags, t => t.Tag.Simulation.Enabled) : false;
 
-    private bool? AggregateVisible(Func<TagViewModel, bool> select)
+    // String tags can't be simulated, so the Simulate header check box ignores them.
+    private IEnumerable<TagViewModel> SimulatableTags => VisibleTags.Where(t => t.Tag.SupportsSimulation);
+    public bool HasSimulatableTags => SimulatableTags.Any();
+
+    private bool? Aggregate(IEnumerable<TagViewModel> tags, Func<TagViewModel, bool> select)
     {
-        var values = VisibleTags.Select(select).Distinct().Take(2).ToArray();
+        var values = tags.Select(select).Distinct().Take(2).ToArray();
         return values.Length == 1 ? values[0] : null;
     }
 
-    public void SetVisibleWritable(bool value) => SetVisibleTags(t => t.Tag.Writable = value);
-    public void SetVisibleSimulated(bool value) => SetVisibleTags(t => t.Tag.Simulation.Enabled = value);
+    public void SetVisibleWritable(bool value) => SetTags(VisibleTags, t => t.Tag.Writable = value);
+    public void SetVisibleSimulated(bool value) => SetTags(SimulatableTags, t => t.Tag.Simulation.Enabled = value);
 
-    private void SetVisibleTags(Action<TagViewModel> update)
+    private void SetTags(IEnumerable<TagViewModel> tags, Action<TagViewModel> update)
     {
         _changingTags = true;
-        try { foreach (var tag in VisibleTags.ToArray()) update(tag); }
+        try { foreach (var tag in tags.ToArray()) update(tag); }
         finally { _changingTags = false; NotifyTagSelectionState(); }
     }
 
@@ -591,6 +595,7 @@ public sealed class DeviceViewModel : ObservableObject
     private void NotifyTagSelectionState()
     {
         OnPropertyChanged(nameof(HasVisibleTags));
+        OnPropertyChanged(nameof(HasSimulatableTags));
         OnPropertyChanged(nameof(AllVisibleWritable));
         OnPropertyChanged(nameof(AllVisibleSimulated));
     }

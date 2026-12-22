@@ -36,6 +36,9 @@ public sealed class SimulationSettings : ObservableObject
     [JsonIgnore]
     public bool IsActive => Enabled && Kind != SimulationKind.None;
 
+    /// <summary>Text has no numeric range to move through, so String tags can't be simulated.</summary>
+    public static bool Supports(TagDataType type) => type != TagDataType.String;
+
     /// <summary>Min/Max bound the value (all kinds except None and Toggle).</summary>
     public static bool UsesRange(SimulationKind k) => k is not (SimulationKind.None or SimulationKind.Toggle);
 
@@ -115,10 +118,26 @@ public sealed class SimTag : ObservableObject
         get => _address;
         set { if (SetProperty(ref _address, value?.Trim() ?? string.Empty)) ResetSeed(); }
     }
-    public TagDataType DataType { get => _dataType; set => SetProperty(ref _dataType, value); }
+    public TagDataType DataType { get => _dataType; set { if (SetProperty(ref _dataType, value)) ClearUnsupportedSimulation(); } }
     public WordOrder WordOrder { get => _wordOrder; set => SetProperty(ref _wordOrder, value); }
     public string Description { get => _description; set => SetProperty(ref _description, value); }
-    public SimulationSettings Simulation { get => _simulation; set => SetProperty(ref _simulation, value ?? new()); }
+    public SimulationSettings Simulation { get => _simulation; set { if (SetProperty(ref _simulation, value ?? new())) ClearUnsupportedSimulation(); } }
+
+    /// <summary>False for String tags: they only hold the value that somebody writes.</summary>
+    [JsonIgnore]
+    public bool SupportsSimulation => SimulationSettings.Supports(DataType);
+
+    /// <summary>True when the internal simulator drives this tag's value.</summary>
+    [JsonIgnore]
+    public bool IsSimulated => SupportsSimulation && Simulation.IsActive;
+
+    /// <summary>Turns simulation off when the tag is a String, also for files saved while it was allowed.</summary>
+    private void ClearUnsupportedSimulation()
+    {
+        if (SupportsSimulation) return;
+        _simulation.Enabled = false;
+        _simulation.Kind = SimulationKind.None;
+    }
 
     private string? _clientId;
     private string? _clientTagId;
@@ -303,7 +322,7 @@ public sealed class SimulationEngine : IDisposable
     {
         var sim = tag.Simulation;
         var binding = tag.Binding;
-        if (!sim.IsActive || binding == null || tag.IsReplaying || tag.IsClientBound) return;
+        if (!tag.IsSimulated || binding == null || tag.IsReplaying || tag.IsClientBound) return;
 
         double interval = Math.Max(sim.IntervalMs, 10) / 1000.0;
         if (t - tag.LastSimTime < interval) return;
