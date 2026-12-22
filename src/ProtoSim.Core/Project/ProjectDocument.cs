@@ -99,7 +99,7 @@ public sealed class TagDocument
     public static TagDocument From(SimTag t)
     {
         string? value = null;
-        if (!t.Simulation.IsActive && t.Binding is { } b)
+        if (!t.IsSimulated && t.Binding is { } b)
         {
             try { value = ValueConverter.Format(b.Read()); } catch (Exception) { }
         }

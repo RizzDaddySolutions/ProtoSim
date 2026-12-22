@@ -6,7 +6,7 @@
 //
 //   dotnet run --project src/ProtoSim.Server -- run --home /tmp/protosim-help --port 5899
 //   dotnet run --project src/ProtoSim.Server -- info --home /tmp/protosim-help        (shows the access token)
-//   node tools/help/capture.js https://localhost:5899 <access token>
+//   node tools/help/capture.js https://localhost:5899 <access token> [shot name…]     (names: only replace those)
 //
 // Needs Node and Playwright with Chromium (npm i -D playwright && npx playwright install chromium). Each picture in the
 // help is an <img data-shot="name">; this script sets its src to a WebP data URL, so the help stays one file. Add a
@@ -16,9 +16,9 @@ const fs = require('fs');
 const path = require('path');
 const { chromium, request } = require('playwright');
 
-const [server, token] = process.argv.slice(2);
+const [server, token, ...only] = process.argv.slice(2);
 if (!server || !token) {
-  console.error('Usage: node tools/help/capture.js <server address> <access token>');
+  console.error('Usage: node tools/help/capture.js <server address> <access token> [shot name...]');
   process.exit(1);
 }
 const root = path.resolve(__dirname, '..', '..');
@@ -51,9 +51,15 @@ const SHOTS = {
     await p.waitForTimeout(500);
   }, main],
   'remote-tags': [async p => { await item(p, 'Remote PLC'); await tab(p, 'Tags'); }, main],
-  // The designer and the dashboards get the whole width: the left panel is hidden (Ctrl+B) for them.
-  'logic': [async p => {
+  // The designer, the dashboards and the wide tag grid get the whole width: the left panel is hidden (Ctrl+B) for them.
+  'string-tags': [async p => {
+    await item(p, 'Line 2 Controller'); await tab(p, 'Tags & Simulation');
     await p.keyboard.press('Control+b');
+    await p.waitForTimeout(400);
+    await p.locator('#main .dg').first().evaluate(grid => { grid.scrollLeft = 228; }); // from the Type column on
+    await p.waitForTimeout(500);
+  }, '#main .dg'],
+  'logic': [async p => {
     await p.keyboard.press('Control+l'); await p.waitForTimeout(1200);
     await p.click('#main button:has-text("Run")'); await p.waitForTimeout(1500);
   }, main],
@@ -105,6 +111,7 @@ const SHOTS = {
 
   let html = fs.readFileSync(helpFile, 'utf8');
   html = html.replace(/<img data-shot="([^"]+)"( src="[^"]*")?/g, (m, name) => {
+    if (only.length && !only.includes(name)) return m;
     if (!pictures[name]) { console.warn(`No shot named ${name}`); return m; }
     return `<img data-shot="${name}" src="${pictures[name]}"`;
   });

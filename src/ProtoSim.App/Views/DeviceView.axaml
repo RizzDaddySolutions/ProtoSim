@@ -356,11 +356,11 @@
                                     <DataGridTemplateColumn.Header>
                                         <CheckBox Content="Simulate" IsThreeState="True" Click="OnToggleVisibleSimulated"
                                                   IsChecked="{Binding DataContext.AllVisibleSimulated, RelativeSource={RelativeSource AncestorType=DataGrid}, Mode=OneWay}"
-                                                  IsEnabled="{Binding DataContext.HasVisibleTags, RelativeSource={RelativeSource AncestorType=DataGrid}}"
-                                                  ToolTip.Tip="Toggle simulation for the filtered tags" />
+                                                  IsEnabled="{Binding DataContext.HasSimulatableTags, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                  ToolTip.Tip="Toggle simulation for the filtered tags. String tags can't be simulated." />
                                     </DataGridTemplateColumn.Header>
                                     <DataGridTemplateColumn.CellTemplate>
-                                        <DataTemplate><CheckBox Classes="gridCheck" IsChecked="{Binding Tag.Simulation.Enabled, Mode=TwoWay}" IsEnabled="{Binding !Tag.IsClientBound}" /></DataTemplate>
+                                        <DataTemplate><CheckBox Classes="gridCheck" IsChecked="{Binding Tag.Simulation.Enabled, Mode=TwoWay}" IsEnabled="{Binding CanSimulate}" /></DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
                                 <DataGridTemplateColumn Header="Simulation" Width="Auto">

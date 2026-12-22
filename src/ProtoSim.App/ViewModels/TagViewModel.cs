@@ -31,12 +31,15 @@ public sealed class TagViewModel : ObservableObject, IEditableRow
 
     private SimulationSettings _simulation;
 
+    /// <summary>Whether the internal simulator can drive this row: not a String tag and not bound to a remote tag.</summary>
+    public bool CanSimulate => Tag.SupportsSimulation && !Tag.IsClientBound;
+
     // Which simulation parameters apply to this row's simulation kind (others are greyed out).
-    public bool UsesRange => !Tag.IsClientBound && SimulationSettings.UsesRange(Tag.Simulation.Kind);
-    public bool UsesPeriod => !Tag.IsClientBound && SimulationSettings.UsesPeriod(Tag.Simulation.Kind);
-    public bool UsesStep => !Tag.IsClientBound && SimulationSettings.UsesStep(Tag.Simulation.Kind);
-    public bool UsesInterval => !Tag.IsClientBound && SimulationSettings.UsesInterval(Tag.Simulation.Kind);
-    public bool CanConfigureSimulation => !Tag.IsClientBound && !Tag.Writable;
+    public bool UsesRange => CanSimulate && SimulationSettings.UsesRange(Tag.Simulation.Kind);
+    public bool UsesPeriod => CanSimulate && SimulationSettings.UsesPeriod(Tag.Simulation.Kind);
+    public bool UsesStep => CanSimulate && SimulationSettings.UsesStep(Tag.Simulation.Kind);
+    public bool UsesInterval => CanSimulate && SimulationSettings.UsesInterval(Tag.Simulation.Kind);
+    public bool CanConfigureSimulation => CanSimulate && !Tag.Writable;
     public bool CanEditValue => Tag.CanEditValue;
     private IReadOnlyList<ClientSourceOption> _sourceOptions = [];
     public IReadOnlyList<ClientSourceOption> SourceOptions => _sourceOptions;
@@ -123,10 +126,17 @@ public sealed class TagViewModel : ObservableObject, IEditableRow
     {
         if (e.PropertyName is nameof(SimTag.Address) or nameof(SimTag.DataType) or nameof(SimTag.WordOrder))
             Rebind();
-        if (e.PropertyName == nameof(SimTag.DataType)) OnPropertyChanged(nameof(IsBoolean));
+        if (e.PropertyName == nameof(SimTag.DataType))
+        {
+            OnPropertyChanged(nameof(IsBoolean));
+            OnPropertyChanged(nameof(CanSimulate));
+            OnPropertyChanged(nameof(CanConfigureSimulation));
+            RaiseSimulationShape();
+        }
         if (e.PropertyName is nameof(SimTag.ClientId) or nameof(SimTag.ClientTagId) or nameof(SimTag.SourceWritable) or nameof(SimTag.SourceError) or nameof(SimTag.Writable))
         {
             OnPropertyChanged(nameof(CanEditValue));
+            OnPropertyChanged(nameof(CanSimulate));
             OnPropertyChanged(nameof(CanConfigureSimulation));
             OnPropertyChanged(nameof(Error));
             OnPropertyChanged(nameof(HasError));
@@ -140,7 +150,7 @@ public sealed class TagViewModel : ObservableObject, IEditableRow
             _simulation.PropertyChanged += OnSimulationChanged;
             RaiseSimulationShape();
         }
-        if (e.PropertyName is nameof(SimTag.Name) or nameof(SimTag.Address) or nameof(SimTag.Description)
+        if (e.PropertyName is nameof(SimTag.Name) or nameof(SimTag.Address) or nameof(SimTag.DataType) or nameof(SimTag.Description)
             or nameof(SimTag.Writable) or nameof(SimTag.Simulation) or nameof(SimTag.ClientId) or nameof(SimTag.ClientTagId) or null)
             GridMetadataChanged?.Invoke(this, EventArgs.Empty);
     }

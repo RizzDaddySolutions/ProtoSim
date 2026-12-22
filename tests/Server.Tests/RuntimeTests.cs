@@ -55,6 +55,30 @@ public sealed class RuntimeTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Changing_a_tag_to_string_stops_its_simulation_and_changing_it_back_keeps_the_new_settings()
+    {
+        await using var rt = NewRuntime();
+        await rt.Locked(() =>
+        {
+            var d = rt.AddDevice(rt.Catalog.Find("opc-ua")!, "Controller", sampleTags: false);
+            var tag = d.AddTag(new SimTag { Name = "Status", Address = "Plant/Status", DataType = Core.Data.TagDataType.Float64 });
+            RuntimeDevice.TryWrite(tag, "61.5", out _);
+            void Update(Core.Data.TagDataType type) => d.UpdateTag(tag, tag.Name, tag.Address, type, tag.WordOrder, "", false,
+                new SimulationSettings { Enabled = true, Kind = SimulationKind.Ramp });
+
+            Update(Core.Data.TagDataType.String);
+            Assert.False(tag.Simulation.Enabled);
+            Assert.Equal(SimulationKind.None, tag.Simulation.Kind);
+            Assert.Equal("", RuntimeDevice.ReadText(tag)); // no leftover simulated number
+
+            Update(Core.Data.TagDataType.Float64);
+            Assert.True(tag.IsSimulated);
+            Assert.Equal(SimulationKind.Ramp, tag.Simulation.Kind);
+            return true;
+        });
+    }
+
+    [Fact]
     public async Task Equipment_model_and_dashboards_are_kept_applied_and_saved()
     {
         var node = new Core.Equipment.EquipmentNode

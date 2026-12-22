@@ -113,6 +113,30 @@ public sealed class SimulationNoneAndWriteableTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void StringTag_IsNeverSimulated(bool typeSetFirst)
+    {
+        var store = new NamedTagStore();
+        var sine = new SimulationSettings { Enabled = true, Kind = SimulationKind.Sine, IntervalMs = 10 };
+        var tag = typeSetFirst
+            ? new SimTag { Address = "s", DataType = TagDataType.String, Simulation = sine }
+            : new SimTag { Address = "s", Simulation = sine, DataType = TagDataType.String };
+        tag.Binding = store.Bind("s", TagDataType.String);
+        Assert.False(tag.Simulation.Enabled);
+        Assert.Equal(SimulationKind.None, tag.Simulation.Kind);
+
+        // Even if something turns it on again, the engine leaves the text alone and it is saved as a held value.
+        tag.Simulation.Enabled = true;
+        tag.Simulation.Kind = SimulationKind.Counter;
+        tag.Binding.Write("Ready");
+        for (int i = 0; i < 5; i++) SimulationEngine.Step(tag, i);
+        Assert.Equal("Ready", tag.Binding.Read());
+        Assert.False(tag.IsSimulated);
+        Assert.Equal("Ready", TagDocument.From(tag).Value);
+    }
+
+    [Theory]
     [InlineData("true", true)]
     [InlineData("42", 42L)]
     [InlineData("-1.5", -1.5)]

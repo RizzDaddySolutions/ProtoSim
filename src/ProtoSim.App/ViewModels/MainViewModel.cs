@@ -281,7 +281,7 @@ public sealed partial class MainViewModel : ObservableObject
             foreach (var t in d.Tags)
             {
                 var tag = t.Tag;
-                if ((SimulationEnabled && tag.Simulation.IsActive) || tag.Binding is not { } b) continue;
+                if ((SimulationEnabled && tag.IsSimulated) || tag.Binding is not { } b) continue;
                 string value;
                 try { value = Core.Data.ValueConverter.Format(b.Read()); }
                 catch (Exception) { continue; }

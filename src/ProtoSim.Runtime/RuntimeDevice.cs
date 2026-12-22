@@ -140,7 +140,7 @@ public sealed class RuntimeDevice(IProtocolPlugin plugin, string name, object se
         foreach (var (tag, value) in values)
         {
             Bind(tag);
-            if (value != null && !tag.Simulation.IsActive) RestoreValue(tag, value);
+            if (value != null && !tag.IsSimulated) RestoreValue(tag, value);
         }
     }
 
@@ -177,14 +177,16 @@ public sealed class RuntimeDevice(IProtocolPlugin plugin, string name, object se
         bool rebind = !string.Equals(tag.Address, address.Trim(), StringComparison.Ordinal) || tag.DataType != type || tag.WordOrder != order;
         tag.Name = name;
         tag.Description = description;
-        tag.Simulation = simulation;
+        if (rebind)
+        {
+            Unbind(tag);
+            tag.Address = address;
+            tag.DataType = type;
+            tag.WordOrder = order;
+        }
+        tag.Simulation = simulation; // after the type: a String tag's simulation is turned off
         tag.Writable = writable; // after the simulation: a writeable tag's simulation becomes None
-        if (!rebind) return;
-        Unbind(tag);
-        tag.Address = address;
-        tag.DataType = type;
-        tag.WordOrder = order;
-        Bind(tag);
+        if (rebind) Bind(tag);
     }
 
     /// <summary>
@@ -207,7 +209,7 @@ public sealed class RuntimeDevice(IProtocolPlugin plugin, string name, object se
             else
             {
                 var added = AddTag(td.ToTag());
-                if (td.Value != null && !added.Simulation.IsActive) RestoreValue(added, td.Value);
+                if (td.Value != null && !added.IsSimulated) RestoreValue(added, td.Value);
                 keep.Add(added);
             }
         }

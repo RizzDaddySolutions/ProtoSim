@@ -429,7 +429,7 @@ public sealed class SimulatorRuntime : IAsyncDisposable
         foreach (var t in source.Tags)
         {
             var tag = copy.AddTag(TagDocument.From(t).ToTag());
-            if (RuntimeDevice.ReadText(t) is { } value && !tag.Simulation.IsActive) RuntimeDevice.RestoreValue(tag, value);
+            if (RuntimeDevice.ReadText(t) is { } value && !tag.IsSimulated) RuntimeDevice.RestoreValue(tag, value);
         }
         _devices = [.. _devices, copy];
         MarkChanged();
@@ -526,7 +526,7 @@ public sealed class SimulatorRuntime : IAsyncDisposable
         {
             foreach (var tag in d.Tags)
             {
-                if ((SimulationEnabled && tag.Simulation.IsActive) || RuntimeDevice.ReadText(tag) is not { } value) continue;
+                if ((SimulationEnabled && tag.IsSimulated) || RuntimeDevice.ReadText(tag) is not { } value) continue;
                 snapshot.Tags.Add(new TagValueEntry { Device = d.Name, Tag = tag.Name, Address = tag.Address, DataType = tag.DataType, Value = value });
             }
         }
