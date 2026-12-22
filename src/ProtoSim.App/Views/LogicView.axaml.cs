@@ -19,7 +19,7 @@ namespace ProtoSim.App.Views;
 /// </summary>
 public partial class LogicView : UserControl
 {
-    private const string ProjectTagsId = "Project tags";
+    private const string ProjectTagsId = "Project Tags";
     private static readonly List<WeakReference<LogicView>> Instances = [];
 
     private readonly Dictionary<string, Expander> _panels = [];
@@ -54,7 +54,7 @@ public partial class LogicView : UserControl
         _panels[ProjectTagsId] = ProjectTagsPanel;
         if (OperatingSystem.IsMacOS())
         {
-            DropHint.Text = "Drop = Tag in · ⌘+drop = Tag out";
+            DropHint.Text = "Drop = Tag In · ⌘+drop = Tag Out";
             ZoomHint.Text = "⌘ + wheel to zoom · Delete removes the selection";
         }
         var width = Math.Clamp(UiLayout.Current.LogicPanelWidth, 160, 600);
@@ -249,7 +249,7 @@ public partial class LogicView : UserControl
         ProjectTagsPanel.DataContext = DataContext;
         var window = new Window
         {
-            Title = "Project tags", Width = 340, Height = 560, MinWidth = 240, MinHeight = 200, ShowActivated = activate,
+            Title = "Project Tags", Width = 340, Height = 560, MinWidth = 240, MinHeight = 200, ShowActivated = activate,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = ProjectTagsPanel, Icon = owner.Icon,
         };
         _projectTagsWindow = window;
@@ -386,10 +386,10 @@ public partial class LogicView : UserControl
         try { value = block.EditableTagValue(); }
         catch (Exception ex)
         {
-            MessageDialog.Show(RemoteSession.Describe(ex), "Cannot change tag value", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageDialog.Show(RemoteSession.Describe(ex), "Cannot Change Tag Value", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
-        while (TextPromptDialog.Ask("Change tag value", block.HoverToolTip, value) is { } entered)
+        while (TextPromptDialog.Ask("Change Tag Value", block.HoverToolTip, value) is { } entered)
         {
             value = entered;
             try
@@ -399,7 +399,7 @@ public partial class LogicView : UserControl
             }
             catch (Exception ex)
             {
-                MessageDialog.Show(RemoteSession.Describe(ex), "Cannot change tag value", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageDialog.Show(RemoteSession.Describe(ex), "Cannot Change Tag Value", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
     }

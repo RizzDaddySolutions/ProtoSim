@@ -12,26 +12,26 @@ public sealed class Dnp3MasterSettings
     [Display(Name = "Host", GroupName = "Endpoint", Order = 1, Description = "Outstation host name or IP address.")]
     public string Host { get; set; } = "127.0.0.1";
 
-    [Display(Name = "TCP port", GroupName = "Endpoint", Order = 2)]
+    [Display(Name = "TCP Port", GroupName = "Endpoint", Order = 2)]
     [Range(1, 65535)]
     public int Port { get; set; } = 20000;
 
-    [Display(Name = "Master address", GroupName = "DNP3", Order = 10)]
+    [Display(Name = "Master Address", GroupName = "DNP3", Order = 10)]
     [Range(1, 65519)]
     public int MasterAddress { get; set; } = 1;
 
-    [Display(Name = "Outstation address", GroupName = "DNP3", Order = 11)]
+    [Display(Name = "Outstation Address", GroupName = "DNP3", Order = 11)]
     [Range(1, 65519)]
     public int OutstationAddress { get; set; } = 10;
 
-    [Display(Name = "Response timeout (ms)", GroupName = "DNP3", Order = 12)]
+    [Display(Name = "Response Timeout (ms)", GroupName = "DNP3", Order = 12)]
     [Range(100, 60_000)]
     public int ResponseTimeoutMs { get; set; } = 5000;
 
-    [Display(Name = "Accept unsolicited responses", GroupName = "DNP3", Order = 13, Description = "Enable unsolicited reporting of class 1-3 events by the outstation.")]
+    [Display(Name = "Accept Unsolicited Responses", GroupName = "DNP3", Order = 13, Description = "Enable unsolicited reporting of class 1-3 events by the outstation.")]
     public bool EnableUnsolicited { get; set; }
 
-    [Display(Name = "Connect timeout (ms)", GroupName = "Endpoint", Order = 3)]
+    [Display(Name = "Connect Timeout (ms)", GroupName = "Endpoint", Order = 3)]
     [Range(100, 60_000)]
     public int ConnectTimeoutMs { get; set; } = 5000;
 }
@@ -68,24 +68,24 @@ public sealed class Dnp3MasterRequest
     [Display(Name = "Operation", GroupName = "Request", Order = 1, Description = "Polled values are kept, so events update the last integrity poll's rows.")]
     public Dnp3MasterOperation Operation { get; set; } = Dnp3MasterOperation.IntegrityPoll;
 
-    [Display(Name = "Point type", GroupName = "Request", Order = 2, Description = "Read range: which points to read.")]
+    [Display(Name = "Point Type", GroupName = "Request", Order = 2, Description = "Read range: which points to read.")]
     public Dnp3PointKind PointType { get; set; } = Dnp3PointKind.AnalogInput;
 
-    [Display(Name = "Start index", GroupName = "Request", Order = 3, Description = "Read range: first index. Commands: the point index.")]
+    [Display(Name = "Start Index", GroupName = "Request", Order = 3, Description = "Read range: first index. Commands: the point index.")]
     [Range(0, 65535)]
     public int Start { get; set; }
 
-    [Display(Name = "Stop index", GroupName = "Request", Order = 4, Description = "Read range: last index.")]
+    [Display(Name = "Stop Index", GroupName = "Request", Order = 4, Description = "Read range: last index.")]
     [Range(0, 65535)]
     public int Stop { get; set; } = 9;
 
-    [Display(Name = "Binary command", GroupName = "Command", Order = 10)]
+    [Display(Name = "Binary Command", GroupName = "Command", Order = 10)]
     public Dnp3BinaryCommand BinaryCommand { get; set; } = Dnp3BinaryCommand.LatchOn;
 
-    [Display(Name = "Analog value", GroupName = "Command", Order = 11)]
+    [Display(Name = "Analog Value", GroupName = "Command", Order = 11)]
     public double AnalogValue { get; set; }
 
-    [Display(Name = "Select before operate", GroupName = "Command", Order = 12, Description = "Off = direct operate.")]
+    [Display(Name = "Select Before Operate", GroupName = "Command", Order = 12, Description = "Off = direct operate.")]
     public bool SelectBeforeOperate { get; set; } = true;
 }
 

@@ -92,8 +92,8 @@ public sealed partial class MainViewModel
     {
         DeviceViewModel d => d.Name,
         ClientViewModel c => c.Name,
-        LogicViewModel => "Logic designer",
-        EquipmentViewModel => "Equipment and dashboards",
+        LogicViewModel => "Logic Designer",
+        EquipmentViewModel => "Equipment and Dashboards",
         // Desktop only: the web UI has no log viewer page (View > Log viewer isn't offered in a browser).
         LogViewModel => "Log viewer",
         _ => null,
@@ -114,7 +114,7 @@ public sealed partial class MainViewModel
     private async void CloseTab(PageTabViewModel tab)
     {
         try { await CloseTabAsync(tab); }
-        catch (Exception ex) { Views.MessageDialog.Show(RemoteSession.Describe(ex), "Close tab", MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Exception ex) { Views.MessageDialog.Show(RemoteSession.Describe(ex), "Close Tab", MessageBoxButton.OK, MessageBoxImage.Error); }
     }
 
     /// <summary>
@@ -136,7 +136,7 @@ public sealed partial class MainViewModel
             var message = isNew
                 ? $"'{tab.Title}' isn't in the saved project yet. Save the project before closing the tab? Discard removes it from the project."
                 : $"'{tab.Title}' has unsaved changes. Save the project before closing the tab? Discard puts it back as it was last saved.";
-            var answer = Views.MessageDialog.Show(message, "Unsaved changes", MessageBoxButton.SaveDiscardCancel, MessageBoxImage.Warning);
+            var answer = Views.MessageDialog.Show(message, "Unsaved Changes", MessageBoxButton.SaveDiscardCancel, MessageBoxImage.Warning);
             if (answer == MessageBoxResult.Yes) { if (!await SaveAsync(false)) return; }
             else if (answer == MessageBoxResult.No) await RevertPageAsync(tab.Page, savedDoc, savedNames);
             else return;

@@ -70,8 +70,8 @@ function pageShown(sel) {
 
 function title(tab) {
   if (tab.kind === 'device' || tab.kind === 'client') return tab.page.name;
-  if (tab.kind === 'logic') return 'Logic designer';
-  return 'Equipment and dashboards';
+  if (tab.kind === 'logic') return 'Logic Designer';
+  return 'Equipment and Dashboards';
 }
 
 function show(tab) {
@@ -99,7 +99,7 @@ async function close(tab) {
     const message = isNew
       ? `'${text}' isn't in the saved project yet. Save the project before closing the tab? Discard removes it from the project.`
       : `'${text}' has unsaved changes. Save the project before closing the tab? Discard puts it back as it was last saved.`;
-    const answer = await dialog('Unsaved changes', h('p', null, message),
+    const answer = await dialog('Unsaved Changes', h('p', null, message),
       [{ label: 'Save', value: 'save', primary: true }, { label: 'Discard', value: 'discard' }, { label: 'Cancel', value: null }]);
     if (!answer) return;
     try {
@@ -186,7 +186,7 @@ function render() {
     const name = h('span', { class: 'page-tab-name' });
     const el = h('div', { class: 'page-tab' },
       h('button', { type: 'button', class: 'page-tab-title', onclick: () => show(tab) }, name, dot),
-      h('button', { type: 'button', class: 'page-tab-close', title: 'Close tab', onclick: () => close(tab) }, icon('close')));
+      h('button', { type: 'button', class: 'page-tab-close', title: 'Close Tab', onclick: () => close(tab) }, icon('close')));
     tab.el = el;
     tab.name = name;
     tab.dot = dot;

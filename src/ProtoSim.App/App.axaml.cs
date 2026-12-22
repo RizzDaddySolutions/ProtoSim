@@ -65,7 +65,7 @@ public partial class App : Application
         Dispatcher.UIThread.UnhandledException += (_, e) =>
         {
             e.Handled = true;
-            Views.MessageDialog.Show(e.Exception.Message, "Unexpected error", MessageBoxButton.OK, MessageBoxImage.Error);
+            Views.MessageDialog.Show(e.Exception.Message, "Unexpected Error", MessageBoxButton.OK, MessageBoxImage.Error);
         };
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
@@ -83,7 +83,7 @@ public partial class App : Application
                 if (desktop.Args is { Length: > 0 } args && File.Exists(args[0]))
                 {
                     try { await vm.LoadAsync(args[0]); }
-                    catch (Exception ex) { Views.MessageDialog.Show(ex.Message, "Couldn't open project", MessageBoxButton.OK, MessageBoxImage.Error, window); }
+                    catch (Exception ex) { Views.MessageDialog.Show(ex.Message, "Couldn't Open Project", MessageBoxButton.OK, MessageBoxImage.Error, window); }
                 }
                 else await vm.ReconnectLastServerAsync();
             };

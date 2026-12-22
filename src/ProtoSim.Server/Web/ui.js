@@ -273,13 +273,52 @@ export function pickFile(accept) {
   });
 }
 
-export function saveText(text, name, type = 'text/plain') {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const a = h('a', { href: url, download: name });
+/** Lets the user choose a file name and location, then writes the text there (like the desktop's SaveFileDialog). */
+export function saveText(text, name, type = 'text/plain', options) {
+  return saveFileAs(new Blob([text], { type }), name, options);
+}
+
+const FILE_TYPES = {
+  psim: { description: 'Simulator Project', accept: { 'application/json': ['.psim'] } },
+  json: { description: 'JSON', accept: { 'application/json': ['.json'] } },
+  csv: { description: 'CSV', accept: { 'text/csv': ['.csv'] } },
+};
+
+/**
+ * The desktop's SaveFileDialog: asks for a file name and a folder, then saves the blob there. Resolves false when the
+ * user cancels. Browsers with the File System Access API (Chrome, Edge) show the system's Save As dialog. Others
+ * (Firefox, Safari, or a page not served over HTTPS) can't choose the folder from a page, so the user names the
+ * file here and the browser saves it in its downloads folder, or asks where when it is set to ask.
+ * `source` is a Blob, or a function that fetches one: it runs after the dialog, which browsers only show right after a click.
+ */
+export async function saveFileAs(source, name, { title = 'Save As' } = {}) {
+  const content = async () => (typeof source === 'function' ? source() : source);
+  const ext = (/\.([^.]+)$/.exec(name)?.[1] || '').toLowerCase();
+  if (window.showSaveFilePicker) {
+    let handle;
+    try {
+      const types = [FILE_TYPES[ext], ext === 'psim' ? FILE_TYPES.json : null].filter(Boolean);
+      handle = await window.showSaveFilePicker({ suggestedName: name, id: 'protosim-save', ...(types.length ? { types } : {}) });
+    } catch (e) {
+      if (e?.name === 'AbortError') return false;
+      handle = null; // e.g. a blocked file name: fall back to the browser's download below
+    }
+    if (handle) {
+      const writable = await handle.createWritable();
+      try { await writable.write(await content()); await writable.close(); } catch (e) { await writable.abort().catch(() => {}); throw e; }
+      toast(`Saved ${handle.name}.`);
+      return true;
+    }
+  }
+  const chosen = await promptBox(title, 'File name. The browser saves it in its downloads folder, or asks where to save it if it is set to ask.', name);
+  if (!chosen) return false;
+  const url = URL.createObjectURL(await content());
+  const a = h('a', { href: url, download: ext && !/\.[^.]+$/.test(chosen) ? `${chosen}.${ext}` : chosen });
   document.body.append(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
+  return true;
 }
 
 export async function copyText(text) {

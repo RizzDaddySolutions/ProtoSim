@@ -105,7 +105,7 @@ public sealed class ApiClientsViewModel : ObservableObject
     private void RemoveClient()
     {
         if (SelectedClient is not { } c) return;
-        if (!MessageDialog.Confirm($"Remove client '{c.Name}' ({c.ClientId})? Its tokens stop working immediately.", "Remove client")) return;
+        if (!MessageDialog.Confirm($"Remove client '{c.Name}' ({c.ClientId})? Its tokens stop working immediately.", "Remove Client")) return;
         int index = Clients.IndexOf(c);
         Clients.Remove(c);
         SelectedClient = Clients.Count == 0 ? null : Clients[Math.Min(index, Clients.Count - 1)];
@@ -114,7 +114,7 @@ public sealed class ApiClientsViewModel : ObservableObject
     private void NewSecret()
     {
         if (SelectedClient is not { } c) return;
-        if (!MessageDialog.Confirm($"Generate a new secret for '{c.Name}'? Apps using the old secret can no longer get tokens.", "New client secret")) return;
+        if (!MessageDialog.Confirm($"Generate a new secret for '{c.Name}'? Apps using the old secret can no longer get tokens.", "New Client Secret")) return;
         c.ClientSecret = ClientCredential.NewSecret();
         Refresh();
     }
@@ -131,7 +131,7 @@ public sealed class ApiClientsViewModel : ObservableObject
 
     private void RevokeTokens()
     {
-        if (!MessageDialog.Confirm($"Revoke all {ActiveTokens} active tokens? Clients will have to request new ones.", "Revoke tokens")) return;
+        if (!MessageDialog.Confirm($"Revoke all {ActiveTokens} active tokens? Clients will have to request new ones.", "Revoke Tokens")) return;
         _provider.RevokeAllTokens();
         TokenText = string.Empty;
         TokenInfo = string.Empty;
@@ -234,33 +234,33 @@ public sealed class DatabaseViewModel : ObservableObject
 
     private void Recreate()
     {
-        if (!MessageDialog.Confirm("Recreate the database with the sample data? Everything in it now is deleted. Export it first if you want to keep a copy.", "Recreate database")) return;
+        if (!MessageDialog.Confirm("Recreate the database with the sample data? Everything in it now is deleted. Export it first if you want to keep a copy.", "Recreate Database")) return;
         _host.Recreate();
         Reload();
     }
 
     private void Import()
     {
-        var dlg = new OpenFileDialog { Title = "Import database", Filter = "JSON (*.json)|*.json|All files (*.*)|*.*" };
+        var dlg = new OpenFileDialog { Title = "Import Database", Filter = "JSON (*.json)|*.json|All files (*.*)|*.*" };
         if (dlg.ShowDialog() != true) return;
         try
         {
             var json = File.ReadAllText(dlg.FileName);
-            if (!MessageDialog.Confirm($"Replace the whole database with the contents of {Path.GetFileName(dlg.FileName)}?", "Import database")) return;
+            if (!MessageDialog.Confirm($"Replace the whole database with the contents of {Path.GetFileName(dlg.FileName)}?", "Import Database")) return;
             _host.ImportJson(json);
             Reload();
-            MessageDialog.Show($"Imported {Collections.Count} resources from {Path.GetFileName(dlg.FileName)}.", "Import database", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageDialog.Show($"Imported {Collections.Count} resources from {Path.GetFileName(dlg.FileName)}.", "Import Database", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex) when (ex is FormatException or IOException or UnauthorizedAccessException)
         {
-            MessageDialog.Show(ex.Message, "Import database", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageDialog.Show(ex.Message, "Import Database", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
     private void Export()
     {
         var name = string.Concat(_deviceName().Split(Path.GetInvalidFileNameChars()));
-        var dlg = new SaveFileDialog { Title = "Export database", Filter = "JSON (*.json)|*.json", FileName = $"{name}-database.json" };
+        var dlg = new SaveFileDialog { Title = "Export Database", Filter = "JSON (*.json)|*.json", FileName = $"{name}-database.json" };
         if (dlg.ShowDialog() != true) return;
         try
         {
@@ -268,7 +268,7 @@ public sealed class DatabaseViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            MessageDialog.Show(ex.Message, "Export database", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageDialog.Show(ex.Message, "Export Database", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 

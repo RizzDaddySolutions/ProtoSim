@@ -60,7 +60,7 @@ public partial class MainWindow
         if (drop is not { } d) return;
         // After the release finishes, so a name prompt doesn't run inside the input event.
         Dispatcher.UIThread.Post(() => vm.DropClient(device, d.Where, d.Target, d.Group,
-            suggestion => Views.TextPromptDialog.Ask("New group",
+            suggestion => Views.TextPromptDialog.Ask("New Group",
                 $"Name the group for {d.Target?.Name} and {device.Name}. Endpoints in a group are listed together and the group can be collapsed.", suggestion)));
     }
 

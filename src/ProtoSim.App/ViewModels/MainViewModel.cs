@@ -22,7 +22,7 @@ public sealed record PluginActionViewModel(string DisplayName, string Descriptio
 
 public sealed partial class MainViewModel : ObservableObject
 {
-    private const string FileFilter = "Simulator project (*.psim)|*.psim|JSON (*.json)|*.json|All files (*.*)|*.*";
+    private const string FileFilter = "Simulator Project (*.psim)|*.psim|JSON (*.json)|*.json|All Files (*.*)|*.*";
 
     private readonly DispatcherTimer _timer;
     private object? _selected;
@@ -628,7 +628,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private async Task OpenAsync()
     {
-        var dlg = new OpenFileDialog { Title = _remote == null ? "Open project" : "Open project on the server", Filter = FileFilter };
+        var dlg = new OpenFileDialog { Title = _remote == null ? "Open Project" : "Open project on the server", Filter = FileFilter };
         if (dlg.ShowDialog() != true) return;
         if (_remote is { } remote)
         {
@@ -732,7 +732,7 @@ public sealed partial class MainViewModel : ObservableObject
                 TagDirectory.Refresh(Devices, Clients.Select(c => c.Session));
                 if (missing.Count > 0)
                     Views.MessageDialog.Show($"The server's project uses protocols that aren't installed here, so they aren't shown: {string.Join(", ", missing.Distinct())}",
-                        "Connect to server", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        "Connect to Server", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
@@ -746,7 +746,7 @@ public sealed partial class MainViewModel : ObservableObject
 
             if (missing.Count > 0)
                 Views.MessageDialog.Show($"These protocols are not installed and were skipped: {string.Join(", ", missing.Distinct())}",
-                    "Open project", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    "Open Project", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -787,7 +787,7 @@ public sealed partial class MainViewModel : ObservableObject
             try { await remote.FlushAsync(); return true; }
             catch (Exception ex)
             {
-                Views.MessageDialog.Show(RemoteSession.Describe(ex), "Couldn't send changes to server", MessageBoxButton.OK, MessageBoxImage.Error);
+                Views.MessageDialog.Show(RemoteSession.Describe(ex), "Couldn't Send Changes to Server", MessageBoxButton.OK, MessageBoxImage.Error);
                 return false;
             }
         }
@@ -795,7 +795,7 @@ public sealed partial class MainViewModel : ObservableObject
         await Task.Yield(); // ask once the window's Closing event has returned
         var name = _filePath == null ? "Untitled" : Path.GetFileNameWithoutExtension(_filePath);
         var answer = Views.MessageDialog.Show($"The project '{name}' has unsaved changes. Save them before closing?",
-            "Unsaved changes", MessageBoxButton.SaveDiscardCancel, MessageBoxImage.Warning);
+            "Unsaved Changes", MessageBoxButton.SaveDiscardCancel, MessageBoxImage.Warning);
         if (answer == MessageBoxResult.No) return true;
         if (answer != MessageBoxResult.Yes) return false;
         try
@@ -804,7 +804,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            Views.MessageDialog.Show(ex.Message, "Couldn't save project", MessageBoxButton.OK, MessageBoxImage.Error);
+            Views.MessageDialog.Show(ex.Message, "Couldn't Save Project", MessageBoxButton.OK, MessageBoxImage.Error);
             return false;
         }
     }
@@ -825,7 +825,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (_remote != null)
         {
             // Save as: keep a copy of the server's project on this computer.
-            var copy = new SaveFileDialog { Title = "Save a copy of the server's project", Filter = FileFilter, FileName = $"{_remote.Info.ProjectName}.psim" };
+            var copy = new SaveFileDialog { Title = "Save a Copy of the Server's Project", Filter = FileFilter, FileName = $"{_remote.Info.ProjectName}.psim" };
             if (copy.ShowDialog() != true) return false;
             await ProjectSerializer.SaveAsync(BuildDocument(), copy.FileName);
             StatusText = $"Saved a copy in {copy.FileName}";
@@ -834,7 +834,7 @@ public sealed partial class MainViewModel : ObservableObject
         var path = _filePath;
         if (saveAs || path == null)
         {
-            var dlg = new SaveFileDialog { Title = "Save project", Filter = FileFilter, FileName = path == null ? "Simulation.psim" : Path.GetFileName(path) };
+            var dlg = new SaveFileDialog { Title = "Save Project", Filter = FileFilter, FileName = path == null ? "Simulation.psim" : Path.GetFileName(path) };
             if (dlg.ShowDialog() != true) return false;
             path = dlg.FileName;
         }
@@ -965,7 +965,7 @@ public sealed partial class MainViewModel : ObservableObject
         catch (Exception ex)
         {
             await DisconnectServerAsync(quiet: true);
-            Views.MessageDialog.Show(RemoteSession.Describe(ex), "Connect to server", MessageBoxButton.OK, MessageBoxImage.Error);
+            Views.MessageDialog.Show(RemoteSession.Describe(ex), "Connect to Server", MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
         RemoteStateChanged();
@@ -1103,7 +1103,7 @@ public sealed partial class MainViewModel : ObservableObject
     private void StartSharing(bool quiet)
     {
         if (_discovery.Start() || quiet) return;
-        Views.MessageDialog.Show(_discovery.LastError ?? "Network sharing could not start.", "Share devices on the network",
+        Views.MessageDialog.Show(_discovery.LastError ?? "Network sharing could not start.", "Share Devices on the Network",
             MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 

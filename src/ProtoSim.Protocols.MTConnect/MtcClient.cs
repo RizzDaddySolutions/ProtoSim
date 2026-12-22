@@ -41,7 +41,7 @@ public sealed class MtcClientRequest
     [Display(Name = "Path (XPath)", GroupName = "Request", Order = 2, Description = "Optional filter, e.g. //DataItem[@category=\"SAMPLE\"] or //Axes.")]
     public string Path { get; set; } = string.Empty;
 
-    [Display(Name = "From sequence", GroupName = "Request", Order = 3, Description = "Sample: first sequence number; 0 = continue after the last sample request.")]
+    [Display(Name = "From Sequence", GroupName = "Request", Order = 3, Description = "Sample: first sequence number; 0 = continue after the last sample request.")]
     [Range(0, long.MaxValue)]
     public long From { get; set; }
 

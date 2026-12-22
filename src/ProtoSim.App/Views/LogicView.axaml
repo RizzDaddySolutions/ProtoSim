@@ -65,30 +65,30 @@
     <DockPanel>
         <Menu DockPanel.Dock="Top" Padding="4,2">
             <MenuItem Header="_Options">
-                <MenuItem x:Name="EditSelectionMenuItem" Header="Edit _selection" ToggleType="CheckBox" Click="OnSelectionEditorToggled" />
-                <MenuItem Header="Run when the project _opens" ToggleType="CheckBox" IsChecked="{Binding AutoRun}" />
+                <MenuItem x:Name="EditSelectionMenuItem" Header="Edit _Selection" ToggleType="CheckBox" Click="OnSelectionEditorToggled" />
+                <MenuItem Header="Run When the Project _Opens" ToggleType="CheckBox" IsChecked="{Binding AutoRun}" />
                 <Separator />
-                <MenuItem x:Name="SidePanelMenuItem" Header="Show _blocks and tags panel" ToggleType="CheckBox" Click="OnToggleSidePanel" />
-                <MenuItem Header="Restore _panels" Click="OnResetLayout" />
-                <MenuItem Header="_Undock designer" ToggleType="CheckBox" IsChecked="{Binding IsUndocked, Mode=OneWay}"
+                <MenuItem x:Name="SidePanelMenuItem" Header="Show _Blocks and Tags Panel" ToggleType="CheckBox" Click="OnToggleSidePanel" />
+                <MenuItem Header="Restore _Panels" Click="OnResetLayout" />
+                <MenuItem Header="_Undock Designer" ToggleType="CheckBox" IsChecked="{Binding IsUndocked, Mode=OneWay}"
                           Command="{Binding ToggleDockCommand}" ToolTip.Tip="Move the designer to its own window" />
             </MenuItem>
             <MenuItem Header="P_rograms">
-                <MenuItem Header="_Import programs or instances (CSV/JSON)…" Command="{Binding ImportCommand}"
+                <MenuItem Header="_Import Programs or Instances (CSV/JSON)…" Command="{Binding ImportCommand}"
                           ToolTip.Tip="Import a program CSV, an instance CSV, or a logic JSON package. Matching programs are replaced and matching instances are updated." />
                 <Separator />
-                <MenuItem Header="Export program and instances as _JSON…" Command="{Binding ExportProgramCommand}" CommandParameter="json"
+                <MenuItem Header="Export Program and Instances as _JSON…" Command="{Binding ExportProgramCommand}" CommandParameter="json"
                           ToolTip.Tip="The selected program, its parameters, blocks, wires, and instances" />
-                <MenuItem Header="Export program as _CSV…" Command="{Binding ExportProgramCommand}" CommandParameter="csv"
+                <MenuItem Header="Export Program as _CSV…" Command="{Binding ExportProgramCommand}" CommandParameter="csv"
                           ToolTip.Tip="The selected program as one row per parameter, block, setting and wire" />
-                <MenuItem Header="Export program's i_nstances as CSV…" Command="{Binding ExportInstancesCommand}" CommandParameter="program-csv"
+                <MenuItem Header="Export Program's I_nstances as CSV…" Command="{Binding ExportInstancesCommand}" CommandParameter="program-csv"
                           ToolTip.Tip="One row per instance and one column per parameter, for editing in a spreadsheet" />
                 <Separator />
-                <MenuItem Header="Export all programs as CS_V…" Command="{Binding ExportAllCommand}" />
-                <MenuItem Header="Export all instances as CS_V…" Command="{Binding ExportInstancesCommand}" CommandParameter="all-csv" />
-                <MenuItem Header="Export all programs and instances as JSON…" Command="{Binding ExportInstancesCommand}" CommandParameter="all-json" />
+                <MenuItem Header="Export All Programs as CS_V…" Command="{Binding ExportAllCommand}" />
+                <MenuItem Header="Export All Instances as CS_V…" Command="{Binding ExportInstancesCommand}" CommandParameter="all-csv" />
+                <MenuItem Header="Export All Programs and Instances as JSON…" Command="{Binding ExportInstancesCommand}" CommandParameter="all-json" />
                 <Separator />
-                <MenuItem Header="_Duplicate program" Command="{Binding DuplicateProgramCommand}" />
+                <MenuItem Header="_Duplicate Program" Command="{Binding DuplicateProgramCommand}" />
             </MenuItem>
             <MenuItem x:Name="PanelsMenu" Header="_Panels" />
         </Menu>
@@ -119,7 +119,7 @@
                 </StackPanel>
             </Button>
             <Button Command="{Binding RunCommand}" Classes="logic"
-                    ToolTip.Tip="Run every enabled program. Tags written by Tag out blocks stop simulating while logic runs.">
+                    ToolTip.Tip="Run every enabled program. Tags written by Tag Out blocks stop simulating while logic runs.">
                 <StackPanel Orientation="Horizontal">
                     <PathIcon Data="{StaticResource IconPlay}" Foreground="#2EA043" Margin="0,0,6,0" />
                     <TextBlock Text="Run" />
@@ -155,13 +155,13 @@
                     <Expander.Header>
                         <StackPanel Orientation="Horizontal" Spacing="8" Background="Transparent" ToolTip.Tip="Drag to undock, move or dock Project tags">
                             <PathIcon Data="M4 3h2v2H4z M10 3h2v2h-2z M4 7h2v2H4z M10 7h2v2h-2z M4 11h2v2H4z M10 11h2v2h-2z" Width="10" Height="10" Opacity="0.55" VerticalAlignment="Center" />
-                            <TextBlock Text="Project tags" VerticalAlignment="Center" />
+                            <TextBlock Text="Project Tags" VerticalAlignment="Center" />
                             <Button Content="&#x2195;" Padding="4,0" Click="OnProjectTagsDockClick" ToolTip.Tip="Dock or undock Project tags" />
                         </StackPanel>
                     </Expander.Header>
                     <DockPanel>
                         <TextBox DockPanel.Dock="Top" Text="{Binding TagFilter}" MinHeight="30" Margin="0,0,0,4" PlaceholderText="Filter tags" />
-                        <TextBlock DockPanel.Dock="Top" x:Name="DropHint" Text="Drop = Tag in · Ctrl+drop = Tag out" Classes="caption" Margin="2,0,0,4" />
+                        <TextBlock DockPanel.Dock="Top" x:Name="DropHint" Text="Drop = Tag In · Ctrl+drop = Tag Out" Classes="caption" Margin="2,0,0,4" />
                         <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                             <ItemsControl ItemsSource="{Binding TagItems}" ItemTemplate="{StaticResource PaletteItemTemplate}" />
                         </ScrollViewer>
@@ -250,7 +250,7 @@
                                     </StackPanel>
                                 </Button>
                                 <TextBlock Classes="caption" VerticalAlignment="Center" Margin="6,0,0,0" TextWrapping="Wrap"
-                                           Text="Use a parameter in any block setting as {Name}: a Tag in or Tag out block's tag, or a number such as a setpoint. Renaming updates the blocks." />
+                                           Text="Use a parameter in any block setting as {Name}: a Tag In or Tag Out block's tag, or a number such as a setpoint. Renaming updates the blocks." />
                             </StackPanel>
                             <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
                                 <StackPanel>
@@ -323,7 +323,7 @@
                                                     ToolTip.Tip="{Binding HoverToolTip}" DoubleTapped="OnBlockDoubleTapped">
                                                 <Border.ContextMenu>
                                                     <ContextMenu Opening="OnBlockContextMenuOpening">
-                                                        <MenuItem Header="_Edit properties" Click="OnEditBlock" />
+                                                        <MenuItem Header="_Edit Properties" Click="OnEditBlock" />
                                                         <MenuItem Header="_Delete" Click="OnDeleteBlock" />
                                                     </ContextMenu>
                                                 </Border.ContextMenu>
@@ -374,7 +374,7 @@
                                                     ToolTip.Tip="{Binding HoverToolTip}" PointerPressed="OnBlockPressed">
                                                 <Border.ContextMenu>
                                                     <ContextMenu Opening="OnBlockContextMenuOpening">
-                                                        <MenuItem Header="_Edit properties" Click="OnEditBlock" />
+                                                        <MenuItem Header="_Edit Properties" Click="OnEditBlock" />
                                                         <MenuItem Header="_Delete" Click="OnDeleteBlock" />
                                                     </ContextMenu>
                                                 </Border.ContextMenu>
@@ -485,7 +485,7 @@
                                                     </ItemsControl.ItemTemplate>
                                                 </ItemsControl>
                                                 <TextBlock Text="{Binding Error}" Classes="error" TextWrapping="Wrap" Margin="0,4,0,0" IsVisible="{Binding HasError}" />
-                                                <Button Content="Delete block" Click="OnDeleteSelection" HorizontalAlignment="Left" Margin="0,10,0,0" Padding="12,6" />
+                                                <Button Content="Delete Block" Click="OnDeleteSelection" HorizontalAlignment="Left" Margin="0,10,0,0" Padding="12,6" />
                                             </StackPanel>
                                         </DataTemplate>
                                     </ContentControl.ContentTemplate>
@@ -499,7 +499,7 @@
                                             <StackPanel>
                                                 <TextBlock Text="WIRE" Classes="sectionHeader" Margin="0,0,0,6" />
                                                 <TextBlock Text="{Binding Description}" TextWrapping="Wrap" />
-                                                <Button Content="Delete wire" Click="OnDeleteSelection" HorizontalAlignment="Left" Margin="0,10,0,0" Padding="12,6" />
+                                                <Button Content="Delete Wire" Click="OnDeleteSelection" HorizontalAlignment="Left" Margin="0,10,0,0" Padding="12,6" />
                                             </StackPanel>
                                         </DataTemplate>
                                     </ContentControl.ContentTemplate>
@@ -509,7 +509,7 @@
                                 <StackPanel IsVisible="{Binding SelectedProgram.Selected, Converter={StaticResource HasValue}, ConverterParameter=invert, FallbackValue=True}">
                                     <TextBlock Text="HOW IT WORKS" Classes="sectionHeader" Margin="0,0,0,6" />
                                     <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                               Text="Programs are templates. Give a program parameters (Parameters tab) and use them in block settings as {Name}, e.g. a Tag in block reading {Level}, or {Unit}/Level. Each instance (Instances tab) runs the program with its own values and its own timers, counters and latches, so 20 identical pumps are one program and 20 instance rows. The engine runs every instance once per scan at the fixed scan rate: blocks are evaluated in wiring order, left to right through the data flow. Bool signals are 0/1 and wires carrying true turn green while running. Tag in reads any device's tag; Tag out writes one (its own simulation pauses while logic runs). Loops are allowed: a block fed by its own output sees the previous scan's value, so tanks, thermal models and control loops can be built from Integrator, Lag, PID and Hysteresis blocks. Edits apply immediately while running; timers and counters keep their state." />
+                                               Text="Programs are templates. Give a program parameters (Parameters tab) and use them in block settings as {Name}, e.g. a Tag In block reading {Level}, or {Unit}/Level. Each instance (Instances tab) runs the program with its own values and its own timers, counters and latches, so 20 identical pumps are one program and 20 instance rows. The engine runs every instance once per scan at the fixed scan rate: blocks are evaluated in wiring order, left to right through the data flow. Bool signals are 0/1 and wires carrying true turn green while running. Tag In reads any device's tag; Tag Out writes one (its own simulation pauses while logic runs). Loops are allowed: a block fed by its own output sees the previous scan's value, so tanks, thermal models and control loops can be built from Integrator, Lag, PID and Hysteresis blocks. Edits apply immediately while running; timers and counters keep their state." />
                                 </StackPanel>
                             </StackPanel>
                         </ScrollViewer>

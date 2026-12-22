@@ -11,17 +11,17 @@ namespace ProtoSim.Protocols.Bacnet;
 
 public sealed class BacnetClientSettings
 {
-    [Display(Name = "Device address", GroupName = "Target", Order = 1, Description = "IP and UDP port of the BACnet device, e.g. 192.168.1.40:47808.")]
+    [Display(Name = "Device Address", GroupName = "Target", Order = 1, Description = "IP and UDP port of the BACnet device, e.g. 192.168.1.40:47808.")]
     public string DeviceAddress { get; set; } = "127.0.0.1:47808";
 
-    [Display(Name = "Device instance", GroupName = "Target", Order = 2, Description = "Instance of the device object; Who-Is shows it.")]
+    [Display(Name = "Device Instance", GroupName = "Target", Order = 2, Description = "Instance of the device object; Who-Is shows it.")]
     [Range(0, 4_194_302)]
     public int DeviceInstance { get; set; } = 1001;
 
-    [Display(Name = "Local IP address", GroupName = "Network", Order = 10, Description = "Network interface to send from; empty = automatic.")]
+    [Display(Name = "Local IP Address", GroupName = "Network", Order = 10, Description = "Network interface to send from; empty = automatic.")]
     public string LocalAddress { get; set; } = string.Empty;
 
-    [Display(Name = "Local UDP port", GroupName = "Network", Order = 11,
+    [Display(Name = "Local UDP Port", GroupName = "Network", Order = 11,
         Description = "0 = any free port (fine for reads and writes, and for devices that answer Who-Is directly). Use 47808 to also hear broadcast I-Am replies, if no other program on this PC uses it.")]
     [Range(0, 65535)]
     public int LocalPort { get; set; }
@@ -66,7 +66,7 @@ public sealed class BacnetClientRequest
     [Range(1, 16)]
     public int Priority { get; set; } = 16;
 
-    [Display(Name = "Who-Is wait (ms)", GroupName = "Request", Order = 6)]
+    [Display(Name = "Who-Is Wait (ms)", GroupName = "Request", Order = 6)]
     [Range(100, 30_000)]
     public int WhoIsWaitMs { get; set; } = 2000;
 }

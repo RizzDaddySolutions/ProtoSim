@@ -15,31 +15,31 @@ public enum TagResponseFormat
 
 public sealed class RestServerSettings
 {
-    [Display(Name = "Host name", GroupName = "Base URL", Order = 1,
+    [Display(Name = "Host Name", GroupName = "Base URL", Order = 1,
         Description = "Host shown in the base URL. The server only listens on this computer's loopback interface, so use localhost or a name mapped to 127.0.0.1 in the hosts file.")]
     public string HostName { get; set; } = "localhost";
 
-    [Display(Name = "TCP port", GroupName = "Base URL", Order = 2)]
+    [Display(Name = "TCP Port", GroupName = "Base URL", Order = 2)]
     [Range(1, 65535)]
     public int Port { get; set; } = 5080;
 
-    [Display(Name = "Base path", GroupName = "Base URL", Order = 3,
+    [Display(Name = "Base Path", GroupName = "Base URL", Order = 3,
         Description = "Path prefix for every API route, e.g. /api/v1. Use / for none.")]
     public string BasePath { get; set; } = "/api/v1";
 
-    [Display(Name = "Require bearer token", GroupName = "Security", Order = 10,
+    [Display(Name = "Require Bearer Token", GroupName = "Security", Order = 10,
         Description = "When on, every API request needs an Authorization: Bearer header with a token from the token endpoint. Manage client IDs and secrets on the API clients tab.")]
     public bool RequireAuthentication { get; set; } = true;
 
-    [Display(Name = "Token endpoint path", GroupName = "Security", Order = 11,
+    [Display(Name = "Token Endpoint Path", GroupName = "Security", Order = 11,
         Description = "Path (from the server root, not the base path) of the OAuth 2.0 client credentials token endpoint.")]
     public string TokenPath { get; set; } = "/oauth/token";
 
-    [Display(Name = "Token lifetime (s)", GroupName = "Security", Order = 12)]
+    [Display(Name = "Token Lifetime (s)", GroupName = "Security", Order = 12)]
     [Range(10, 31_536_000)]
     public int TokenLifetimeSeconds { get; set; } = 3600;
 
-    [Display(Name = "Tag response format", GroupName = "Responses", Order = 20,
+    [Display(Name = "Tag Response Format", GroupName = "Responses", Order = 20,
         Description = "Object returns path, value, data type and timestamp; ValueOnly returns just the value.")]
     public TagResponseFormat TagResponseFormat { get; set; } = TagResponseFormat.Object;
 

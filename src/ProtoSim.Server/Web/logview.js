@@ -1,4 +1,4 @@
-// The traffic view, like the desktop's Views/LogView.axaml: Pause, Clear, Export, Capture, Auto-scroll, Frames, Events,
+// The traffic view, like the desktop's Views/LogView.axaml: Pause, Clear, Export, Capture, Auto-Scroll, Frames, Events,
 // a minimum level and a search box over a grid of Time, Type, Remote, Summary and Bytes.
 
 import { h, btn, checkbox, combo, saveText } from './ui.js';
@@ -50,7 +50,7 @@ export function logView({ name = 'traffic' } = {}) {
 
   const element = h('div', { class: 'tab-body' },
     h('div', { class: 'toolbar-row' }, pause, clearBtn, exportBtn,
-      check('Capture', 'capture', 'Turn off to stop recording traffic'), check('Auto-scroll', 'autoScroll'), check('Frames', 'frames'), check('Events', 'events'),
+      check('Capture', 'capture', 'Turn off to stop recording traffic'), check('Auto-Scroll', 'autoScroll'), check('Frames', 'frames'), check('Events', 'events'),
       h('span', { style: { margin: '0 6px 0 12px' } }, 'At least'), levelBox,
       h('span', { style: { margin: '0 6px 0 12px' } }, 'Search'), search),
     grid.element);

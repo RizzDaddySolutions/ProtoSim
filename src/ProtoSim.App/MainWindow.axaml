@@ -46,53 +46,53 @@
         <DockPanel>
         <Menu DockPanel.Dock="Top" Padding="4,2">
             <MenuItem Header="_File">
-                <MenuItem Header="_New project" Command="{Binding NewCommand}" InputGesture="Ctrl+N" />
+                <MenuItem Header="_New Project" Command="{Binding NewCommand}" InputGesture="Ctrl+N" />
                 <MenuItem Header="_Open…" Command="{Binding OpenCommand}" InputGesture="Ctrl+O" />
                 <MenuItem Header="_Save" Command="{Binding SaveCommand}" InputGesture="Ctrl+S" />
-                <MenuItem Header="Save _as…" Command="{Binding SaveAsCommand}" InputGesture="Ctrl+Shift+S" />
+                <MenuItem Header="Save _As…" Command="{Binding SaveAsCommand}" InputGesture="Ctrl+Shift+S" ToolTip.Tip="Save a copy of the project under a file name and in a folder you choose" />
                 <Separator />
-                <MenuItem Header="Connect to _server…" Command="{Binding ConnectServerCommand}"
+                <MenuItem Header="Connect to _Server…" Command="{Binding ConnectServerCommand}"
                           ToolTip.Tip="Show and edit the project of a ProtoSim server running headless (protosim-server)" />
-                <MenuItem Header="_Disconnect from server" Command="{Binding DisconnectServerCommand}" IsVisible="{Binding IsRemote}" />
+                <MenuItem Header="_Disconnect from Server" Command="{Binding DisconnectServerCommand}" IsVisible="{Binding IsRemote}" />
                 <Separator />
                 <MenuItem Header="E_xit" Command="{Binding ExitCommand}" />
             </MenuItem>
             <MenuItem Header="_Simulation">
-                <MenuItem Header="Add _local endpoint" ItemsSource="{Binding AddDeviceActions}" Classes="plugins" />
-                <MenuItem Header="D_uplicate local endpoint" Command="{Binding DuplicateSelectedCommand}" />
-                <MenuItem Header="_Move local endpoint to group" x:Name="MoveToGroupMenu" SubmenuOpened="OnMoveToGroupMenuOpened"
+                <MenuItem Header="Add _Local Endpoint" ItemsSource="{Binding AddDeviceActions}" Classes="plugins" />
+                <MenuItem Header="D_uplicate Local Endpoint" Command="{Binding DuplicateSelectedCommand}" />
+                <MenuItem Header="_Move Local Endpoint to Group" x:Name="MoveToGroupMenu" SubmenuOpened="OnMoveToGroupMenuOpened"
                           IsEnabled="{Binding SelectedDevice, Converter={StaticResource HasValue}}">
                     <MenuItem Header="(loading)" />
                 </MenuItem>
-                <MenuItem Header="_Remove selected" Command="{Binding RemoveSelectedCommand}" />
+                <MenuItem Header="_Remove Selected" Command="{Binding RemoveSelectedCommand}" />
                 <Separator />
-                <MenuItem Header="_Start all local endpoints" Command="{Binding StartAllCommand}" InputGesture="F5" />
-                <MenuItem Header="S_top all local endpoints" Command="{Binding StopAllCommand}" InputGesture="Shift+F5" />
+                <MenuItem Header="_Start All Local Endpoints" Command="{Binding StartAllCommand}" InputGesture="F5" />
+                <MenuItem Header="S_top All Local Endpoints" Command="{Binding StopAllCommand}" InputGesture="Shift+F5" />
             </MenuItem>
             <MenuItem Header="_Logic">
-                <MenuItem Header="Logic _designer" Command="{Binding ShowLogicCommand}" InputGesture="Ctrl+L"
+                <MenuItem Header="Logic _Designer" Command="{Binding ShowLogicCommand}" InputGesture="Ctrl+L"
                           ToolTip.Tip="Function block programs that combine tags from different devices" />
-                <MenuItem Header="_Undock designer" ToggleType="CheckBox" IsChecked="{Binding Logic.IsUndocked, Mode=OneWay}"
+                <MenuItem Header="_Undock Designer" ToggleType="CheckBox" IsChecked="{Binding Logic.IsUndocked, Mode=OneWay}"
                           Command="{Binding ToggleLogicDockCommand}" InputGesture="Ctrl+Shift+L"
                           ToolTip.Tip="Open the designer in a window of its own instead of inside the main window" />
             </MenuItem>
             <MenuItem Header="_Equipment">
-                <MenuItem Header="Equipment and _dashboards" Command="{Binding ShowEquipmentCommand}" InputGesture="Ctrl+E"
+                <MenuItem Header="Equipment and _Dashboards" Command="{Binding ShowEquipmentCommand}" InputGesture="Ctrl+E"
                           ToolTip.Tip="Group tags into an equipment model and build simulation panels by dropping nodes on a dashboard" />
             </MenuItem>
-            <MenuItem Header="_Remote endpoints">
-                <MenuItem Header="_Add remote endpoint" ItemsSource="{Binding AddClientActions}" Classes="plugins" />
+            <MenuItem Header="_Remote Endpoints">
+                <MenuItem Header="_Add Remote Endpoint" ItemsSource="{Binding AddClientActions}" Classes="plugins" />
                 <Separator />
-                <MenuItem Header="_Start all remote endpoints" Command="{Binding StartAllClientsCommand}" />
-                <MenuItem Header="S_top all remote endpoints" Command="{Binding StopAllClientsCommand}" />
+                <MenuItem Header="_Start All Remote Endpoints" Command="{Binding StartAllClientsCommand}" />
+                <MenuItem Header="S_top All Remote Endpoints" Command="{Binding StopAllClientsCommand}" />
                 <Separator />
-                <MenuItem Header="Share devices on the _network" ToggleType="CheckBox" IsChecked="{Binding ShareOnNetwork}"
+                <MenuItem Header="Share Devices on the _Network" ToggleType="CheckBox" IsChecked="{Binding ShareOnNetwork}"
                           ToolTip.Tip="{Binding SharingStatus}" />
             </MenuItem>
             <MenuItem Header="_View">
-                <MenuItem Header="_Log viewer" Command="{Binding OpenLogViewerCommand}" />
+                <MenuItem Header="_Log Viewer" Command="{Binding OpenLogViewerCommand}" />
                 <Separator />
-                <MenuItem Header="_Remote endpoints panel" ToggleType="CheckBox" IsChecked="{Binding ShowLinksPanel, Mode=TwoWay}"
+                <MenuItem Header="_Remote Endpoints Panel" ToggleType="CheckBox" IsChecked="{Binding ShowLinksPanel, Mode=TwoWay}"
                           ToolTip.Tip="Show the remote endpoints list in the left panel" />
                 <Separator />
                 <MenuItem Header="Theme: _System" ToggleType="CheckBox" IsChecked="{Binding IsSystemTheme, Mode=OneWay}"
@@ -103,7 +103,7 @@
                           Command="{Binding SetThemeCommand}" CommandParameter="Dark" />
             </MenuItem>
             <MenuItem Header="_Help">
-                <MenuItem Header="_View help" Command="{Binding HelpCommand}" InputGesture="F1" />
+                <MenuItem Header="_View Help" Command="{Binding HelpCommand}" InputGesture="F1" />
                 <Separator />
                 <MenuItem Header="_About ProtoSim" Command="{Binding AboutCommand}" />
             </MenuItem>
@@ -168,10 +168,10 @@
                                   ToolTip.Tip="Click to collapse or expand. Right-click for more.">
                                 <Grid.ContextMenu>
                                     <ContextMenu>
-                                        <MenuItem Header="_Start devices in group" Click="OnStartGroup" />
-                                        <MenuItem Header="S_top devices in group" Click="OnStopGroup" />
+                                        <MenuItem Header="_Start Devices in Group" Click="OnStartGroup" />
+                                        <MenuItem Header="S_top Devices in Group" Click="OnStopGroup" />
                                         <Separator />
-                                        <MenuItem Header="_Rename group…" Click="OnRenameGroup" />
+                                        <MenuItem Header="_Rename Group…" Click="OnRenameGroup" />
                                         <MenuItem Header="_Ungroup" Click="OnUngroup" ToolTip.Tip="Move the devices out of the group (nothing is deleted)" />
                                     </ContextMenu>
                                 </Grid.ContextMenu>
@@ -236,10 +236,10 @@
                                   ToolTip.Tip="Click to collapse or expand. Right-click for more.">
                                 <Grid.ContextMenu>
                                     <ContextMenu>
-                                        <MenuItem Header="_Start endpoints in group" Click="OnStartClientGroup" />
-                                        <MenuItem Header="S_top endpoints in group" Click="OnStopClientGroup" />
+                                        <MenuItem Header="_Start Endpoints in Group" Click="OnStartClientGroup" />
+                                        <MenuItem Header="S_top Endpoints in Group" Click="OnStopClientGroup" />
                                         <Separator />
-                                        <MenuItem Header="_Rename group…" Click="OnRenameClientGroup" />
+                                        <MenuItem Header="_Rename Group…" Click="OnRenameClientGroup" />
                                         <MenuItem Header="_Ungroup" Click="OnUngroupClients" ToolTip.Tip="Move the endpoints out of the group (nothing is deleted)" />
                                     </ContextMenu>
                                 </Grid.ContextMenu>
@@ -278,13 +278,13 @@
                         <Button Command="{Binding StartAllCommand}" Classes="toolbar" ToolTip.Tip="Start all devices (F5)">
                             <StackPanel Orientation="Horizontal">
                                 <PathIcon Data="{StaticResource IconPlay}" Margin="0,0,6,0" />
-                                <TextBlock Text="Start all" />
+                                <TextBlock Text="Start All" />
                             </StackPanel>
                         </Button>
                         <Button Command="{Binding StopAllCommand}" Classes="toolbar" ToolTip.Tip="Stop all devices (Shift+F5)">
                             <StackPanel Orientation="Horizontal">
                                 <PathIcon Data="{StaticResource IconStop}" Margin="0,0,6,0" />
-                                <TextBlock Text="Stop all" />
+                                <TextBlock Text="Stop All" />
                             </StackPanel>
                         </Button>
                         <Button Command="{Binding RemoveSelectedCommand}" Classes="toolbar" ToolTip.Tip="Remove the selected endpoint or client">
@@ -325,7 +325,7 @@
                                                     <Ellipse Classes="unsavedDot" IsVisible="{Binding IsUnsaved}" />
                                                 </StackPanel>
                                             </Button>
-                                            <Button Grid.Column="1" Classes="pageTabClose" Command="{Binding CloseCommand}" ToolTip.Tip="Close tab">
+                                            <Button Grid.Column="1" Classes="pageTabClose" Command="{Binding CloseCommand}" ToolTip.Tip="Close Tab">
                                                 <PathIcon Data="{StaticResource IconClose}" Width="9" Height="9" />
                                             </Button>
                                         </Grid>
@@ -347,22 +347,22 @@
                             <TextBlock TextWrapping="Wrap" Margin="0,8,0,20" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                        Text="Add endpoints that industrial systems can connect to. Add protocol clients to read remote tags, then choose a client tag or the internal simulator in each endpoint tag's Source column." />
                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Button Content="Open project…" Padding="16,8" Command="{Binding OpenCommand}" />
+                                <Button Content="Open Project…" Padding="16,8" Command="{Binding OpenCommand}" />
                                 <Button Classes="accent" Padding="16,8" ToolTip.Tip="Add a simulated device">
                                     <StackPanel Orientation="Horizontal">
                                         <PathIcon Data="{StaticResource IconAdd}" Margin="0,0,6,0" />
-                                        <TextBlock Text="Add device…" />
+                                        <TextBlock Text="Add Device…" />
                                     </StackPanel>
                                     <Button.Flyout>
                                         <MenuFlyout Placement="BottomEdgeAlignedLeft" ItemsSource="{Binding AddDeviceActions}" FlyoutPresenterClasses="plugins" />
                                     </Button.Flyout>
                                 </Button>
-                                <Button Content="Connect to server…" Padding="16,8" Command="{Binding ConnectServerCommand}"
+                                <Button Content="Connect to Server…" Padding="16,8" Command="{Binding ConnectServerCommand}"
                                         IsVisible="{Binding ShowStartupConnectButton}" ToolTip.Tip="Connect to a ProtoSim server running headless" />
                             </StackPanel>
                             <!-- Servers connected to before: pick one and connect without the dialog. -->
                             <StackPanel IsVisible="{Binding ShowStartupServerList}" Margin="0,20,0,0" Spacing="6">
-                                <TextBlock Text="Connect to a server" FontWeight="SemiBold" />
+                                <TextBlock Text="Connect to a Server" FontWeight="SemiBold" />
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <ComboBox Width="260" ItemsSource="{Binding SavedServers}" SelectedItem="{Binding StartupServer}"
                                               FontFamily="{DynamicResource MonoFont}" VerticalAlignment="Stretch"

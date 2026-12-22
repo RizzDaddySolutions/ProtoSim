@@ -13,20 +13,20 @@ public enum SnmpManagerVersion { V1, V2c }
 
 public sealed class SnmpManagerSettings
 {
-    [Display(Name = "Agent host", GroupName = "Target", Order = 1)]
+    [Display(Name = "Agent Host", GroupName = "Target", Order = 1)]
     public string Host { get; set; } = "127.0.0.1";
 
-    [Display(Name = "UDP port", GroupName = "Target", Order = 2)]
+    [Display(Name = "UDP Port", GroupName = "Target", Order = 2)]
     [Range(1, 65535)]
     public int Port { get; set; } = 161;
 
     [Display(Name = "Version", GroupName = "Target", Order = 3)]
     public SnmpManagerVersion Version { get; set; } = SnmpManagerVersion.V2c;
 
-    [Display(Name = "Read community", GroupName = "Security", Order = 10)]
+    [Display(Name = "Read Community", GroupName = "Security", Order = 10)]
     public string ReadCommunity { get; set; } = "public";
 
-    [Display(Name = "Write community", GroupName = "Security", Order = 11, Description = "Used for Set.")]
+    [Display(Name = "Write Community", GroupName = "Security", Order = 11, Description = "Used for Set.")]
     public string WriteCommunity { get; set; } = "private";
 
     [Display(Name = "Timeout (ms)", GroupName = "Target", Order = 4)]
@@ -57,10 +57,10 @@ public sealed class SnmpManagerRequest
     [Display(Name = "Value", GroupName = "Request", Order = 3, Description = "Set: the new value.")]
     public string Value { get; set; } = string.Empty;
 
-    [Display(Name = "Value type", GroupName = "Request", Order = 4, Description = "Set: the SNMP type the agent expects.")]
+    [Display(Name = "Value Type", GroupName = "Request", Order = 4, Description = "Set: the SNMP type the agent expects.")]
     public SnmpValueType ValueType { get; set; } = SnmpValueType.Integer;
 
-    [Display(Name = "Max objects", GroupName = "Request", Order = 5, Description = "Walk: stop after this many objects.")]
+    [Display(Name = "Max Objects", GroupName = "Request", Order = 5, Description = "Walk: stop after this many objects.")]
     [Range(1, 100_000)]
     public int MaxObjects { get; set; } = 1000;
 }

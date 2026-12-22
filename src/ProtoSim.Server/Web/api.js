@@ -1,3 +1,5 @@
+import { saveFileAs } from './ui.js';
+
 // Talks to the server's /api with the access token. The token is kept for this tab only unless the user asks to remember it.
 
 const KEY = 'protosim.token';
@@ -59,24 +61,10 @@ export const api = {
   post(path, body, options) { return this.request('POST', path, body, options); },
   del(path) { return this.request('DELETE', path); },
 
-  /** Saves a server file through fetch, so the token stays in a header instead of the URL. */
-  async download(path, fallbackName) {
-    const response = await this.request('GET', path, undefined, { raw: true });
-    const disposition = response.headers.get('Content-Disposition') || '';
-    const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition);
-    saveBlob(await response.blob(), match ? decodeURIComponent(match[1]) : fallbackName);
+  /** Saves a server file through fetch, so the token stays in a header instead of the URL. The user chooses the file name and location. */
+  async download(path, name, options) {
+    return saveFileAs(async () => (await this.request('GET', path, undefined, { raw: true })).blob(), name, options);
   },
 };
-
-export function saveBlob(blob, name) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
-}
 
 export const enc = encodeURIComponent;

@@ -101,18 +101,18 @@ function moveTo(item, group) {
   changed({ structure: true });
 }
 
-/** The existing groups (current one checked), "New group…" and "No group". */
+/** The existing groups (current one checked), "New Group…" and "No Group". */
 export function groupMenuItems(item, isDevice) {
   const names = isDevice ? deviceGroupNames() : clientGroupNames();
   const items = names.map(n => ({ label: n, checked: (item.group || '').toLowerCase() === n.toLowerCase(), action: () => moveTo(item, n) }));
   items.push({
-    label: 'New group…',
+    label: 'New Group…',
     action: async () => {
-      const name = await promptBox('New group', `Group name for ${item.name}. ${isDevice ? 'Devices' : 'Endpoints'} in a group are listed together and the group can be collapsed.`);
+      const name = await promptBox('New Group', `Group name for ${item.name}. ${isDevice ? 'Devices' : 'Endpoints'} in a group are listed together and the group can be collapsed.`);
       if (name) moveTo(item, name);
     },
   });
-  if (item.group) items.push('-', { label: 'No group', action: () => moveTo(item, null) });
+  if (item.group) items.push('-', { label: 'No Group', action: () => moveTo(item, null) });
   return items;
 }
 
@@ -160,8 +160,8 @@ export function buildNav(col, { onDockLocal, onDockRemote }) {
   });
   try { const [x, y] = JSON.parse(localStorage.getItem('protosim.navSplit') || 'null') || []; if (x && y) { local.el.style.flex = x; remote.el.style.flex = y; } } catch { /* default */ }
 
-  const startAll = btn('Start all', { icon: 'play', toolbar: true, title: 'Start all devices (F5)', onclick: () => startAllDevices().catch(showError) });
-  const stopAll = btn('Stop all', { icon: 'stop', toolbar: true, title: 'Stop all devices (Shift+F5)', onclick: () => stopAllDevices().catch(showError) });
+  const startAll = btn('Start All', { icon: 'play', toolbar: true, title: 'Start all devices (F5)', onclick: () => startAllDevices().catch(showError) });
+  const stopAll = btn('Stop All', { icon: 'stop', toolbar: true, title: 'Stop all devices (Shift+F5)', onclick: () => stopAllDevices().catch(showError) });
   const remove = btn('', { icon: 'delete', toolbar: true, title: 'Remove the selected endpoint or client', onclick: () => removeSelected().catch(showError) });
   const foot = h('div', { class: 'navfoot' }, startAll, stopAll, remove);
   // Like the desktop's Remove button: only a selected endpoint or client can be removed.
@@ -217,7 +217,7 @@ export function buildNav(col, { onDockLocal, onDockRemote }) {
           { label: 'Start', disabled: running, action: () => (isDevice ? startStopDevice(item, true) : startStopClient(item, true)) },
           { label: 'Stop', disabled: !running, action: () => (isDevice ? startStopDevice(item, false) : startStopClient(item, false)) },
           '-',
-          { label: 'Move to group', items: () => groupMenuItems(item, isDevice) },
+          { label: 'Move to Group', items: () => groupMenuItems(item, isDevice) },
           ...(isDevice ? [{ label: 'Duplicate', action: duplicateSelected }] : []),
           { label: 'Remove…', action: removeSelected },
         ]);
@@ -251,13 +251,13 @@ export function buildNav(col, { onDockLocal, onDockRemote }) {
         for (const m of members) await (isDevice ? startStopDevice(m, start) : startStopClient(m, start)).catch(showError);
       };
       openMenu({ x: e.clientX, y: e.clientY }, [
-        { label: isDevice ? 'Start devices in group' : 'Start endpoints in group', action: () => run(true) },
-        { label: isDevice ? 'Stop devices in group' : 'Stop endpoints in group', action: () => run(false) },
+        { label: isDevice ? 'Start Devices in Group' : 'Start Endpoints in Group', action: () => run(true) },
+        { label: isDevice ? 'Stop Devices in Group' : 'Stop Endpoints in Group', action: () => run(false) },
         '-',
         {
-          label: 'Rename group…',
+          label: 'Rename Group…',
           action: async () => {
-            const n = await promptBox('Rename group', '', name);
+            const n = await promptBox('Rename Group', '', name);
             if (!n || n === name) return;
             for (const m of members) m.group = n;
             changed({ structure: true });

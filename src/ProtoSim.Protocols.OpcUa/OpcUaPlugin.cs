@@ -64,7 +64,7 @@ public sealed class OpcUaPlugin : IProtocolPlugin
         new OpcUaClientRequest { Operation = OpcUaOperation.Write, NodeIds = LinkNodeId(point.Address), Values = ValueConverter.Format(value) };
 
     public string AddressHelp =>
-        "Path with levels separated by . or /, such as BOB.MARY.SUE.PV or Plant/Tank1/Level. The DA form /DA/s=0:Device!Object.Property keeps the entered path as its NodeId identifier and browses as Objects > DA > Device > Object, with Property as the variable under Object. The server's Tag name prefix, if set, is put in front of plain paths in their NodeId (RPL10_FWM! + MCUP01.PosFbAi = ns=2;s=RPL10_FWM!MCUP01.PosFbAi). Word order is ignored.";
+        "Path with levels separated by . or /, such as BOB.MARY.SUE.PV or Plant/Tank1/Level. The DA form /DA/s=0:Device!Object.Property keeps the entered path as its NodeId identifier and browses as Objects > DA > Device > Object, with Property as the variable under Object. The server's Tag Name Prefix, if set, is put in front of plain paths in their NodeId (AREA1! + PUMP01.Speed = ns=2;s=AREA1!PUMP01.Speed). Word order is ignored.";
 
     public string DefaultTagAddress(int n) => $"Tags/Tag{n}";
 

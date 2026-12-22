@@ -93,7 +93,7 @@ public partial class MainWindow
         panel.Margin = new Thickness(12);
         var window = new Window
         {
-            Title = local ? "Local endpoints" : "Remote endpoints",
+            Title = local ? "Local Endpoints" : "Remote Endpoints",
             Width = 340, Height = 560, MinWidth = 250, MinHeight = 200,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowActivated = activate,
             Icon = Icon, DataContext = DataContext, Content = panel,
@@ -194,24 +194,24 @@ public partial class MainWindow
     {
         if (sender is not ContextMenu menu || menu.DataContext is not ClientViewModel client || _vm is not { } vm) return;
         vm.SelectedClient = client;
-        var move = new MenuItem { Header = "_Move to group" };
+        var move = new MenuItem { Header = "_Move to Group" };
         foreach (var name in vm.ClientGroupNames)
         {
             var item = new MenuItem { Header = name, ToggleType = MenuItemToggleType.Radio, IsChecked = string.Equals(client.Group, name, StringComparison.OrdinalIgnoreCase) };
             item.Click += (_, _) => vm.MoveClientToGroup(client, name);
             move.Items.Add(item);
         }
-        var add = new MenuItem { Header = "_New group…" };
+        var add = new MenuItem { Header = "_New Group…" };
         add.Click += (_, _) =>
         {
-            var name = Views.TextPromptDialog.Ask("New group", $"Group name for {client.Name}. Endpoints in a group are listed together and the group can be collapsed.");
+            var name = Views.TextPromptDialog.Ask("New Group", $"Group name for {client.Name}. Endpoints in a group are listed together and the group can be collapsed.");
             if (!string.IsNullOrWhiteSpace(name)) vm.MoveClientToGroup(client, name);
         };
         move.Items.Add(add);
         if (client.Group.Length > 0)
         {
             move.Items.Add(new Separator());
-            var none = new MenuItem { Header = "N_o group" };
+            var none = new MenuItem { Header = "N_o Group" };
             none.Click += (_, _) => vm.MoveClientToGroup(client, null);
             move.Items.Add(none);
         }
@@ -238,7 +238,7 @@ public partial class MainWindow
     private void OnRenameClientGroup(object? sender, RoutedEventArgs e)
     {
         if ((sender as Control)?.DataContext is not DeviceGroupViewModel group || _vm is not { } vm) return;
-        var name = Views.TextPromptDialog.Ask("Rename group", "New name for the group. Using the name of another group merges the two.", group.Name);
+        var name = Views.TextPromptDialog.Ask("Rename Group", "New name for the group. Using the name of another group merges the two.", group.Name);
         if (!string.IsNullOrWhiteSpace(name)) vm.RenameClientGroup(group.Name, name);
     }
 

@@ -16,30 +16,30 @@ public sealed class ModbusRtuSerialSettings : ModbusDeviceSettings
         ProductName = "Modbus RTU Simulator";
     }
 
-    [Display(Name = "Serial port", GroupName = "Serial", Order = 1,
+    [Display(Name = "Serial Port", GroupName = "Serial", Order = 1,
         Description = SerialPorts.Help + " To test without hardware, create a virtual port pair (com0com on Windows, socat on Linux and macOS) and connect the master to the other end.")]
     public string PortName { get; set; } = SerialPorts.DefaultName;
 
-    [Display(Name = "Baud rate", GroupName = "Serial", Order = 2)]
+    [Display(Name = "Baud Rate", GroupName = "Serial", Order = 2)]
     [Range(300, 921_600)]
     public int BaudRate { get; set; } = 19200;
 
-    [Display(Name = "Data bits", GroupName = "Serial", Order = 3, Description = "Modbus RTU uses 8.")]
+    [Display(Name = "Data Bits", GroupName = "Serial", Order = 3, Description = "Modbus RTU uses 8.")]
     [Range(7, 8)]
     public int DataBits { get; set; } = 8;
 
     [Display(Name = "Parity", GroupName = "Serial", Order = 4, Description = "The Modbus default is Even. With None, the standard asks for two stop bits, but many devices use one.")]
     public Parity Parity { get; set; } = Parity.Even;
 
-    [Display(Name = "Stop bits", GroupName = "Serial", Order = 5)]
+    [Display(Name = "Stop Bits", GroupName = "Serial", Order = 5)]
     public StopBits StopBits { get; set; } = StopBits.One;
 
-    [Display(Name = "Frame gap (ms)", GroupName = "Serial", Order = 6,
+    [Display(Name = "Frame Gap (ms)", GroupName = "Serial", Order = 6,
         Description = "Silence that ends a frame. 0 = automatic: 3.5 character times (at least 2 ms; the PC's serial driver adds its own latency).")]
     [Range(0, 1000)]
     public int FrameGapMs { get; set; }
 
-    [Display(Name = "Turnaround delay (ms)", GroupName = "Serial", Order = 7,
+    [Display(Name = "Turnaround Delay (ms)", GroupName = "Serial", Order = 7,
         Description = "Wait before replying, so RS-485 masters have time to switch to receive.")]
     [Range(0, 1000)]
     public int TurnaroundDelayMs { get; set; }
