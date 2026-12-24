@@ -18,33 +18,44 @@ public class LookupTests
     }
 
     [Theory]
-    [InlineData("PMP-xx.CNDx.DESC", "PMP-01.CND1.DESC", 1)]
-    [InlineData("PMP-xx.CNDx.DESC", "pmp-27.cnd2.desc", 2)]
-    [InlineData("PMP-##.CND##.DESC", "PMP-01.CND12.DESC", 12)]
-    [InlineData("CNDxx", "CND03", 3)]
-    [InlineData("*.CNDx.DESC", "Site/PMP-01.CND3.DESC", 3)]
+    [InlineData("PMP-x.CNDx.DESC", "PMP-01.CND1.DESC", 1)]
+    [InlineData("PMP-x.CNDx.DESC", "pmp-127.cnd16.desc", 16)]
+    [InlineData("PMP-xx.CNDx.DESC", "PMP-1.CND2.DESC", 2)]
+    [InlineData("PMP-##.CND#.DESC", "PMP-01.CND12.DESC", 12)]
+    [InlineData("CNDx", "CND", 0)]
+    [InlineData("CNDx", "CND0", 0)]
+    [InlineData("CNDx", "CND03", 3)]
+    [InlineData("PMP-x.CNDx", "PMP-07.CND", 0)] // the missing number is the condition's, not the pump's
+    [InlineData("*.CNDx.DESC", "Site/PMP-01.CND13.DESC", 13)]
+    [InlineData("*x", "CND12", 12)]
+    [InlineData("*x", "CND", 0)]
+    [InlineData("*x*", "CND12.DESC", 12)]
     [InlineData("CND1x", "CND12", 12)]
     [InlineData("Mixerx.Max", "Mixer2.Max", 2)] // the x's in Mixer and Max are letters
-    [InlineData("PMP*.DESC", "PMP100.DESC", null)]
-    public void Pattern_matches_and_picks_the_last_number(string pattern, string name, int? number)
+    [InlineData("Mixerx.Max", "Mixer.Max", 0)]
+    [InlineData("Maxx", "Max12", 12)]
+    [InlineData("PMP*.DESC", "PMP100.DESC", 0)]
+    [InlineData("Status", "Status", 0)]
+    [InlineData("CNDx", "CND99999999999", int.MaxValue)]
+    public void Pattern_matches_and_picks_the_last_number(string pattern, string name, int number)
     {
         Assert.True(new LookupPattern(pattern).Match(name, out var n));
         Assert.Equal(number, n);
     }
 
     [Theory]
-    [InlineData("PMP-xx.CNDx.DESC", "PMP-1.CND1.DESC")]
-    [InlineData("PMP-xx.CNDx.DESC", "PMP-01.CND12.DESC")]
-    [InlineData("PMP-xx.CNDx.DESC", "PMP-01.CND1.DESC.CV")]
-    [InlineData("PMP-xx.CNDx.DESC", "PMP-01.CND1xDESC")]
+    [InlineData("PMP-x.CNDx.DESC", "PMP-01.CND1.DESC.CV")]
+    [InlineData("PMP-x.CNDx.DESC", "PMP-01.CND1xDESC")]
+    [InlineData("CNDx", "CNDA")]
+    [InlineData("CND#", "CNDx")]
     [InlineData("PMP-XX", "PMP-01")]
     public void Pattern_does_not_match(string pattern, string name) => Assert.False(new LookupPattern(pattern).Match(name, out _));
 
     [Fact]
     public void Tags_get_the_value_for_their_number_and_become_read_only()
     {
-        var first = Tag("PMP-01.CND1.DESC");
-        var second = Tag("PMP-02.CND2.DESC");
+        var first = Tag("PMP-01.CND0.DESC");
+        var second = Tag("PMP-02.CND1.DESC");
         first.Writable = true;
         Assert.True(first.Binding!.RemoteWritable);
         var set = new LookupSet([Conditions("PMP-xx.CNDx.DESC")]);
@@ -68,15 +79,14 @@ public class LookupTests
     [Fact]
     public void Numbers_without_a_value_other_types_and_remote_sources_are_left_alone()
     {
-        var beyond = Tag("CND4");
-        var zero = Tag("CND0");
+        var beyond = Tag("CND3");
         var number = Tag("CND1", TagDataType.Int32);
         var remote = Tag("CND1");
         remote.ClientId = "client";
         var set = new LookupSet([Conditions("CNDx")]);
-        set.Apply([beyond, zero, number, remote]);
-        Assert.All([beyond, zero, number, remote], t => Assert.Null(t.Lookup));
-        Assert.Equal("No value for number 4", set.Match("CND4")!.Problem(beyond));
+        set.Apply([beyond, number, remote]);
+        Assert.All([beyond, number, remote], t => Assert.Null(t.Lookup));
+        Assert.Equal("No value for number 3", set.Match("CND3")!.Problem(beyond));
         Assert.Equal("Not a String tag", set.Match("CND1")!.Problem(number));
         Assert.Equal("Uses a remote tag", set.Match("CND1")!.Problem(remote));
     }
@@ -84,11 +94,11 @@ public class LookupTests
     [Fact]
     public void Renaming_a_tag_changes_its_value_and_the_first_table_wins()
     {
-        var tag = Tag("CND1");
-        var set = new LookupSet([Conditions("CNDx"), new LookupTable { Name = "Other", Patterns = ["*x"], Values = ["Other 1"] }]);
+        var tag = Tag("CND");
+        var set = new LookupSet([Conditions("CNDx"), new LookupTable { Name = "Other", Patterns = ["*x"], Values = ["Other 0", "Other 1"] }]);
         set.Apply([tag]);
         Assert.Equal("High pressure", tag.Binding!.Read());
-        tag.Name = "CND3";
+        tag.Name = "CND2";
         set.Apply([tag]);
         Assert.Equal("Motor fault", tag.Binding.Read());
         tag.Name = "ALM1";
@@ -119,7 +129,7 @@ public class LookupTests
         var simple = Assert.Single(LookupFiles.Read("pattern,value\nCNDx,First\nCNDx,Second\n"));
         Assert.Equal("CNDx", simple.Name);
         Assert.Equal(["First", "Second"], simple.Values);
-        var numbered = Assert.Single(LookupFiles.Read("Table,Pattern,Number,Value\nT,CNDx,3,Third\nT,,1,First\n"));
+        var numbered = Assert.Single(LookupFiles.Read("Table,Pattern,Number,Value\nT,CNDx,2,Third\nT,,0,First\n"));
         Assert.Equal(["CNDx"], numbered.Patterns);
         Assert.Equal(["First", "", "Third"], numbered.Values);
     }
@@ -128,7 +138,7 @@ public class LookupTests
     [InlineData("")]
     [InlineData("{}")]
     [InlineData("Name,Text\nA,B")]
-    [InlineData("Pattern,Number,Value\nCNDx,0,Zero")]
+    [InlineData("Pattern,Number,Value\nCNDx,-1,Minus")]
     [InlineData("[{\"values\":[\"a\"]}]")]
     [InlineData("[{\"name\":\"a\",\"values\":[1]}]")]
     public void Bad_files_are_refused(string text) => Assert.Throws<InvalidDataException>(() => LookupFiles.Read(text));

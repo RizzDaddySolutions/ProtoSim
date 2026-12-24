@@ -32,7 +32,7 @@ export function lookupsPage() {
   });
 
   const valueGrid = dataGrid([
-    { header: 'Number', width: 96, render: (r, c) => { c.textContent = r.index + 1; } },
+    { header: 'Number', width: 96, render: (r, c) => { c.textContent = r.index; } },
     { header: 'Value', width: 120, star: 1, render: (r, c) => { c.textContent = current()?.values[r.index] ?? ''; },
       edit: { get: r => current()?.values[r.index], set: (r, text) => { const t = current(); if (t) { t.values[r.index] = text; edited(); } } } },
   ], { rows: () => valueRows, selection: 'single', onSelect: ([r]) => { selectedValue = r || null; buttons(); } });
@@ -75,7 +75,7 @@ export function lookupsPage() {
     },
   });
   const patternBox = h('textarea', {
-    class: 'tb', spellcheck: 'false', placeholder: 'PMP-xx.CNDx.DESC',
+    class: 'tb', spellcheck: 'false', placeholder: 'PMP-x.CNDx.DESC',
     oninput: () => { const t = current(); if (t) { t.patterns = patternsOf(patternBox.value); edited(); } },
   });
 
@@ -153,7 +153,7 @@ export function lookupsPage() {
     const t = current();
     if (!t) return;
     const box = h('textarea', { class: 'tb', spellcheck: 'false', style: { width: '100%', height: '320px', fontFamily: 'inherit' } }, t.values.join('\n'));
-    const text = await dialog('Edit Values', [h('p', { class: 'caption' }, 'One value per line. The first line is number 1.'), box],
+    const text = await dialog('Edit Values', [h('p', { class: 'caption' }, 'One value per line. The first line is number 0.'), box],
       [{ label: 'Cancel', value: null }, { label: 'OK', value: () => box.value, primary: true }]);
     if (text === null) return;
     const kept = text.trimEnd();
@@ -193,7 +193,7 @@ export function lookupsPage() {
     h('div', { class: 'lookup-fields' },
       h('span', null, 'Name'), h('div', null, nameBox, nameError),
       h('span', { class: 'top' }, 'Tag Patterns'), patternBox,
-      h('span'), h('div', { class: 'caption' }, 'One pattern per line: x or # is one digit, * is any text. The last x or # is the number that picks the value; use xx for two digits.')),
+      h('span'), h('div', { class: 'caption' }, 'One pattern per line: x or # is a number of any length, or none; * is any text. The last x or # is the number that picks the value.')),
     h('div', { class: 'toolbar-row values' },
       btn('Add Value', { icon: 'add', toolbar: true, onclick: addValue }),
       removeValueBtn,
@@ -208,7 +208,7 @@ export function lookupsPage() {
       btn('Add Table', { icon: 'add', toolbar: true, onclick: addTable }), removeBtn,
       btn('Import…', { toolbar: true, title: 'Import lookup tables from a CSV or JSON file; a table with the same name is replaced', onclick: () => importTables().catch(showError) }),
       exportBtn),
-    h('div', { class: 'help-text' }, 'String tags whose names match a table\'s pattern always hold a value from its list. The number in the tag\'s name picks the value: CND1 gets the first, CND2 the second. When a tag matches several tables, the first one is used.'),
+    h('div', { class: 'help-text' }, 'String tags whose names match a table\'s pattern always hold a value from its list. The number in the tag\'s name picks the value: CND0 gets the first, CND1 the second. A name without a number gets the first. When a tag matches several tables, the first one is used.'),
     h('div', { class: 'lookup-body' }, tableGrid.element, detail));
 
   show(current()?.id ?? tables()[0]?.id ?? null);
@@ -227,7 +227,7 @@ export function writeLookups(tables, json) {
   for (const t of tables) {
     const start = `${quote(t.name)},${quote(t.patterns.join('|'))}`;
     if (!t.values.length) lines.push(`${start},,`); // so a table without values comes back
-    t.values.forEach((v, i) => lines.push(`${start},${i + 1},${quote(v)}`));
+    t.values.forEach((v, i) => lines.push(`${start},${i},${quote(v)}`));
   }
   return lines.join('\r\n') + '\r\n';
 }
@@ -306,9 +306,9 @@ function readCsv(text) {
     const number = cell(at.number).trim(), value = cell(at.value);
     if (!number) { if (value) t.values.push(value); continue; } // no number: the next value
     const n = Number(number);
-    if (!/^\d+$/.test(number) || n < 1 || n > MAX_VALUES) throw new Error(`'${number}' in table '${name}' isn't a valid number. Use whole numbers from 1 to ${MAX_VALUES}.`);
-    while (t.values.length < n) t.values.push('');
-    t.values[n - 1] = value;
+    if (!/^\d+$/.test(number) || n >= MAX_VALUES) throw new Error(`'${number}' in table '${name}' isn't a valid number. Use whole numbers from 0 to ${MAX_VALUES - 1}.`);
+    while (t.values.length <= n) t.values.push('');
+    t.values[n] = value;
   }
   return tables;
 }

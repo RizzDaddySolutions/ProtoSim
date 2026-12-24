@@ -27,7 +27,7 @@
             </Button>
         </WrapPanel>
         <TextBlock DockPanel.Dock="Top" Classes="caption" TextWrapping="Wrap" Margin="0,0,0,8"
-                   Text="String tags whose names match a table's pattern always hold a value from its list. The number in the tag's name picks the value: CND1 gets the first, CND2 the second. When a tag matches several tables, the first one is used." />
+                   Text="String tags whose names match a table's pattern always hold a value from its list. The number in the tag's name picks the value: CND0 gets the first, CND1 the second. A name without a number gets the first. When a tag matches several tables, the first one is used." />
 
         <Grid ColumnDefinitions="5*,16,6*">
             <Panel>
@@ -52,9 +52,9 @@
                     </StackPanel>
                     <TextBlock Grid.Row="2" Text="Tag Patterns" Margin="0,7,0,0" />
                     <TextBox Grid.Row="2" Grid.Column="2" Text="{Binding SelectedTable.PatternsText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True"
-                             Height="64" FontFamily="{DynamicResource MonoFont}" PlaceholderText="PMP-xx.CNDx.DESC" />
+                             Height="64" FontFamily="{DynamicResource MonoFont}" PlaceholderText="PMP-x.CNDx.DESC" />
                     <TextBlock Grid.Row="3" Grid.Column="2" Classes="caption" TextWrapping="Wrap" Margin="0,4,0,0"
-                               Text="One pattern per line: x or # is one digit, * is any text. The last x or # is the number that picks the value; use xx for two digits." />
+                               Text="One pattern per line: x or # is a number of any length, or none; * is any text. The last x or # is the number that picks the value." />
                 </Grid>
 
                 <WrapPanel Grid.Row="1" Margin="0,12,0,2">

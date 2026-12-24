@@ -142,7 +142,7 @@ public sealed class LookupsViewModel : ObservableObject
     private void EditValues()
     {
         if (SelectedTable is not { } table) return;
-        var text = TextPromptDialog.AskLines("Edit Values", "One value per line. The first line is number 1.", string.Join('\n', table.Values.Select(v => v.Value)));
+        var text = TextPromptDialog.AskLines("Edit Values", "One value per line. The first line is number 0.", string.Join('\n', table.Values.Select(v => v.Value)));
         if (text == null) return;
         text = text.ReplaceLineEndings("\n").TrimEnd();
         table.SetValues(text.Length == 0 ? [] : text.Split('\n').Select(v => v.Trim()));
@@ -202,7 +202,7 @@ public sealed class LookupTableViewModel : ObservableObject
         Id = model.Id;
         _name = model.Name;
         _patternsText = string.Join('\n', model.Patterns);
-        foreach (var v in model.Values) Values.Add(new LookupValueViewModel(Values.Count + 1, v, owner));
+        foreach (var v in model.Values) Values.Add(new LookupValueViewModel(Values.Count, v, owner));
     }
 
     public string Id { get; }
@@ -256,7 +256,7 @@ public sealed class LookupTableViewModel : ObservableObject
     {
         var list = values.ToList();
         Values.Clear();
-        foreach (var v in list) Values.Add(new LookupValueViewModel(Values.Count + 1, v, _owner));
+        foreach (var v in list) Values.Add(new LookupValueViewModel(Values.Count, v, _owner));
         OnPropertyChanged(nameof(ValueCount));
         _owner.OnChanged();
     }

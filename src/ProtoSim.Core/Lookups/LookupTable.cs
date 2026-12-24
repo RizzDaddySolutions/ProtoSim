@@ -8,7 +8,7 @@ namespace ProtoSim.Core.Lookups;
 
 /// <summary>
 /// A fixed list of texts for the String tags whose name matches a pattern. The number in the tag's name picks the value:
-/// with the pattern "PMP-xx.CNDx.DESC", CND1 always holds the first value and CND2 the second.
+/// with the pattern "PMP-xx.CNDx.DESC", CND0 always holds the first value and CND1 the second.
 /// </summary>
 public sealed class LookupTable
 {
@@ -18,7 +18,7 @@ public sealed class LookupTable
     /// <summary>Tag name patterns; a tag has to match one of them (see <see cref="LookupPattern"/>).</summary>
     public List<string> Patterns { get; set; } = [];
 
-    /// <summary>The values in order: number 1 in the tag's name picks the first.</summary>
+    /// <summary>The values in order: number 0 in the tag's name, or no number, picks the first.</summary>
     public List<string> Values { get; set; } = [];
 
     public LookupTable Clone() => new() { Id = Id, Name = Name, Patterns = [.. Patterns], Values = [.. Values] };
@@ -28,54 +28,74 @@ public sealed class LookupTable
 public sealed record LookupValue(string Table, string Value);
 
 /// <summary>
-/// A tag name pattern: x or # is one digit, * is any text, and everything else is itself (upper and lower case are the
-/// same, except that only a lower-case x is a digit). A lower-case x also matches the letter x, so names such as "Max" can
-/// be written as they are. The web UI's lookups.js matches the same way.
+/// A tag name pattern: x or # is a number of any length, which may also be missing (several in a row are one number), * is
+/// any text, and everything else is itself (upper and lower case are the same, except that only a lower-case x is a number).
+/// A lower-case x also matches the letter x, so names such as "Max" can be written as they are. The web UI's
+/// lookupmatch.js matches the same way.
 /// </summary>
 public sealed class LookupPattern
 {
-    private readonly Regex _regex;
+    /// <summary>With a number at every placeholder, and with numbers that may be missing. The first is preferred, so that an * doesn't swallow the number.</summary>
+    private readonly Regex _numbered, _optional;
+
+    /// <summary>For each placeholder, how many letters x it stands for when it isn't a number.</summary>
+    private readonly List<int> _letters = [];
 
     public LookupPattern(string pattern)
     {
-        var sb = new StringBuilder("^");
+        var numbered = new StringBuilder("^");
+        var optional = new StringBuilder("^");
         var text = pattern.Trim();
         for (int i = 0; i < text.Length;)
         {
             char c = text[i];
             if (c is 'x' or '#')
             {
-                sb.Append('(');
-                for (; i < text.Length && text[i] is 'x' or '#'; i++) sb.Append(text[i] == 'x' ? "[0-9x]" : "[0-9]");
-                sb.Append(')');
+                int start = i;
+                while (i < text.Length && text[i] is 'x' or '#') i++;
+                int letters = text.AsSpan(start, i - start).Contains('#') ? 0 : i - start;
+                _letters.Add(letters);
+                // Letters before the number are for names such as Max1, written as Maxx.
+                numbered.Append(letters == 0 ? "([0-9]+)" : $"(x{{0,{letters - 1}}}[0-9]+|x{{{letters}}})");
+                optional.Append(letters == 0 ? "([0-9]*)" : $"(x{{0,{letters}}}[0-9]*)");
                 continue;
             }
-            sb.Append(c == '*' ? ".*" : Regex.Escape(c.ToString()));
+            var part = c == '*' ? ".*" : Regex.Escape(c.ToString());
+            numbered.Append(part);
+            optional.Append(part);
             i++;
         }
         // The time limit is for patterns with many asterisks, which could otherwise take very long on a long name.
-        _regex = new Regex(sb.Append('$').ToString(), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline, TimeSpan.FromMilliseconds(100));
+        Regex Compile(StringBuilder sb) =>
+            new(sb.Append('$').ToString(), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline, TimeSpan.FromMilliseconds(100));
+        _numbered = Compile(numbered);
+        _optional = Compile(optional);
     }
 
     /// <summary>
     /// Whether <paramref name="name"/> matches. <paramref name="number"/> is the number in the name at the pattern's last
-    /// digit placeholder (all its digits, so CND1x picks 12 in CND12); null when the pattern has none.
+    /// placeholder (all its digits, so CND1x picks 12 in CND12); 0 when there is none.
     /// </summary>
-    public bool Match(string name, out int? number)
+    public bool Match(string name, out int number)
     {
-        number = null;
+        number = 0;
         Match m;
-        try { m = _regex.Match(name); }
+        try
+        {
+            m = _numbered.Match(name);
+            if (!m.Success) m = _optional.Match(name);
+        }
         catch (RegexMatchTimeoutException) { return false; }
         if (!m.Success) return false;
         for (int g = m.Groups.Count - 1; g > 0; g--)
         {
             var group = m.Groups[g];
-            if (!group.Value.All(char.IsAsciiDigit)) continue; // an x that was the letter x
-            int start = group.Index, end = group.Index + group.Length;
+            int start = group.Index + group.Length, end = start;
+            bool hasDigits = group.Length > 0 && char.IsAsciiDigit(name[start - 1]);
+            if (!hasDigits && group.Length > 0 && group.Length == _letters[g - 1]) continue; // an x that was the letter x
             while (start > 0 && char.IsAsciiDigit(name[start - 1])) start--;
             while (end < name.Length && char.IsAsciiDigit(name[end])) end++;
-            if (int.TryParse(name.AsSpan(start, end - start), NumberStyles.None, CultureInfo.InvariantCulture, out int n)) number = n;
+            if (end > start) number = int.TryParse(name.AsSpan(start, end - start), NumberStyles.None, CultureInfo.InvariantCulture, out int n) ? n : int.MaxValue;
             break;
         }
         return true;
@@ -83,13 +103,12 @@ public sealed class LookupPattern
 }
 
 /// <summary>A tag that matches a lookup table. <see cref="Value"/> is null when the table has no value for its number.</summary>
-public sealed record LookupMatch(LookupTable Table, int? Number, string? Value)
+public sealed record LookupMatch(LookupTable Table, int Number, string? Value)
 {
     /// <summary>Why <paramref name="tag"/>, whose name matches, doesn't get its value from the table; null when it does.</summary>
     public string? Problem(SimTag tag) =>
         tag.DataType != TagDataType.String ? "Not a String tag"
         : tag.IsClientBound ? "Uses a remote tag"
-        : Number == null ? "The pattern has no x or #"
         : Value == null ? $"No value for number {Number}" : null;
 }
 
@@ -110,7 +129,7 @@ public sealed class LookupSet
         foreach (var (table, patterns) in _tables)
             foreach (var pattern in patterns)
                 if (pattern.Match(name, out var number))
-                    return new(table, number, number is { } n && n >= 1 && n <= table.Values.Count ? table.Values[n - 1] : null);
+                    return new(table, number, number < table.Values.Count ? table.Values[number] : null);
         return null;
     }
 

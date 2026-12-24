@@ -59,7 +59,7 @@ public static class LookupFiles
             // A table without values still gets a row, so it comes back.
             if (t.Values.Count == 0) sb.Append(start).Append(",\r\n");
             for (int i = 0; i < t.Values.Count; i++)
-                sb.Append(start).Append((i + 1).ToString(CultureInfo.InvariantCulture)).Append(',').Append(Quote(t.Values[i])).Append("\r\n");
+                sb.Append(start).Append(i.ToString(CultureInfo.InvariantCulture)).Append(',').Append(Quote(t.Values[i])).Append("\r\n");
         }
         return sb.ToString();
     }
@@ -127,10 +127,10 @@ public static class LookupFiles
                 if (value.Length > 0) table.Values.Add(value); // no number: the next value
                 continue;
             }
-            if (!int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out int n) || n is < 1 or > MaxValues)
-                throw new InvalidDataException($"'{number}' in table '{name}' isn't a valid number. Use whole numbers from 1 to {MaxValues}.");
-            while (table.Values.Count < n) table.Values.Add(string.Empty);
-            table.Values[n - 1] = value;
+            if (!int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out int n) || n >= MaxValues)
+                throw new InvalidDataException($"'{number}' in table '{name}' isn't a valid number. Use whole numbers from 0 to {MaxValues - 1}.");
+            while (table.Values.Count <= n) table.Values.Add(string.Empty);
+            table.Values[n] = value;
         }
         return tables;
     }
