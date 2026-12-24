@@ -1,10 +1,10 @@
 // The Lookup Tables page, laid out like the desktop's Views/LookupsView.axaml: fixed lists of values for the String tags
 // whose names match a pattern. Files are the same as ProtoSim.Core's LookupFiles.cs reads and writes.
 
-import { h, btn, textbox, showError, confirmBox, alertBox, dialog, newId, dropButton, pickFile, saveText } from './ui.js';
+import { h, btn, textbox, checkbox, showError, confirmBox, alertBox, dialog, newId, dropButton, pickFile, saveText } from './ui.js';
 import { app, changed } from './state.js';
 import { dataGrid } from './grid.js';
-import { matchTables, matchProblem } from './lookupmatch.js';
+import { matchDevice, matchProblem } from './lookupmatch.js';
 
 let selectedId = null; // remembered while other pages are shown
 
@@ -32,7 +32,7 @@ export function lookupsPage() {
   });
 
   const valueGrid = dataGrid([
-    { header: 'Number', width: 96, render: (r, c) => { c.textContent = r.index; } },
+    { header: 'Number', width: 96, render: (r, c) => { c.textContent = current() ? firstRow(current()) + r.index : ''; } },
     { header: 'Value', width: 120, star: 1, render: (r, c) => { c.textContent = current()?.values[r.index] ?? ''; },
       edit: { get: r => current()?.values[r.index], set: (r, text) => { const t = current(); if (t) { t.values[r.index] = text; edited(); } } } },
   ], { rows: () => valueRows, selection: 'single', onSelect: ([r]) => { selectedValue = r || null; buttons(); } });
@@ -48,8 +48,7 @@ export function lookupsPage() {
   function findMatches() {
     matches = new Map(tables().map(t => [t.id, []]));
     for (const d of app.doc.devices) {
-      for (const tag of d.tags) {
-        const m = matchTables(tables(), tag.name);
+      for (const [tag, m] of matchDevice(tables(), d.tags)) {
         if (!m) continue;
         const status = matchProblem(m, tag);
         matches.get(m.table.id).push({ tag: `${d.name}/${tag.name}`, value: status ? '' : m.value, status: status || '' });
@@ -79,12 +78,37 @@ export function lookupsPage() {
     oninput: () => { const t = current(); if (t) { t.patterns = patternsOf(patternBox.value); edited(); } },
   });
 
+  const numberedBox = checkbox(true, on => { const t = current(); if (t) { t.numbered = on; edited(); showNumbering(); } });
+  const firstBox = textbox('', {
+    inputmode: 'numeric', title: 'The number that picks the first value',
+    onchange: () => {
+      const t = current(), text = firstBox.value.trim();
+      if (!t) return;
+      if (/^\d+$/.test(text) && Number(text) <= MAX_NUMBER && Number(text) !== t.firstNumber) { t.firstNumber = Number(text); edited(); }
+      showNumbering();
+    },
+  });
+  const numberingHint = h('div', { class: 'caption' });
+
+  function showNumbering() {
+    const t = current();
+    if (!t) return;
+    numberedBox.checked = t.numbered;
+    firstBox.value = t.firstNumber;
+    firstBox.disabled = !t.numbered;
+    numberingHint.textContent = t.numbered
+      ? 'The last x or # is the number that picks the value. A name without a number gets the first value.'
+      : 'The matching String tags of each endpoint take the values in the order they are listed.';
+    valueGrid.refresh();
+  }
+
   function showTable() {
     const t = current();
     detail.hidden = !t;
     nameError.hidden = true;
     nameBox.value = t?.name ?? '';
     patternBox.value = t?.patterns.join('\n') ?? '';
+    showNumbering();
     showValues();
     findMatches();
   }
@@ -113,7 +137,7 @@ export function lookupsPage() {
   function addTable() {
     let n = 1;
     while (!isNameFree(`Lookup ${n}`)) n++;
-    const table = { id: newId(), name: `Lookup ${n}`, patterns: [], values: [] };
+    const table = { id: newId(), name: `Lookup ${n}`, patterns: [], numbered: true, firstNumber: 0, values: [] };
     tables().push(table);
     changed();
     show(table.id);
@@ -153,7 +177,7 @@ export function lookupsPage() {
     const t = current();
     if (!t) return;
     const box = h('textarea', { class: 'tb', spellcheck: 'false', style: { width: '100%', height: '320px', fontFamily: 'inherit' } }, t.values.join('\n'));
-    const text = await dialog('Edit Values', [h('p', { class: 'caption' }, 'One value per line. The first line is number 0.'), box],
+    const text = await dialog('Edit Values', [h('p', { class: 'caption' }, t.numbered ? `One value per line. The first line is number ${t.firstNumber}.` : 'One value per line, in the order the tags take them.'), box],
       [{ label: 'Cancel', value: null }, { label: 'OK', value: () => box.value, primary: true }]);
     if (text === null) return;
     const kept = text.trimEnd();
@@ -172,7 +196,7 @@ export function lookupsPage() {
     let added = 0, replaced = 0;
     for (const t of imported) {
       const existing = tables().find(x => x.name.toLowerCase() === t.name.toLowerCase());
-      if (existing) { existing.patterns = t.patterns; existing.values = t.values; replaced++; } else { tables().push(t); added++; }
+      if (existing) { existing.patterns = t.patterns; existing.numbered = t.numbered; existing.firstNumber = t.firstNumber; existing.values = t.values; replaced++; } else { tables().push(t); added++; }
     }
     changed();
     show(tables().find(x => x.name.toLowerCase() === imported[0].name.toLowerCase()).id);
@@ -193,7 +217,10 @@ export function lookupsPage() {
     h('div', { class: 'lookup-fields' },
       h('span', null, 'Name'), h('div', null, nameBox, nameError),
       h('span', { class: 'top' }, 'Tag Patterns'), patternBox,
-      h('span'), h('div', { class: 'caption' }, 'One pattern per line: x or # is a number of any length, or none; * is any text. The last x or # is the number that picks the value.')),
+      h('span'), h('div', { class: 'caption' }, 'One pattern per line: x or # is a number of any length, or none; * is any text.'),
+      h('span', { class: 'numbering' }, 'Numbering'),
+      h('div', { class: 'numbering' }, h('label', { class: 'check' }, numberedBox, 'Use the Number in the Tag Name'), h('span', null, 'First Number'), firstBox),
+      h('span'), numberingHint),
     h('div', { class: 'toolbar-row values' },
       btn('Add Value', { icon: 'add', toolbar: true, onclick: addValue }),
       removeValueBtn,
@@ -208,7 +235,7 @@ export function lookupsPage() {
       btn('Add Table', { icon: 'add', toolbar: true, onclick: addTable }), removeBtn,
       btn('Import…', { toolbar: true, title: 'Import lookup tables from a CSV or JSON file; a table with the same name is replaced', onclick: () => importTables().catch(showError) }),
       exportBtn),
-    h('div', { class: 'help-text' }, 'String tags whose names match a table\'s pattern always hold a value from its list. The number in the tag\'s name picks the value: CND0 gets the first, CND1 the second. A name without a number gets the first. When a tag matches several tables, the first one is used.'),
+    h('div', { class: 'help-text' }, 'String tags whose names match a table\'s pattern always hold a value from its list. When a tag matches several tables, the first one is used.'),
     h('div', { class: 'lookup-body' }, tableGrid.element, detail));
 
   show(current()?.id ?? tables()[0]?.id ?? null);
@@ -217,17 +244,19 @@ export function lookupsPage() {
 
 // ---- Files (the same as ProtoSim.Core's LookupFiles.cs) ----
 
-const MAX_VALUES = 10000;
+const MAX_VALUES = 10000, MAX_NUMBER = 999999;
+/** The number shown for the first value: without numbers, the values are counted from 1. */
+const firstRow = t => (t.numbered ? t.firstNumber : 1);
 const quote = s => (/[,"\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s);
 const clean = patterns => [...new Set(patterns.map(p => String(p ?? '').trim()).filter(Boolean))];
 
 export function writeLookups(tables, json) {
-  if (json) return JSON.stringify({ lookupTables: tables.map(t => ({ name: t.name, patterns: t.patterns, values: t.values })) }, null, 2);
-  const lines = ['Table,Pattern,Number,Value'];
+  if (json) return JSON.stringify({ lookupTables: tables.map(t => ({ name: t.name, patterns: t.patterns, numbered: t.numbered, firstNumber: t.firstNumber, values: t.values })) }, null, 2);
+  const lines = ['Table,Pattern,Numbered,Number,Value'];
   for (const t of tables) {
-    const start = `${quote(t.name)},${quote(t.patterns.join('|'))}`;
+    const start = `${quote(t.name)},${quote(t.patterns.join('|'))},${t.numbered}`;
     if (!t.values.length) lines.push(`${start},,`); // so a table without values comes back
-    t.values.forEach((v, i) => lines.push(`${start},${i},${quote(v)}`));
+    t.values.forEach((v, i) => lines.push(`${start},${firstRow(t) + i},${quote(v)}`));
   }
   return lines.join('\r\n') + '\r\n';
 }
@@ -241,7 +270,7 @@ export function readLookups(text) {
 
 function tableNamed(tables, name) {
   let t = tables.find(x => x.name.toLowerCase() === name.toLowerCase());
-  if (!t) { t = { id: newId(), name, patterns: [], values: [] }; tables.push(t); }
+  if (!t) { t = { id: newId(), name, patterns: [], numbered: true, firstNumber: 0, values: [] }; tables.push(t); }
   return t;
 }
 
@@ -265,6 +294,10 @@ function readJson(text) {
     if (!name) throw new Error('Every lookup table in the JSON file needs a name or a pattern.');
     const t = tableNamed(tables, name);
     t.patterns = clean([...t.patterns, ...patterns]);
+    if (o.numbered != null && typeof o.numbered !== 'boolean') throw new Error('Not a valid lookup table JSON file: numbered must be true or false.');
+    t.numbered = o.numbered ?? t.numbered;
+    t.firstNumber = o.firstnumber ?? t.firstNumber;
+    if (!Number.isInteger(t.firstNumber) || t.firstNumber < 0 || t.firstNumber > MAX_NUMBER) throw new Error(`The first number of table '${name}' must be from 0 to ${MAX_NUMBER}.`);
     t.values.push(...texts(o.values, 'values'));
   }
   return tables;
@@ -293,9 +326,9 @@ function readCsv(text) {
   const [head, ...rows] = csvRows(text);
   if (!head) return [];
   const header = head.map(c => c.trim().toLowerCase());
-  const at = { name: header.indexOf('table'), pattern: header.indexOf('pattern'), number: header.indexOf('number'), value: header.indexOf('value') };
+  const at = { name: header.indexOf('table'), pattern: header.indexOf('pattern'), numbered: header.indexOf('numbered'), number: header.indexOf('number'), value: header.indexOf('value') };
   if (at.pattern < 0 || at.value < 0) throw new Error('CSV must have at least Pattern and Value columns.');
-  const tables = [];
+  const tables = [], values = new Map();
   for (const row of rows) {
     const cell = i => row[i] ?? '';
     const patterns = clean(cell(at.pattern).split('|'));
@@ -304,11 +337,22 @@ function readCsv(text) {
     const t = tableNamed(tables, name);
     t.patterns = clean([...t.patterns, ...patterns]);
     const number = cell(at.number).trim(), value = cell(at.value);
-    if (!number) { if (value) t.values.push(value); continue; } // no number: the next value
+    const numbered = cell(at.numbered).trim().toLowerCase();
+    if (numbered && numbered !== 'true' && numbered !== 'false') throw new Error(`Numbered in table '${name}' must be true or false.`);
+    if (numbered) t.numbered = numbered === 'true';
+    if (!values.has(t)) values.set(t, new Map());
+    const list = values.get(t);
+    if (!number) { if (value) list.set(list.size ? Math.max(...list.keys()) + 1 : 0, value); continue; } // no number: the next value
     const n = Number(number);
-    if (!/^\d+$/.test(number) || n >= MAX_VALUES) throw new Error(`'${number}' in table '${name}' isn't a valid number. Use whole numbers from 0 to ${MAX_VALUES - 1}.`);
-    while (t.values.length <= n) t.values.push('');
-    t.values[n] = value;
+    if (!/^\d+$/.test(number) || n > MAX_NUMBER) throw new Error(`'${number}' in table '${name}' isn't a valid number. Use whole numbers from 0 to ${MAX_NUMBER}.`);
+    list.set(n, value);
+  }
+  for (const [t, list] of values) {
+    if (!list.size) continue;
+    const first = Math.min(...list.keys()), last = Math.max(...list.keys()); // the lowest number is the table's first
+    if (last - first >= MAX_VALUES) throw new Error(`The numbers in table '${t.name}' are too far apart. A table can have ${MAX_VALUES} values.`);
+    if (t.numbered) t.firstNumber = first;
+    for (let n = first; n <= last; n++) t.values.push(list.get(n) ?? '');
   }
   return tables;
 }

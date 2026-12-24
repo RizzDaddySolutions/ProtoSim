@@ -1729,8 +1729,9 @@
       "patterns": [
         "PMP-x.CNDx.DESC"
       ],
+      "numbered": true,
+      "firstNumber": 1,
       "values": [
-        "No condition",
         "Low suction pressure",
         "High discharge pressure",
         "Motor overload"
@@ -1742,8 +1743,9 @@
       "patterns": [
         "VLV-x.CNDx.DESC"
       ],
+      "numbered": true,
+      "firstNumber": 1,
       "values": [
-        "No condition",
         "Failed to open",
         "Failed to close"
       ]

@@ -283,6 +283,10 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none 
 .lookup-fields .tb { width: 100%; display: block; }
 .lookup-fields textarea.tb { height: 64px; margin-top: 6px; }
 .lookup-fields .caption { margin-top: 4px; }
+.lookup-fields .numbering { margin-top: 6px; }
+.lookup-fields div.numbering { display: flex; align-items: center; }
+.lookup-fields div.numbering > span { margin: 0 8px 0 24px; }
+.lookup-fields div.numbering .tb { width: 80px; }
 .lookup-fields .top { align-self: start; margin-top: 13px; }
 
 /* ---- Logic designer (LogicView.axaml) ---- */

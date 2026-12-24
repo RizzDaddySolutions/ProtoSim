@@ -7,8 +7,9 @@ using ProtoSim.Core.Simulation;
 namespace ProtoSim.Core.Lookups;
 
 /// <summary>
-/// A fixed list of texts for the String tags whose name matches a pattern. The number in the tag's name picks the value:
-/// with the pattern "PMP-xx.CNDx.DESC", CND0 always holds the first value and CND1 the second.
+/// A fixed list of texts for the String tags whose name matches a pattern. With <see cref="Numbered"/>, the number in the
+/// tag's name picks the value: with the pattern "PMP-x.CNDx.DESC" and first number 1, CND1 always holds the first value and
+/// CND2 the second. Without it, each endpoint's matching tags take the values in the order they are listed.
 /// </summary>
 public sealed class LookupTable
 {
@@ -18,10 +19,21 @@ public sealed class LookupTable
     /// <summary>Tag name patterns; a tag has to match one of them (see <see cref="LookupPattern"/>).</summary>
     public List<string> Patterns { get; set; } = [];
 
-    /// <summary>The values in order: number 0 in the tag's name, or no number, picks the first.</summary>
+    /// <summary>Whether the number in the tag's name picks the value; otherwise the tags take the values in order.</summary>
+    public bool Numbered { get; set; } = true;
+
+    /// <summary>
+    /// The number that picks the first value; a name without a number gets the first value too. New tables start at 0
+    /// (<see cref="DefaultFirstNumber"/>), but project files from before this setting existed counted from 1.
+    /// </summary>
+    public int FirstNumber { get; set; } = 1;
+
+    /// <summary>The first number of new tables, and of imported ones that don't say.</summary>
+    public const int DefaultFirstNumber = 0;
+
     public List<string> Values { get; set; } = [];
 
-    public LookupTable Clone() => new() { Id = Id, Name = Name, Patterns = [.. Patterns], Values = [.. Values] };
+    public LookupTable Clone() => new() { Id = Id, Name = Name, Patterns = [.. Patterns], Numbered = Numbered, FirstNumber = FirstNumber, Values = [.. Values] };
 }
 
 /// <summary>The value a lookup table gives a tag, and the table's name to tell the user where it comes from.</summary>
@@ -74,11 +86,11 @@ public sealed class LookupPattern
 
     /// <summary>
     /// Whether <paramref name="name"/> matches. <paramref name="number"/> is the number in the name at the pattern's last
-    /// placeholder (all its digits, so CND1x picks 12 in CND12); 0 when there is none.
+    /// placeholder (all its digits, so CND1x picks 12 in CND12); null when there is none.
     /// </summary>
-    public bool Match(string name, out int number)
+    public bool Match(string name, out int? number)
     {
-        number = 0;
+        number = null;
         Match m;
         try
         {
@@ -102,14 +114,17 @@ public sealed class LookupPattern
     }
 }
 
-/// <summary>A tag that matches a lookup table. <see cref="Value"/> is null when the table has no value for its number.</summary>
-public sealed record LookupMatch(LookupTable Table, int Number, string? Value)
+/// <summary>
+/// A tag that matches a lookup table. <see cref="Number"/> is the number in its name, null without one or when the table
+/// doesn't use numbers. <see cref="Value"/> is null when the table has no value for the tag.
+/// </summary>
+public sealed record LookupMatch(LookupTable Table, int? Number, string? Value)
 {
     /// <summary>Why <paramref name="tag"/>, whose name matches, doesn't get its value from the table; null when it does.</summary>
     public string? Problem(SimTag tag) =>
-        tag.DataType != TagDataType.String ? "Not a String tag"
-        : tag.IsClientBound ? "Uses a remote tag"
-        : Value == null ? $"No value for number {Number}" : null;
+        !LookupSet.CanLookUp(tag) ? tag.IsClientBound && tag.DataType == TagDataType.String ? "Uses a remote tag" : "Not a String tag"
+        : Value != null ? null
+        : Number is { } n ? $"No value for number {n}" : "No value left in the list";
 }
 
 /// <summary>A project's lookup tables, ready for matching. Doesn't change once made.</summary>
@@ -123,37 +138,52 @@ public sealed class LookupSet
         _tables = tables.Select(t => t.Clone())
             .Select(t => (t, t.Patterns.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => new LookupPattern(p)).ToArray())).ToArray();
 
-    /// <summary>The first table with a pattern that matches the tag's name; null when there is none.</summary>
-    public LookupMatch? Match(string name)
+    /// <summary>Only String tags with the internal source take their value from a table.</summary>
+    internal static bool CanLookUp(SimTag tag) => tag.DataType == TagDataType.String && !tag.IsClientBound;
+
+    /// <summary>The first table with a pattern that matches the name, by its index, and the number in the name; table -1 when there is none.</summary>
+    private (int Table, int? Number) Find(string name)
     {
-        foreach (var (table, patterns) in _tables)
-            foreach (var pattern in patterns)
+        for (int i = 0; i < _tables.Length; i++)
+            foreach (var pattern in _tables[i].Patterns)
                 if (pattern.Match(name, out var number))
-                    return new(table, number, number < table.Values.Count ? table.Values[number] : null);
-        return null;
+                    return (i, number);
+        return (-1, null);
     }
 
-    /// <summary>The match for a tag. Only String tags with the internal source take their value from a table.</summary>
-    public LookupMatch? Match(SimTag tag) =>
-        _tables.Length == 0 || tag.DataType != TagDataType.String || tag.IsClientBound ? null : Match(tag.Name);
+    /// <summary>
+    /// The match of each of one endpoint's tags, null for tags no table matches. Takes all the endpoint's tags, in order,
+    /// because a table without numbers hands out its values in that order.
+    /// </summary>
+    public IEnumerable<(SimTag Tag, LookupMatch? Match)> Match(IEnumerable<SimTag> tags)
+    {
+        var next = new int[_tables.Length];
+        foreach (var tag in tags)
+        {
+            // Matching a name is much slower than this comparison, and names rarely change.
+            if (tag.LookupKey is not { } key || !ReferenceEquals(key.Set, this) || key.Name != tag.Name)
+                tag.LookupKey = key = (this, tag.Name, Find(tag.Name));
+            if (key.Found.Table < 0) { yield return (tag, null); continue; }
+            var table = _tables[key.Found.Table].Table;
+            int? number = table.Numbered ? key.Found.Number : null;
+            // Tags that can't take a value don't use one up.
+            int index = table.Numbered ? (number ?? table.FirstNumber) - table.FirstNumber : CanLookUp(tag) ? next[key.Found.Table]++ : -1;
+            yield return (tag, new(table, number, index >= 0 && index < table.Values.Count ? table.Values[index] : null));
+        }
+    }
 
     /// <summary>
-    /// Marks each tag with the value its table gives it, which also makes it read-only, and with
+    /// Marks each of one endpoint's tags with the value its table gives it, which also makes it read-only, and with
     /// <paramref name="writeValues"/> puts that value into the tag. Called a few times a second, so renamed tags and edited
     /// tables are picked up, and a value changed some other way is put back.
     /// </summary>
     public void Apply(IEnumerable<SimTag> tags, bool writeValues = true)
     {
-        foreach (var tag in tags)
+        foreach (var (tag, match) in Match(tags))
         {
-            // Matching a name is much slower than this comparison, and names rarely change.
-            var key = (this, tag.Name, tag.DataType, tag.IsClientBound);
-            if (!key.Equals(tag.LookupKey))
-            {
-                tag.LookupKey = key;
-                tag.Lookup = Match(tag) is { Value: { } value } match ? new LookupValue(match.Table.Name, value) : null;
-            }
-            if (!writeValues || tag.Lookup is not { } lookup || tag.Binding is not { } binding) continue;
+            if (match?.Value is not { } value || !CanLookUp(tag)) { tag.Lookup = null; continue; }
+            if (tag.Lookup is not { } lookup || lookup.Value != value || lookup.Table != match.Table.Name) tag.Lookup = lookup = new(match.Table.Name, value);
+            if (!writeValues || tag.Binding is not { } binding) continue;
             try
             {
                 if (ValueConverter.Format(binding.Read()) != lookup.Value) binding.Write(lookup.Value);

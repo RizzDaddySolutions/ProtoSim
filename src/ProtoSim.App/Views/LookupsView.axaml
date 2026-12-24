@@ -27,7 +27,7 @@
             </Button>
         </WrapPanel>
         <TextBlock DockPanel.Dock="Top" Classes="caption" TextWrapping="Wrap" Margin="0,0,0,8"
-                   Text="String tags whose names match a table's pattern always hold a value from its list. The number in the tag's name picks the value: CND0 gets the first, CND1 the second. A name without a number gets the first. When a tag matches several tables, the first one is used." />
+                   Text="String tags whose names match a table's pattern always hold a value from its list. When a tag matches several tables, the first one is used." />
 
         <Grid ColumnDefinitions="5*,16,6*">
             <Panel>
@@ -44,7 +44,7 @@
             </Panel>
 
             <Grid Grid.Column="2" RowDefinitions="Auto,Auto,3*,Auto,2*" IsVisible="{Binding HasTable}">
-                <Grid ColumnDefinitions="Auto,16,*" RowDefinitions="Auto,6,Auto,Auto">
+                <Grid ColumnDefinitions="Auto,16,*" RowDefinitions="Auto,6,Auto,Auto,Auto,Auto">
                     <TextBlock Text="Name" VerticalAlignment="Center" />
                     <StackPanel Grid.Column="2">
                         <TextBox Text="{Binding SelectedTable.Name, UpdateSourceTrigger=LostFocus}" />
@@ -54,7 +54,15 @@
                     <TextBox Grid.Row="2" Grid.Column="2" Text="{Binding SelectedTable.PatternsText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True"
                              Height="64" FontFamily="{DynamicResource MonoFont}" PlaceholderText="PMP-x.CNDx.DESC" />
                     <TextBlock Grid.Row="3" Grid.Column="2" Classes="caption" TextWrapping="Wrap" Margin="0,4,0,0"
-                               Text="One pattern per line: x or # is a number of any length, or none; * is any text. The last x or # is the number that picks the value." />
+                               Text="One pattern per line: x or # is a number of any length, or none; * is any text." />
+                    <TextBlock Grid.Row="4" Text="Numbering" VerticalAlignment="Center" Margin="0,6,0,0" />
+                    <StackPanel Grid.Row="4" Grid.Column="2" Orientation="Horizontal" Margin="0,6,0,0">
+                        <CheckBox Content="Use the Number in the Tag Name" IsChecked="{Binding SelectedTable.Numbered}" VerticalAlignment="Center" />
+                        <TextBlock Text="First Number" VerticalAlignment="Center" Margin="24,0,8,0" />
+                        <TextBox Text="{Binding SelectedTable.FirstNumberText, UpdateSourceTrigger=LostFocus}" Width="80" IsEnabled="{Binding SelectedTable.Numbered}"
+                                 ToolTip.Tip="The number that picks the first value" />
+                    </StackPanel>
+                    <TextBlock Grid.Row="5" Grid.Column="2" Classes="caption" TextWrapping="Wrap" Margin="0,4,0,0" Text="{Binding SelectedTable.NumberingHint}" />
                 </Grid>
 
                 <WrapPanel Grid.Row="1" Margin="0,12,0,2">

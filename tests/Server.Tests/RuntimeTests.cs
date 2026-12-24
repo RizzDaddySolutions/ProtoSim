@@ -66,7 +66,7 @@ public sealed class RuntimeTests : IAsyncLifetime
                     new TagDocument { Name = "PMP-01.CND2.DESC", Address = "PMP-01/CND2", DataType = Core.Data.TagDataType.String, Writable = true, Value = "old" },
                     new TagDocument { Name = "Message", Address = "Message", DataType = Core.Data.TagDataType.String, Value = "free text" },
                 ] }],
-                LookupTables = [new Core.Lookups.LookupTable { Name = "Conditions", Patterns = ["PMP-xx.CNDx.DESC"], Values = ["Normal", "High pressure", "Low flow"] }],
+                LookupTables = [new Core.Lookups.LookupTable { Name = "Conditions", Patterns = ["PMP-xx.CNDx.DESC"], FirstNumber = 0, Values = ["Normal", "High pressure", "Low flow"] }],
             };
             await rt.ApplyAsync(doc);
             var tags = Assert.Single(rt.Devices).Tags;
