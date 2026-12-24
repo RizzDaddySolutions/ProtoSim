@@ -166,8 +166,8 @@ public sealed class SimTag : ObservableObject
     [JsonIgnore]
     public LookupValue? Lookup { get => _lookup; internal set { if (SetProperty(ref _lookup, value)) UpdateWriteAccess(); } }
 
-    /// <summary>What <see cref="Lookup"/> was last worked out from.</summary>
-    internal (LookupSet Set, string Name, TagDataType Type, bool ClientBound)? LookupKey;
+    /// <summary>The table and number last found for the tag's name, so names aren't matched again and again.</summary>
+    internal (LookupSet Set, string Name, (int Table, int? Number) Found)? LookupKey;
     private void UpdateWriteAccess()
     {
         if (_binding is { } binding) binding.RemoteWritable = _writable && Lookup == null && (!IsClientBound || SourceWritable);

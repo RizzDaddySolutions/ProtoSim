@@ -456,7 +456,7 @@ function tagsTab(device, body) {
         const l = liveTag(t);
         const box = c.firstChild;
         if (!box || document.activeElement === box) return;
-        const hint = lookupHint(app.doc.lookupTables, t);
+        const hint = lookupHint(app.doc.lookupTables, t, device);
         const can = !hint && (!t.clientId || (!!l?.sourceWritable && !l?.sourceError));
         if (box.tagName === 'SELECT') { box.value = /^(true|1)$/i.test(l?.value ?? '') ? 'true' : 'false'; box.disabled = !can; }
         else { box.value = l?.value ?? ''; box.readOnly = !can; box.title = hint || ''; }

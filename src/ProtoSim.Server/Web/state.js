@@ -201,7 +201,7 @@ export function resolveRef(ref) {
   if (!device || !tag) return null;
   const live = liveDevice(device.name)?.tagMap.get(tag.name.toLowerCase());
   const bound = !!tag.clientId;
-  const lookup = lookupHint(app.doc.lookupTables, tag);
+  const lookup = lookupHint(app.doc.lookupTables, tag, device);
   return {
     display: `${device.name}/${tag.name}`, dataType: tag.dataType, value: live?.value ?? null, error: live?.error || live?.sourceError || null,
     writable: !lookup && (!bound || !!live?.sourceWritable),

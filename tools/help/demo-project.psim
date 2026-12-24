@@ -1727,8 +1727,10 @@
       "id": "lookup0pump01",
       "name": "Pump Conditions",
       "patterns": [
-        "PMP-xx.CNDx.DESC"
+        "PMP-x.CNDx.DESC"
       ],
+      "numbered": true,
+      "firstNumber": 1,
       "values": [
         "Low suction pressure",
         "High discharge pressure",
@@ -1739,8 +1741,10 @@
       "id": "lookup0valve1",
       "name": "Valve Conditions",
       "patterns": [
-        "VLV-xx.CNDx.DESC"
+        "VLV-x.CNDx.DESC"
       ],
+      "numbered": true,
+      "firstNumber": 1,
       "values": [
         "Failed to open",
         "Failed to close"

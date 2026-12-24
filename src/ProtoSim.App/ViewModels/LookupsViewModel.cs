@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Windows.Input;
 using ProtoSim.App.Mvvm;
 using ProtoSim.App.Platform;
@@ -91,9 +92,9 @@ public sealed class LookupsViewModel : ObservableObject
         if (!isShown || _ticks++ % 4 != 0) return;
         var matches = Tables.ToDictionary(t => t.Id, _ => new List<LookupMatchRow>());
         foreach (var d in _devices())
-            foreach (var t in d.Tags)
-                if (_set!.Match(t.Tag.Name) is { } match && matches.TryGetValue(match.Table.Id, out var rows))
-                    rows.Add(new($"{d.Name}/{t.Tag.Name}", match.Problem(t.Tag) is { } problem ? string.Empty : match.Value!, match.Problem(t.Tag) ?? string.Empty));
+            foreach (var (tag, match) in _set!.Match(d.Tags.Select(t => t.Tag)))
+                if (match != null && matches.TryGetValue(match.Table.Id, out var rows))
+                    rows.Add(new($"{d.Name}/{tag.Name}", match.Problem(tag) is { } problem ? string.Empty : match.Value!, match.Problem(tag) ?? string.Empty));
         foreach (var t in Tables) t.SetMatches(matches[t.Id]);
     }
 
@@ -104,7 +105,7 @@ public sealed class LookupsViewModel : ObservableObject
     {
         int n = 1;
         while (!IsNameFree($"Lookup {n}", null)) n++;
-        var table = new LookupTableViewModel(new LookupTable { Name = $"Lookup {n}" }, this);
+        var table = new LookupTableViewModel(new LookupTable { Name = $"Lookup {n}", FirstNumber = LookupTable.DefaultFirstNumber }, this);
         Tables.Add(table);
         SelectedTable = table;
         OnChanged();
@@ -142,7 +143,7 @@ public sealed class LookupsViewModel : ObservableObject
     private void EditValues()
     {
         if (SelectedTable is not { } table) return;
-        var text = TextPromptDialog.AskLines("Edit Values", "One value per line. The first line is number 1.", string.Join('\n', table.Values.Select(v => v.Value)));
+        var text = TextPromptDialog.AskLines("Edit Values", table.Numbered ? $"One value per line. The first line is number {table.FirstNumber}." : "One value per line, in the order the tags take them.", string.Join('\n', table.Values.Select(v => v.Value)));
         if (text == null) return;
         text = text.ReplaceLineEndings("\n").TrimEnd();
         table.SetValues(text.Length == 0 ? [] : text.Split('\n').Select(v => v.Trim()));
@@ -194,6 +195,8 @@ public sealed class LookupTableViewModel : ObservableObject
     private string _name;
     private string? _nameError;
     private string _patternsText;
+    private bool _numbered;
+    private int _firstNumber;
     private IReadOnlyList<LookupMatchRow> _matches = [];
 
     public LookupTableViewModel(LookupTable model, LookupsViewModel owner)
@@ -202,7 +205,9 @@ public sealed class LookupTableViewModel : ObservableObject
         Id = model.Id;
         _name = model.Name;
         _patternsText = string.Join('\n', model.Patterns);
-        foreach (var v in model.Values) Values.Add(new LookupValueViewModel(Values.Count + 1, v, owner));
+        _numbered = model.Numbered;
+        _firstNumber = model.FirstNumber;
+        foreach (var v in model.Values) Values.Add(new LookupValueViewModel(FirstRow + Values.Count, v, owner));
     }
 
     public string Id { get; }
@@ -235,6 +240,47 @@ public sealed class LookupTableViewModel : ObservableObject
         }
     }
 
+    /// <summary>Whether the number in a tag's name picks its value; otherwise the tags take the values in order.</summary>
+    public bool Numbered
+    {
+        get => _numbered;
+        set
+        {
+            if (!SetProperty(ref _numbered, value)) return;
+            OnPropertyChanged(nameof(NumberingHint));
+            Renumber();
+        }
+    }
+
+    public int FirstNumber => _firstNumber;
+
+    /// <summary>The number that picks the first value, as typed; anything but a whole number is refused.</summary>
+    public string FirstNumberText
+    {
+        get => _firstNumber.ToString(CultureInfo.InvariantCulture);
+        set
+        {
+            if (int.TryParse(value?.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n <= LookupFiles.MaxNumber && n != _firstNumber)
+            {
+                _firstNumber = n;
+                Renumber();
+            }
+            OnPropertyChanged();
+        }
+    }
+
+    public string NumberingHint => Numbered
+        ? "The last x or # is the number that picks the value. A name without a number gets the first value."
+        : "The matching String tags of each endpoint take the values in the order they are listed.";
+
+    private int FirstRow => LookupFiles.FirstRow(new LookupTable { Numbered = _numbered, FirstNumber = _firstNumber });
+
+    private void Renumber()
+    {
+        for (int i = 0; i < Values.Count; i++) Values[i].Number = FirstRow + i;
+        _owner.OnChanged();
+    }
+
     private List<string> Patterns => _patternsText.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
     public string PatternSummary => string.Join(", ", Patterns);
     public ObservableCollection<LookupValueViewModel> Values { get; } = [];
@@ -256,18 +302,19 @@ public sealed class LookupTableViewModel : ObservableObject
     {
         var list = values.ToList();
         Values.Clear();
-        foreach (var v in list) Values.Add(new LookupValueViewModel(Values.Count + 1, v, _owner));
+        foreach (var v in list) Values.Add(new LookupValueViewModel(FirstRow + Values.Count, v, _owner));
         OnPropertyChanged(nameof(ValueCount));
         _owner.OnChanged();
     }
 
-    public LookupTable ToModel() => new() { Id = Id, Name = Name, Patterns = Patterns, Values = Values.Select(v => v.Value).ToList() };
+    public LookupTable ToModel() => new() { Id = Id, Name = Name, Patterns = Patterns, Numbered = Numbered, FirstNumber = FirstNumber, Values = Values.Select(v => v.Value).ToList() };
 }
 
 public sealed class LookupValueViewModel(int number, string value, LookupsViewModel owner) : ObservableObject
 {
+    private int _number = number;
     private string _value = value;
 
-    public int Number { get; } = number;
+    public int Number { get => _number; set => SetProperty(ref _number, value); }
     public string Value { get => _value; set { if (SetProperty(ref _value, value ?? string.Empty)) owner.OnChanged(); } }
 }
