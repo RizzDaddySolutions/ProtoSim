@@ -59,6 +59,10 @@ const SHOTS = {
     await p.locator('#main .dg').first().evaluate(grid => { grid.scrollLeft = 228; }); // from the Type column on
     await p.waitForTimeout(500);
   }, '#main .dg'],
+  'lookups': [async p => {
+    await p.click('.menubar >> text="Simulation"'); await p.click('.flyout >> text="Lookup Tables"');
+    await p.waitForTimeout(1500);
+  }, main],
   'logic': [async p => {
     await p.keyboard.press('Control+l'); await p.waitForTimeout(1200);
     await p.click('#main button:has-text("Run")'); await p.waitForTimeout(1500);

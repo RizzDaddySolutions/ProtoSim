@@ -14,7 +14,7 @@ namespace ProtoSim.App.ViewModels;
 
 /// <summary>
 /// One tab in the strip above the content area: a page the user has visited (an endpoint, a remote endpoint, the logic
-/// designer, equipment and dashboards). The web UI's tab strip (Web/tabs.js) works the same way.
+/// designer, equipment and dashboards, lookup tables). The web UI's tab strip (Web/tabs.js) works the same way.
 /// </summary>
 public sealed class PageTabViewModel : ObservableObject
 {
@@ -29,7 +29,7 @@ public sealed class PageTabViewModel : ObservableObject
         CloseCommand = new RelayCommand(() => close(this));
     }
 
-    /// <summary>The page's view model (DeviceViewModel, ClientViewModel, LogicViewModel, EquipmentViewModel or LogViewModel).</summary>
+    /// <summary>The page's view model (DeviceViewModel, ClientViewModel, LogicViewModel, EquipmentViewModel, LookupsViewModel or LogViewModel).</summary>
     public object Page { get; }
     public ICommand ShowCommand { get; }
     public ICommand CloseCommand { get; }
@@ -94,6 +94,7 @@ public sealed partial class MainViewModel
         ClientViewModel c => c.Name,
         LogicViewModel => "Logic Designer",
         EquipmentViewModel => "Equipment and Dashboards",
+        LookupsViewModel => "Lookup Tables",
         // Desktop only: the web UI has no log viewer page (View > Log viewer isn't offered in a browser).
         LogViewModel => "Log viewer",
         _ => null,
@@ -107,6 +108,7 @@ public sealed partial class MainViewModel
             case ClientViewModel c: SelectedClient = c; break;
             case LogicViewModel: ShowLogic(); break;
             case EquipmentViewModel: ShowEquipment(); break;
+            case LookupsViewModel: ShowLookups(); break;
             case LogViewModel: ShowLogViewer(); break;
         }
     }
@@ -156,7 +158,7 @@ public sealed partial class MainViewModel
         {
             DeviceViewModel d => doc.Devices.FirstOrDefault(dd => string.Equals(dd.Name, savedNames.TryGetValue(d, out var name) ? name : d.Name, StringComparison.OrdinalIgnoreCase)),
             ClientViewModel c => doc.Clients.FirstOrDefault(cd => cd.Id == c.Session.Id),
-            LogicViewModel or EquipmentViewModel => doc,
+            LogicViewModel or EquipmentViewModel or LookupsViewModel => doc,
             _ => null,
         };
     }
@@ -205,6 +207,9 @@ public sealed partial class MainViewModel
                 break;
             case EquipmentViewModel when saved is ProjectDocument doc:
                 Equipment.Load(Clone(doc.Equipment), Clone(doc.Dashboards));
+                break;
+            case LookupsViewModel when saved is ProjectDocument doc:
+                Lookups.Load(doc.LookupTables);
                 break;
         }
         TagDirectory.Refresh(Devices, Clients.Select(c => c.Session));
@@ -286,6 +291,7 @@ public sealed partial class MainViewModel
     {
         "logic" => Logic,
         "equipment" => Equipment,
+        "lookups" => Lookups,
         "log" => GlobalLog,
         _ when key.StartsWith("device:", StringComparison.Ordinal) =>
             Devices.FirstOrDefault(d => string.Equals(d.Name, key[7..], StringComparison.OrdinalIgnoreCase)),
@@ -313,7 +319,7 @@ public sealed partial class MainViewModel
     // ---- Unsaved changes, page by page ----
 
     /// <summary>
-    /// Which part of the project a page edits: "device:{name}", "client:{id}", "logic" or "equipment" (the same keys as the
+    /// Which part of the project a page edits: "device:{name}", "client:{id}", "logic", "equipment" or "lookups" (the same keys as the
     /// web UI). A renamed endpoint has a new key, so it counts as changed until the project is saved.
     /// </summary>
     private static string? PageKey(object page) => page switch
@@ -322,6 +328,7 @@ public sealed partial class MainViewModel
         ClientViewModel c => "client:" + c.Session.Id,
         LogicViewModel => "logic",
         EquipmentViewModel => "equipment",
+        LookupsViewModel => "lookups",
         LogViewModel => "log",
         _ => null,
     };
@@ -335,6 +342,7 @@ public sealed partial class MainViewModel
             ClientViewModel c => Signature(c.Session.ToDocument()),
             LogicViewModel => LogicSignature(Logic.ToModels(), Logic.InstanceModels(), Logic.ScanMs, Logic.AutoRun),
             EquipmentViewModel => Signature(new { Equipment = Equipment.ToModels(), Dashboards = Equipment.DashboardModels() }),
+            LookupsViewModel => Signature(Lookups.ToModels()),
             _ => null,
         };
         if (now == null) return false;
@@ -356,6 +364,7 @@ public sealed partial class MainViewModel
         {
             ["logic"] = LogicSignature(doc.Logic, doc.LogicInstances, doc.LogicScanMs, doc.LogicAutoRun),
             ["equipment"] = Signature(new { doc.Equipment, doc.Dashboards }),
+            ["lookups"] = Signature(doc.LookupTables),
         };
         foreach (var d in doc.Devices) pages["device:" + d.Name.ToLowerInvariant()] = DeviceSignature(d);
         foreach (var c in doc.Clients) pages["client:" + c.Id] = Signature(c);

@@ -12,6 +12,7 @@ import { devicePage, deviceLogArrived } from './device.js';
 import { clientPage } from './client.js';
 import { logicPage } from './logic.js';
 import { dashboardPage } from './dashboard.js';
+import { lookupsPage } from './lookups.js';
 import { buildTabs, projectSaved, removeLogicTab } from './tabs.js';
 
 const $ = id => document.getElementById(id);
@@ -115,10 +116,12 @@ function buildShell() {
         { label: 'Add Local Endpoint', items: addDeviceItems },
         { label: 'Duplicate Local Endpoint', disabled: !selectedDevice(), action: duplicateSelected },
         { label: 'Move Local Endpoint to Group', disabled: !selectedDevice(), items: () => (selectedDevice() ? groupMenuItems(selectedDevice(), true) : []) },
-        { label: 'Remove Selected', disabled: !app.selection || app.selection.kind === 'logic' || app.selection.kind === 'equipment', action: removeSelected },
+        { label: 'Remove Selected', disabled: !app.selection || app.selection.kind === 'logic' || app.selection.kind === 'equipment' || app.selection.kind === 'lookups', action: removeSelected },
         '-',
         { label: 'Start All Local Endpoints', gesture: 'F5', action: startAllDevices },
         { label: 'Stop All Local Endpoints', gesture: 'Shift+F5', action: stopAllDevices },
+        '-',
+        { label: 'Lookup Tables', title: 'Give String tags fixed values from a list, by a pattern in their names', action: showLookups },
       ],
     },
     {
@@ -264,6 +267,7 @@ function showSelection(force = false) {
   if (d) page = devicePage(d);
   else if (c) page = clientPage(c);
   else if (sel?.kind === 'equipment') page = dashboardPage({ onOpenProgram: openInDesigner });
+  else if (sel?.kind === 'lookups') page = lookupsPage();
   clear(main).append(page ? page.element : welcome());
 }
 
@@ -278,6 +282,8 @@ function welcome() {
 }
 
 function showEquipment() { select({ kind: 'equipment', key: '' }); }
+
+function showLookups() { select({ kind: 'lookups', key: '' }); }
 
 /** Shows a program in the logic designer (from logic attached to an equipment node). */
 function openInDesigner(program, instance) {
@@ -393,7 +399,7 @@ async function newProject() {
   if (!await confirmBox('New Project', 'Replace the server\'s project with an empty one? Endpoints, clients and logic are removed; unsaved changes are lost.', 'Yes')) return;
   await flush();
   await loading('Creating project…', async () => {
-    await api.put('/project', { version: 1, devices: [], clients: [], logic: [], logicInstances: [], equipment: [], dashboards: [] });
+    await api.put('/project', { version: 1, devices: [], clients: [], logic: [], logicInstances: [], equipment: [], dashboards: [], lookupTables: [] });
     app.selection = null;
     await reload();
   });

@@ -52,7 +52,7 @@ public sealed class ProjectTagDirectory : ITagDirectory
             return remote.Tag.ValueText;
         }
         if (!tag.Writable || !tag.CanEditValue)
-            throw new InvalidOperationException(tag.SourceError ?? "The tag is read-only.");
+            throw new InvalidOperationException(tag.ReadOnlyReason ?? "The tag is read-only.");
         return ValueConverter.Format((tag.Binding ?? throw new InvalidOperationException("The tag address is invalid.")).Read());
     }
 
@@ -106,7 +106,7 @@ public sealed class ProjectTagDirectory : ITagDirectory
         catch (Exception) { value = string.Empty; }
         bool canEdit = tag.CanEditValue && tag.Binding != null;
         return new(display, tag.DataType, value, canEdit,
-            tag.SourceError ?? (tag.Binding == null ? local.Tag.Error ?? "The tag address is invalid." : canEdit ? null : "The remote source tag is read-only."),
+            tag.SourceError ?? (tag.Binding == null ? local.Tag.Error ?? "The tag address is invalid." : tag.ReadOnlyReason),
             tag.Writable);
     }
 
@@ -132,7 +132,7 @@ public sealed class ProjectTagDirectory : ITagDirectory
         }
         else if (_localTags.TryGetValue(tag, out var local))
         {
-            if (!tag.CanEditValue) throw new InvalidOperationException(tag.SourceError ?? "The remote source tag is read-only.");
+            if (!tag.CanEditValue) throw new InvalidOperationException(tag.ReadOnlyReason);
             local.Tag.ValueText = ValueConverter.Format(converted);
             if (local.Tag.Error is { } error) throw new InvalidOperationException(error);
         }

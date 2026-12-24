@@ -288,6 +288,7 @@ public static class BlockLibrary
             }
             if (string.IsNullOrWhiteSpace(reference)) { Error = "choose a tag"; return; }
             if (tag?.Binding is not { } b) { Error = tag == null ? $"no tag '{reference}'" : $"'{reference}' has an invalid address"; return; }
+            if (tag.Lookup != null) { Error = tag.ReadOnlyReason; return; }
             Error = null;
             if (!B(1)) return;
             double v = In[0];

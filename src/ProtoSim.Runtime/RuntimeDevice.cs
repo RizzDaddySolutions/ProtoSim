@@ -257,7 +257,7 @@ public sealed class RuntimeDevice(IProtocolPlugin plugin, string name, object se
         error = null;
         if (!tag.CanEditValue)
         {
-            error = tag.SourceError ?? "The source tag is read-only or unavailable.";
+            error = tag.ReadOnlyReason;
             return false;
         }
         if (tag.Binding is not { } b)

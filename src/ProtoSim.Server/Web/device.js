@@ -11,6 +11,7 @@ import { dataGrid } from './grid.js';
 import { propertyGrid, setGridEnabled } from './forms.js';
 import { logView } from './logview.js';
 import { select } from './nav.js';
+import { lookupHint } from './lookupmatch.js';
 import { addTagsToNode, buildEquipment } from './dashboard.js';
 
 const lastTab = new Map(); // device name -> tab, like the desktop's SelectedTabIndex per device
@@ -455,9 +456,10 @@ function tagsTab(device, body) {
         const l = liveTag(t);
         const box = c.firstChild;
         if (!box || document.activeElement === box) return;
-        const can = !t.clientId || (!!l?.sourceWritable && !l?.sourceError);
+        const hint = lookupHint(app.doc.lookupTables, t);
+        const can = !hint && (!t.clientId || (!!l?.sourceWritable && !l?.sourceError));
         if (box.tagName === 'SELECT') { box.value = /^(true|1)$/i.test(l?.value ?? '') ? 'true' : 'false'; box.disabled = !can; }
-        else { box.value = l?.value ?? ''; box.readOnly = !can; }
+        else { box.value = l?.value ?? ''; box.readOnly = !can; box.title = hint || ''; }
       },
     },
     { header: h('label', { class: 'check' }, writeAll, 'Writeable'), width: 134, cls: 'check', render: (t, c) => c.append(checkbox(t.writable, v => { t.writable = v; if (v) t.simulation.kind = 'None'; edit(); grid.updateRow(t); headerChecks(); })) },

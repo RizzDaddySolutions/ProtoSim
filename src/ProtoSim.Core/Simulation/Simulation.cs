@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json.Serialization;
 using ProtoSim.Core.Data;
+using ProtoSim.Core.Lookups;
 
 namespace ProtoSim.Core.Simulation;
 
@@ -152,10 +153,24 @@ public sealed class SimTag : ObservableObject
     [JsonIgnore]
     public string? SourceError { get => _sourceError; set => SetProperty(ref _sourceError, value); }
     [JsonIgnore]
-    public bool CanEditValue => !IsClientBound || (SourceWritable && SourceError == null);
+    public bool CanEditValue => Lookup == null && (!IsClientBound || (SourceWritable && SourceError == null));
+
+    /// <summary>Why the value can't be changed by hand; null when it can.</summary>
+    [JsonIgnore]
+    public string? ReadOnlyReason =>
+        CanEditValue ? null : Lookup is { } l ? $"Set by the lookup table '{l.Table}'." : SourceError ?? "The source tag is read-only or unavailable.";
+
+    private LookupValue? _lookup;
+
+    /// <summary>The fixed value from a lookup table, or null. Nothing else may change the tag while it is set (see <see cref="LookupSet.Apply"/>).</summary>
+    [JsonIgnore]
+    public LookupValue? Lookup { get => _lookup; internal set { if (SetProperty(ref _lookup, value)) UpdateWriteAccess(); } }
+
+    /// <summary>What <see cref="Lookup"/> was last worked out from.</summary>
+    internal (LookupSet Set, string Name, TagDataType Type, bool ClientBound)? LookupKey;
     private void UpdateWriteAccess()
     {
-        if (_binding is { } binding) binding.RemoteWritable = _writable && (!IsClientBound || SourceWritable);
+        if (_binding is { } binding) binding.RemoteWritable = _writable && Lookup == null && (!IsClientBound || SourceWritable);
         OnPropertyChanged(nameof(IsClientBound));
         OnPropertyChanged(nameof(CanEditValue));
     }

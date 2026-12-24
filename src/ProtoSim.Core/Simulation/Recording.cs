@@ -320,7 +320,7 @@ public sealed class TagReplayer : IDisposable
     {
         var tag = _resolve(s.Tag);
         var binding = tag?.Binding;
-        if (binding == null) return;
+        if (binding == null || tag!.Lookup != null) return; // a lookup table's value never changes
         try
         {
             binding.Write(ValueConverter.Parse(s.Value, binding.DataType));

@@ -55,6 +55,41 @@ public sealed class RuntimeTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Lookup_tables_set_string_tags_and_are_saved_with_the_project()
+    {
+        await using (var rt = NewRuntime())
+        {
+            var doc = new ProjectDocument
+            {
+                Devices = [new DeviceDocument { PluginId = "opc-ua", Name = "Plant", Tags =
+                [
+                    new TagDocument { Name = "PMP-01.CND2.DESC", Address = "PMP-01/CND2", DataType = Core.Data.TagDataType.String, Writable = true, Value = "old" },
+                    new TagDocument { Name = "Message", Address = "Message", DataType = Core.Data.TagDataType.String, Value = "free text" },
+                ] }],
+                LookupTables = [new Core.Lookups.LookupTable { Name = "Conditions", Patterns = ["PMP-xx.CNDx.DESC"], Values = ["High pressure", "Low flow"] }],
+            };
+            await rt.ApplyAsync(doc);
+            var tags = Assert.Single(rt.Devices).Tags;
+            Assert.Equal("Low flow", RuntimeDevice.ReadText(tags[0]));
+            Assert.Equal("free text", RuntimeDevice.ReadText(tags[1]));
+            Assert.False(RuntimeDevice.TryWrite(tags[0], "x", out var error));
+            Assert.Equal("Set by the lookup table 'Conditions'.", error);
+            Assert.True(RuntimeDevice.TryWrite(tags[1], "x", out _));
+
+            doc.LookupTables[0].Values[1] = "No flow";
+            await rt.ApplyAsync(doc);
+            Assert.Equal("No flow", RuntimeDevice.ReadText(rt.Devices[0].Tags[0]));
+            await rt.SaveAsync();
+        }
+        await using (var rt = NewRuntime())
+        {
+            await rt.OpenAsync();
+            Assert.Equal("Conditions", Assert.Single((await rt.ToDocumentAsync()).LookupTables).Name);
+            Assert.False(rt.Devices[0].Tags[0].CanEditValue);
+        }
+    }
+
+    [Fact]
     public async Task Changing_a_tag_to_string_stops_its_simulation_and_changing_it_back_keeps_the_new_settings()
     {
         await using var rt = NewRuntime();

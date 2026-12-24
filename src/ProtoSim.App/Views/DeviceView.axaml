@@ -334,7 +334,7 @@
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <Grid>
-                                            <TextBox Text="{Binding ValueText, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" FontFamily="{DynamicResource MonoFont}" MinWidth="100" IsReadOnly="{Binding !CanEditValue}" IsVisible="{Binding !IsBoolean}" GotFocus="OnTagValueGotFocus" LostFocus="OnTagValueLostFocus" />
+                                            <TextBox Text="{Binding ValueText, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" FontFamily="{DynamicResource MonoFont}" MinWidth="100" IsReadOnly="{Binding !CanEditValue}" IsVisible="{Binding !IsBoolean}" ToolTip.Tip="{Binding LookupHint}" GotFocus="OnTagValueGotFocus" LostFocus="OnTagValueLostFocus" />
                                             <ComboBox Classes="grid booleanValue" ItemsSource="{x:Static vm:TagViewModel.BooleanValues}" SelectedItem="{Binding BooleanValue, Mode=TwoWay}"
                                                       MinWidth="90" IsVisible="{Binding IsBoolean}" IsEnabled="{Binding CanEditValue}" ToolTip.Tip="Choose the Boolean tag value" />
                                         </Grid>
