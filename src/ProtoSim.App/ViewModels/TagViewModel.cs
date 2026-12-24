@@ -41,6 +41,9 @@ public sealed class TagViewModel : ObservableObject, IEditableRow
     public bool UsesInterval => CanSimulate && SimulationSettings.UsesInterval(Tag.Simulation.Kind);
     public bool CanConfigureSimulation => CanSimulate && !Tag.Writable;
     public bool CanEditValue => Tag.CanEditValue;
+
+    /// <summary>Tooltip of the value: which lookup table sets it, or null.</summary>
+    public string? LookupHint => Tag.Lookup == null ? null : Tag.ReadOnlyReason;
     private IReadOnlyList<ClientSourceOption> _sourceOptions = [];
     public IReadOnlyList<ClientSourceOption> SourceOptions => _sourceOptions;
     public ClientSourceOption? SelectedSource
@@ -108,7 +111,7 @@ public sealed class TagViewModel : ObservableObject, IEditableRow
     {
         var binding = Tag.Binding;
         if (binding == null) return;
-        if (userEdit && !CanEditValue) { Error = Tag.SourceError ?? "The remote source tag is read-only."; return; }
+        if (userEdit && !CanEditValue) { Error = Tag.ReadOnlyReason; return; }
         try
         {
             binding.Write(value);
@@ -132,6 +135,11 @@ public sealed class TagViewModel : ObservableObject, IEditableRow
             OnPropertyChanged(nameof(CanSimulate));
             OnPropertyChanged(nameof(CanConfigureSimulation));
             RaiseSimulationShape();
+        }
+        if (e.PropertyName == nameof(SimTag.Lookup))
+        {
+            OnPropertyChanged(nameof(CanEditValue));
+            OnPropertyChanged(nameof(LookupHint));
         }
         if (e.PropertyName is nameof(SimTag.ClientId) or nameof(SimTag.ClientTagId) or nameof(SimTag.SourceWritable) or nameof(SimTag.SourceError) or nameof(SimTag.Writable))
         {

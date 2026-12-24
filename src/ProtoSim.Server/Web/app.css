@@ -272,6 +272,19 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none 
 .dg-empty { padding: 12px; color: var(--muted); }
 .dg .row-error { box-shadow: none; }
 
+/* ---- Lookup Tables page (LookupsView.axaml) ---- */
+.lookup-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); column-gap: 16px; }
+.lookup-detail { display: flex; flex-direction: column; min-height: 0; }
+.lookup-detail > .sectionHeader { margin: 12px 0 6px; }
+.lookup-detail > .dg { flex: 3 1 0; }
+.lookup-detail > .dg.matches { flex: 2 1 0; }
+.lookup-detail > .toolbar-row.values { margin: 12px 0 2px; }
+.lookup-fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 16px; align-items: center; flex: none; }
+.lookup-fields .tb { width: 100%; display: block; }
+.lookup-fields textarea.tb { height: 64px; margin-top: 6px; }
+.lookup-fields .caption { margin-top: 4px; }
+.lookup-fields .top { align-self: start; margin-top: 13px; }
+
 /* ---- Logic designer (LogicView.axaml) ---- */
 .logic { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .logic .menubar { padding: 2px 4px; }

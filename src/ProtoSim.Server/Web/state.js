@@ -3,6 +3,7 @@
 
 import { api, enc } from './api.js';
 import { debounce, showError } from './ui.js';
+import { lookupHint } from './lookupmatch.js';
 
 export const app = {
   doc: null,
@@ -89,6 +90,8 @@ export function normalize(doc) {
   for (const i of doc.logicInstances) i.arguments ||= {};
   doc.equipment ||= [];
   doc.dashboards ||= [];
+  doc.lookupTables ||= [];
+  for (const t of doc.lookupTables) { t.patterns ||= []; t.values ||= []; }
   const nodes = list => { for (const n of list) { n.children ||= []; n.tags ||= []; n.logic ||= []; n.description ??= ''; for (const t of n.tags) { t.direction ||= 'Input'; t.label ??= ''; } nodes(n.children); } };
   nodes(doc.equipment);
   for (const d of doc.dashboards) { d.panels ||= []; d.includeReadOnly ??= !!d.includeOutputs; delete d.includeOutputs; for (const p of d.panels) { p.order ||= []; p.hidden ||= []; } }
@@ -198,9 +201,10 @@ export function resolveRef(ref) {
   if (!device || !tag) return null;
   const live = liveDevice(device.name)?.tagMap.get(tag.name.toLowerCase());
   const bound = !!tag.clientId;
+  const lookup = lookupHint(app.doc.lookupTables, tag);
   return {
     display: `${device.name}/${tag.name}`, dataType: tag.dataType, value: live?.value ?? null, error: live?.error || live?.sourceError || null,
-    writable: !bound || !!live?.sourceWritable,
+    writable: !lookup && (!bound || !!live?.sourceWritable),
     // The tag's Writeable setting (external clients may write it), as the desktop's TagProbe.Writeable.
     writeable: !!tag.writable,
     write: value => api.put(`/devices/${enc(device.name)}/tags/${enc(tag.name)}/value`, { value }),

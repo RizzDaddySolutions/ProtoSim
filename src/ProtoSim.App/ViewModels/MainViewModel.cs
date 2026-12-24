@@ -54,6 +54,7 @@ public sealed partial class MainViewModel : ObservableObject
         Logic.SaveProjectAsync = () => SaveAsync(false);
         Equipment = new EquipmentViewModel(TagDirectory, Logic);
         Equipment.ShowProgram = OpenProgramInDesigner;
+        Lookups = new LookupsViewModel(() => Devices);
         Logging = new LoggingService();
         GlobalLog = new LogViewModel(Logging.ViewerLog, Logging);
         Devices.CollectionChanged += OnLogSourcesChanged;
@@ -76,6 +77,7 @@ public sealed partial class MainViewModel : ObservableObject
         ExitCommand = new RelayCommand(() => Modal.MainWindow?.Close());
         ShowLogicCommand = new RelayCommand(ShowLogic);
         ShowEquipmentCommand = new RelayCommand(ShowEquipment);
+        ShowLookupsCommand = new RelayCommand(ShowLookups);
         ToggleLeftPanelCommand = new RelayCommand(() => LeftPanelCollapsed = !LeftPanelCollapsed);
         ToggleLogicDockCommand = new RelayCommand(ToggleLogicDock);
         Logic.ToggleDockCommand = ToggleLogicDockCommand;
@@ -112,6 +114,10 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>The equipment model and dashboards (the Equipment page).</summary>
     public EquipmentViewModel Equipment { get; }
     public ICommand ShowEquipmentCommand { get; }
+
+    /// <summary>Fixed values for String tags (the Lookup Tables page).</summary>
+    public LookupsViewModel Lookups { get; }
+    public ICommand ShowLookupsCommand { get; }
     public ICommand ToggleLogicDockCommand { get; }
 
     public string LogicSummary =>
@@ -245,6 +251,7 @@ public sealed partial class MainViewModel : ObservableObject
             SaveTagValues();
         }
         RefreshClients();
+        if (!IsLoadingProject) Lookups.Refresh(ReferenceEquals(_selected, Lookups), writeValues: _remote == null);
         foreach (var d in Devices) d.Refresh(ReferenceEquals(d, _selected));
         Logic.Refresh(Devices, IsLogicSelected || _logicWindow != null, Clients.Select(c => c.Session));
         Equipment.Refresh(ReferenceEquals(_selected, Equipment));
@@ -486,6 +493,14 @@ public sealed partial class MainViewModel : ObservableObject
         Selected = Equipment;
     }
 
+    private void ShowLookups()
+    {
+        _selectedDevice = null;
+        SelectedClient = null;
+        OnPropertyChanged(nameof(SelectedDevice));
+        Selected = Lookups;
+    }
+
     /// <summary>Opens <paramref name="program"/> in the logic designer (from logic attached to an equipment node).</summary>
     private void OpenProgramInDesigner(ProgramViewModel program)
     {
@@ -586,7 +601,7 @@ public sealed partial class MainViewModel : ObservableObject
             });
             return;
         }
-        if ((Devices.Count > 0 || Clients.Count > 0 || _legacyClients.Count > 0 || Logic.Programs.Count > 0 || Equipment.Nodes.Count > 0) && !Confirm("Close the current project? Unsaved changes will be lost.")) return;
+        if ((Devices.Count > 0 || Clients.Count > 0 || _legacyClients.Count > 0 || Logic.Programs.Count > 0 || Equipment.Nodes.Count > 0 || Lookups.Tables.Count > 0) && !Confirm("Close the current project? Unsaved changes will be lost.")) return;
         await ClearAsync();
         _filePath = null;
         _savedConfiguration = null;
@@ -606,6 +621,7 @@ public sealed partial class MainViewModel : ObservableObject
             // Only the local copy of a server's project goes away; everything keeps running on the server.
             Logic.Clear();
             Equipment.Clear();
+            Lookups.Clear();
             foreach (var d in Devices) d.RemoveAllTags();
             Devices.Clear();
             _selectedDevice = null;
@@ -615,6 +631,7 @@ public sealed partial class MainViewModel : ObservableObject
         await Logic.StopAsync();
         Logic.Clear();
         Equipment.Clear();
+        Lookups.Clear();
         foreach (var d in Devices.ToList())
         {
             await d.StopRecordAndReplayAsync();
@@ -720,6 +737,8 @@ public sealed partial class MainViewModel : ObservableObject
             Logic.Load(doc.Logic, doc.LogicInstances, doc.LogicScanMs, doc.LogicAutoRun);
             TagDirectory.Refresh(Devices, Clients.Select(c => c.Session));
             Equipment.Load(doc.Equipment, doc.Dashboards);
+            Lookups.Load(doc.LookupTables);
+            Lookups.Apply(writeValues: path != null); // before the endpoints start
 
             _filePath = path;
             _savedConfiguration = path == null ? null : ConfigurationText();
@@ -862,6 +881,7 @@ public sealed partial class MainViewModel : ObservableObject
         doc.LogicAutoRun = Logic.AutoRun;
         doc.Equipment = Equipment.ToModels();
         doc.Dashboards = Equipment.DashboardModels();
+        doc.LookupTables = Lookups.ToModels();
         return doc;
     }
 
@@ -941,7 +961,7 @@ public sealed partial class MainViewModel : ObservableObject
     private async Task ConnectServerAsync(RemoteClient client, ServerInfoDto info)
     {
         if (_remote != null) await DisconnectServerAsync(quiet: true);
-        else if ((Devices.Count > 0 || Clients.Count > 0 || _legacyClients.Count > 0 || Logic.Programs.Count > 0 || Equipment.Nodes.Count > 0) && _filePath == null &&
+        else if ((Devices.Count > 0 || Clients.Count > 0 || _legacyClients.Count > 0 || Logic.Programs.Count > 0 || Equipment.Nodes.Count > 0 || Lookups.Tables.Count > 0) && _filePath == null &&
                  !Confirm("Close the current project to show the server's? Unsaved changes will be lost."))
         {
             client.Dispose();
@@ -977,6 +997,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         var selectedDevice = _selectedDevice?.Name;
         bool equipmentShown = ReferenceEquals(_selected, Equipment);
+        bool lookupsShown = ReferenceEquals(_selected, Lookups);
         var tabs = RememberTabs();
         var bytes = await remote.Client.DownloadProjectAsync();
         var doc = JsonSerializer.Deserialize<ProjectDocument>(bytes, ProjectSerializer.Options) ?? new ProjectDocument();
@@ -991,6 +1012,7 @@ public sealed partial class MainViewModel : ObservableObject
         // connected and can't know better), otherwise still what was saved before.
         if (remote.SyncedDocument is { } synced && (connecting || !state.Unsaved)) MarkPagesSaved(synced);
         if (equipmentShown) ShowEquipment();
+        else if (lookupsShown) ShowLookups();
         else if (selectedDevice != null && Devices.FirstOrDefault(d => d.Name == selectedDevice) is { } again) SelectedDevice = again;
         RestoreTabs(tabs);
         ApplyRemoteState(state);

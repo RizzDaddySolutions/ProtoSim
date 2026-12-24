@@ -249,6 +249,8 @@ export function dataGrid(columns, options) {
     get rows() { return rows; },
     get selected() { return [...selected].filter(r => rows.includes(r)); },
     select(list, notify = true) { setSelection(list, notify); if (list.length) { anchor = list[0]; const i = rows.indexOf(anchor); if (i >= 0) scrollToIndex(i); } },
+    /** Starts editing a cell, like a double-click on it. */
+    edit(row, ci) { const tr = live.get(row); if (tr) beginEdit(tr, ci); },
     scrollToEnd() { el.scrollTop = el.scrollHeight; },
     get atEnd() { return el.scrollTop + el.clientHeight >= el.scrollHeight - 4; },
   };

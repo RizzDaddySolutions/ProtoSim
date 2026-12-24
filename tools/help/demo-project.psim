@@ -352,6 +352,166 @@
           "clientTagId": null,
           "writable": true,
           "value": ""
+        },
+        {
+          "name": "PMP-01.CND1.DESC",
+          "address": "Plant/PMP-01/CND1/DESC",
+          "dataType": "String",
+          "wordOrder": "ABCD",
+          "description": "Condition 1",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": false,
+          "value": ""
+        },
+        {
+          "name": "PMP-01.CND2.DESC",
+          "address": "Plant/PMP-01/CND2/DESC",
+          "dataType": "String",
+          "wordOrder": "ABCD",
+          "description": "Condition 2",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": false,
+          "value": ""
+        },
+        {
+          "name": "PMP-01.CND3.DESC",
+          "address": "Plant/PMP-01/CND3/DESC",
+          "dataType": "String",
+          "wordOrder": "ABCD",
+          "description": "Condition 3",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": false,
+          "value": ""
+        },
+        {
+          "name": "PMP-02.CND1.DESC",
+          "address": "Plant/PMP-02/CND1/DESC",
+          "dataType": "String",
+          "wordOrder": "ABCD",
+          "description": "Condition 1",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": false,
+          "value": ""
+        },
+        {
+          "name": "PMP-02.CND2.DESC",
+          "address": "Plant/PMP-02/CND2/DESC",
+          "dataType": "String",
+          "wordOrder": "ABCD",
+          "description": "Condition 2",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": false,
+          "value": ""
+        },
+        {
+          "name": "PMP-02.CND3.DESC",
+          "address": "Plant/PMP-02/CND3/DESC",
+          "dataType": "String",
+          "wordOrder": "ABCD",
+          "description": "Condition 3",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": false,
+          "value": ""
+        },
+        {
+          "name": "VLV-01.CND1.DESC",
+          "address": "Plant/VLV-01/CND1/DESC",
+          "dataType": "String",
+          "wordOrder": "ABCD",
+          "description": "Condition 1",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": false,
+          "value": ""
+        },
+        {
+          "name": "VLV-01.CND2.DESC",
+          "address": "Plant/VLV-01/CND2/DESC",
+          "dataType": "String",
+          "wordOrder": "ABCD",
+          "description": "Condition 2",
+          "simulation": {
+            "enabled": false,
+            "kind": "None",
+            "min": 0,
+            "max": 100,
+            "periodSeconds": 10,
+            "step": 1,
+            "intervalMs": 500
+          },
+          "clientId": null,
+          "clientTagId": null,
+          "writable": false,
+          "value": ""
         }
       ],
       "scenario": null
@@ -1560,6 +1720,31 @@
         }
       ],
       "includeReadOnly": true
+    }
+  ],
+  "lookupTables": [
+    {
+      "id": "lookup0pump01",
+      "name": "Pump Conditions",
+      "patterns": [
+        "PMP-xx.CNDx.DESC"
+      ],
+      "values": [
+        "Low suction pressure",
+        "High discharge pressure",
+        "Motor overload"
+      ]
+    },
+    {
+      "id": "lookup0valve1",
+      "name": "Valve Conditions",
+      "patterns": [
+        "VLV-xx.CNDx.DESC"
+      ],
+      "values": [
+        "Failed to open",
+        "Failed to close"
+      ]
     }
   ]
 }

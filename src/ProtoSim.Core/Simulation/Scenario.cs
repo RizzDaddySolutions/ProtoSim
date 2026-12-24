@@ -377,6 +377,12 @@ public sealed class ScenarioRunner : IDisposable
         _current = $"line {step.Line}: {step.Describe()}";
         _host.Log($"Scenario {TimeSpan.FromSeconds(step.AtSeconds):mm\\:ss\\.f} · {step.Describe()}");
         var tag = step.Tag == null ? null : _host.FindTag(step.Tag);
+        if (step.Action is ScenarioAction.Set or ScenarioAction.Ramp && tag?.Lookup != null)
+        {
+            Errors++;
+            _host.Log($"Scenario line {step.Line}: can't change {step.Tag}: {tag.ReadOnlyReason}");
+            return;
+        }
         switch (step.Action)
         {
             case ScenarioAction.Set when tag?.Binding is { } b:

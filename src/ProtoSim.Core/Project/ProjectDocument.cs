@@ -47,6 +47,9 @@ public sealed class ProjectDocument : IJsonOnDeserialized
     /// <summary>Dashboards of simulation panels generated from <see cref="Equipment"/> nodes.</summary>
     public List<Equipment.Dashboard> Dashboards { get; set; } = [];
 
+    /// <summary>Fixed lists of values for the String tags whose names match a pattern.</summary>
+    public List<Lookups.LookupTable> LookupTables { get; set; } = [];
+
     /// <summary>Files from before program instances: every program gets one instance, and the engine its fastest scan rate.</summary>
     void IJsonOnDeserialized.OnDeserialized()
     {

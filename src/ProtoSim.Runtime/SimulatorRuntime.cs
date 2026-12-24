@@ -1,6 +1,7 @@
 using ProtoSim.Core.Data;
 using ProtoSim.Core.Equipment;
 using ProtoSim.Core.Logic;
+using ProtoSim.Core.Lookups;
 using ProtoSim.Core.Network;
 using ProtoSim.Core.Project;
 using ProtoSim.Core.Protocols;
@@ -198,6 +199,7 @@ public sealed class SimulatorRuntime : IAsyncDisposable
 
         SetLogic(doc);
         SetEquipment(doc);
+        SetLookups(doc);
         if (_logic.IsRunning) LoadLogicEngine();
         UpdateWarnings(missing);
         MarkChanged();
@@ -303,6 +305,7 @@ public sealed class SimulatorRuntime : IAsyncDisposable
 
         SetLogic(doc);
         SetEquipment(doc);
+        SetLookups(doc);
         UpdateWarnings(missing);
 
         foreach (var d in _devices.Where(d => d.AutoStart)) await d.StartAsync();
@@ -330,6 +333,8 @@ public sealed class SimulatorRuntime : IAsyncDisposable
             _equipment = [];
             _dashboards = [];
         }
+        _lookupTables = [];
+        _lookups = LookupSet.Empty;
         Tags.Refresh(_devices);
     }
 
@@ -376,6 +381,7 @@ public sealed class SimulatorRuntime : IAsyncDisposable
             doc.Equipment = _equipment.Select(n => n.Clone()).ToList();
             doc.Dashboards = _dashboards.Select(d => d.Clone()).ToList();
         }
+        doc.LookupTables = _lookupTables.Select(t => t.Clone()).ToList();
         return doc;
     }
 
@@ -476,6 +482,22 @@ public sealed class SimulatorRuntime : IAsyncDisposable
         }
     }
 
+    private List<LookupTable> _lookupTables = [];
+    private LookupSet _lookups = LookupSet.Empty;
+
+    private void SetLookups(ProjectDocument doc)
+    {
+        _lookupTables = doc.LookupTables.Select(t => t.Clone()).ToList();
+        _lookups = new LookupSet(_lookupTables);
+        ApplyLookups();
+    }
+
+    /// <summary>Puts the lookup tables' values into the tags they match; call while holding the runtime configuration lock.</summary>
+    private void ApplyLookups()
+    {
+        foreach (var d in _devices) _lookups.Apply(d.Tags);
+    }
+
     private void SetLogic(ProjectDocument doc)
     {
         lock (_gateLogic)
@@ -553,6 +575,7 @@ public sealed class SimulatorRuntime : IAsyncDisposable
                 try
                 {
                     SynchronizeClientBindings();
+                    ApplyLookups();
                     if (_dirtySinceUtc != DateTime.MaxValue && DateTime.UtcNow - _dirtySinceUtc >= AutoSaveDelay)
                     {
                         try { await SaveCoreAsync(); }
